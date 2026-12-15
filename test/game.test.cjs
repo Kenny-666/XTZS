@@ -280,7 +280,7 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   const trial = loadGame(12345, '?trial=short');
   assert.equal(normal.evalGame('stageSeconds()'), 360);
   assert.equal(trial.evalGame('stageSeconds()'), 105);
-  trial.G.stageKills = 600;
+  trial.G.stageKills = trial.CFG.stageQuotaBase;
   trial.G.stageTime = 52.5;
   trial.update(0);
   assert.equal(trial.G.boss, null);
@@ -293,7 +293,7 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   trial.stageClear();
   trial.click('btnNextStage');
   assert.equal(trial.evalGame('stageSeconds()'), 360);
-  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 768 只/);
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 1150 只/);
 });
 
 test('boss grace triggers below quota and boss combat limits additional XP levels', () => {
@@ -314,7 +314,7 @@ test('boss grace triggers below quota and boss combat limits additional XP level
   assert.equal(G.player.level, before + 2);
   game.addXp(G.player.xpNeed);
   assert.equal(G.player.level, before + 3);
-  G.stageCarry = 50;
+  G.stageKills = 50;
   game.startRun(42);
   assert.equal(G.stageKills, 0);
 });
@@ -719,7 +719,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const game = loadGame(42, '', storage);
   game.G.pendingLevels = 2;
   game.G.score = 250;
-  game.G.stageCarry = 400;
+  game.G.stageKills = 400;
   Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
   game.G.player.regenAcc = 0.9;
   game.stageClear();
@@ -733,7 +733,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   assert.equal(resumed.G.stageTime, 0);
   assert.equal(resumed.G.pendingLevels, 2);
   assert.equal(resumed.G.score, 250);
-  assert.equal(resumed.G.stageKills, 269);
+  assert.equal(resumed.G.stageKills, 0);
   assert.equal(resumed.G.stageKills, game.G.stageKills);
   assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
   game.openUpgrade(); resumed.openUpgrade();
@@ -750,12 +750,14 @@ test('reload after claiming a stage reward restores the next stage and the same 
 
   const [key] = cells.keys();
   const legacy = JSON.parse(cells.get(key));
-  delete legacy.stageCarry;
+  assert.equal(Object.hasOwn(legacy, 'stageCarry'), false);
+  legacy.stageCarry = 400;
   cells.set(key, JSON.stringify(legacy));
   const legacyRun = loadGame(42, '', storage, false);
   legacyRun.click('btnContinueRun');
   assert.equal(legacyRun.G.stage, 2);
   assert.equal(legacyRun.G.stageKills, 0);
+  assert.equal(Object.hasOwn(legacyRun.G, 'stageCarry'), false);
 });
 
 test('unavailable or corrupted checkpoint storage does not block a run', () => {
