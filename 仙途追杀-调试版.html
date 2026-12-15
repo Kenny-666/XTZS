@@ -1263,7 +1263,7 @@ const WDEF = {
       return { cd: Math.max(0.50, 1.10 - 0.0446 * (lv - 1)),
                dmg: 12 + 1.692 * (lv - 1),
                count: 2 + Math.floor((lv - 1) / 3.25),
-               blast: 34 + 2.46 * (lv - 1),
+               blast: 50 + 3.6 * (lv - 1),
                burn: 4 + 1.0 * (lv - 1),
                spd: 900, spread: 0.02,
                color:'#FF9A4D', r: 6, life: 0.85 };
@@ -1358,7 +1358,7 @@ const BREAK = {
   },
   talisman: {
     small:[
-      { id:'fu_array', name:'符阵', desc:'符纸 +2 张，爆炸半径 −10%' },
+      { id:'fu_array', name:'符阵', desc:'符纸 +2 张，多两张同时点火' },
       { id:'fu_burnfast', name:'速燃', desc:'单符冷却 −30%，伤害 −8%' }
     ],
     big:{ id:'fu_sun', name:'赤阳焚天', desc:'被点燃的敌人死亡时原地炸开：半径 90，伤害取它两秒的灼烧量，并给周围挂 2 秒灼烧' },
@@ -1859,7 +1859,12 @@ const FX = {
     if(pow > 0.85) this.ring(x, y, 20 * pow + 10, c, { ttl:0.3 + 0.1 * pow, w:0.6 + 0.4 * pow });
     this.spark(x, y, Math.round(4 + 10 * pow), c, 160 + 140 * pow, 1.8 + 1.1 * pow, 0.36 + 0.2 * pow);
     if(!o.quiet){
-      G.fxFlashC = c; G.fxFlash = Math.max(G.fxFlash || 0, 0.10 + 0.16 * pow);
+      G.fxFlashC = c;
+      /* 全屏染色加冷却：连发技能不再一秒闪好几次 */
+      if(!(G.fxFlashCd > 0)){
+        G.fxFlash = Math.max(G.fxFlash || 0, 0.10 + 0.16 * pow);
+        G.fxFlashCd = 0.16;
+      }
       G.shake = Math.max(G.shake, 1.4 + 2.6 * pow);
     }
   }
@@ -1868,6 +1873,7 @@ const FX = {
 /* 特效更新：纯数据运算，不放绘制里 */
 function updateFx(dt){
   if(G.fxFlash > 0) G.fxFlash = Math.max(0, G.fxFlash - dt * 3.2);
+  if(G.fxFlashCd > 0) G.fxFlashCd = Math.max(0, G.fxFlashCd - dt);
   if(G.fxLines > 0) G.fxLines = Math.max(0, G.fxLines - dt * 4.4);
   if(!G.fx || !G.fx.length) return;
   for(let i = G.fx.length - 1; i >= 0; i--){
@@ -2804,9 +2810,9 @@ function update(dt){
         }
         /* v0.21：命中按流派给不同特效 */
         if(b.kind === 'talisman'){
-          FX.burst(b.x, b.y, '#FF8A4C', 0.5 + 0.05 * (b.lv || 1));
-          FX.flame(b.x, b.y, 8, 24 + 3 * (b.lv || 1), '#FF7A2E');
-          FX.ember(b.x, b.y, 4 + (b.lv || 1), '#FFB067');
+          FX.burst(b.x, b.y, '#FF8A4C', 0.42, { quiet:true });
+          FX.flame(b.x, b.y, 4, 20 + 2 * (b.lv || 1), '#FF7A2E');
+          FX.ember(b.x, b.y, 3, '#FFB067');
           if((b.lv || 1) >= 5 && visualRandom() < 0.35) FX.crack(b.x, b.y, 32, '#FF9A4D', 5);
         } else if(b.kind === 'frost'){
           FX.burst(b.x, b.y, '#BFEAFF', 0.42, { quiet:true });
@@ -3418,7 +3424,6 @@ function fuDmg(st){
 }
 function fuBlast(st){
   let r = st.blast;
-  if(sB('talisman') === 'fu_array') r *= 0.90;
   r *= 1 + (G.mods.fublast || 0);
   return r;
 }
@@ -3693,15 +3698,16 @@ function killZombie(z, idx){
   if(visualRandom() < 0.35) FX.ring(z.x, z.y, 10 + z.r * 0.7, z.color || '#FFFFFF', { ttl:0.26, w:0.55 });
   FX.spark(z.x, z.y, 5 + Math.round(z.r * 0.18), z.color || '#FFFFFF', 170, 2.1, 0.38);
   if(G.novae.length < 24) G.novae.push({ x:z.x, y:z.y, r:16 + z.r * 1.1, t:0, c:z.color });
-  G.shake = Math.max(G.shake, z.r > 15 ? 3.2 : 1.4);
+  if(z.r > 15) G.shake = Math.max(G.shake, 1.8);
+  else if(visualRandom() < 0.25) G.shake = Math.max(G.shake, 0.7);
   /* 连杀 */
   G.combo++;
   G.comboT = 1.5;
   const tier = G.combo >= 50 ? 50 : G.combo >= 25 ? 25 : G.combo >= 10 ? 10 : 0;
   if(tier && tier !== G.comboTier){
     G.comboTier = tier;
-    G.flashW = Math.max(G.flashW, 0.55);
-    G.shake = Math.max(G.shake, 6);
+    if(tier >= 25) G.flashW = Math.max(G.flashW, 0.38);
+    G.shake = Math.max(G.shake, tier >= 25 ? 4 : 2);
     G.hitstop = Math.max(G.hitstop, 0.06);
     banner(tier === 50 ? '五十连杀 · 杀气冲霄' : tier === 25 ? '廿五连杀 · 势不可挡' : '十连杀 · 起势');
     addParticles(G.player.x, G.player.y, 18, '#FFD98A', 260, 3);
@@ -3722,7 +3728,7 @@ function killZombie(z, idx){
   }
   /* 突破：赤阳焚天——烧死的引爆点燃周围 */
   if(bB('talisman') === 'fu_sun' && z.burn > 0){
-    const R = 90 * (dB('talisman') === 'fu_dao' ? 1.5 : 1);
+    const R = 110 * (dB('talisman') === 'fu_dao' ? 1.5 : 1);
     const d = Math.max(28, (z.burnDmg || 0) * 2) * (1 + G.mods.boom * 0.5);
     reactAoE(z.x, z.y, R, d, '#FF7A3C');
     for(let q = 0; q < G.zombies.length; q++){
@@ -5502,8 +5508,8 @@ function draw(){
     const k = b.t / 0.45;
     const rr = b.r * (0.84 + k * 0.26);
     const gr = ctx.createRadialGradient(b.x, b.y, rr * 0.05, b.x, b.y, rr);
-    gr.addColorStop(0, hexA('#FFF6DA', (1 - k) * 0.62));
-    gr.addColorStop(0.42, hexA(b.color, (1 - k) * 0.36));
+    gr.addColorStop(0, hexA('#FFE7B4', (1 - k) * 0.46));
+    gr.addColorStop(0.45, hexA(b.color, (1 - k) * 0.34));
     gr.addColorStop(1, hexA(b.color, 0));
     ctx.fillStyle = gr;
     ctx.beginPath(); ctx.arc(b.x, b.y, rr, 0, Math.PI * 2); ctx.fill();
@@ -5875,13 +5881,13 @@ function draw(){
   }
   /* 闪白：连杀里程碑 / 长老伏诛 / 升级 */
   if(!reducedMotion && G.flashW > 0){
-    ctx.fillStyle = 'rgba(255,255,255,' + (G.flashW * 0.26) + ')';
+    ctx.fillStyle = 'rgba(255,255,255,' + (G.flashW * 0.18) + ')';
     ctx.fillRect(0, 0, vw, vh);
   }
   /* 元素闪：技能命中时按流派染色整个屏幕，短促有力 */
   if(!reducedMotion && !lowGraphics && G.fxFlash > 0){
     const k = Math.min(1, G.fxFlash);
-    ctx.globalAlpha = k * 0.30;
+    ctx.globalAlpha = k * 0.17;
     ctx.fillStyle = G.fxFlashC || '#FFFFFF';
     ctx.fillRect(0, 0, vw, vh);
     ctx.globalAlpha = 1;
