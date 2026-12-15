@@ -1,23 +1,13 @@
-// 生成《仙途追杀》调试版：在正式版基础上加一个 DEV 面板，不改动正式版文件
+// 生成《仙途追杀》调试版：同步共享规则并从正式版生成 DEV 页面
 const fs = require('fs');
 const SRC = './仙途追杀.html';
 const OUT = './仙途追杀-调试版.html';
 
-let out = fs.readFileSync(SRC, 'utf8');
-const before = out.length;
+function replaceOnce(text, marker, value){
+  if(text.split(marker).length !== 2) throw new Error('Missing or duplicate marker: ' + marker);
+  return text.replace(marker, () => value);
+}
 
-// 1) 标题
-if (!/<title>仙途追杀<\/title>/.test(out)) throw new Error('标题未匹配');
-out = out.replace(/<title>仙途追杀<\/title>/, '<title>仙途追杀 · 调试版</title>');
-
-// 2) 无敌钩子：hurtPlayer 第一行插入
-const hurtRe = /function hurtPlayer\(dmg\)\{(\r?\n)(\s*)const p = G\.player;/;
-if (!hurtRe.test(out)) throw new Error('hurtPlayer 未匹配');
-out = out.replace(hurtRe, function (m, nl, sp) {
-  return 'function hurtPlayer(dmg){' + nl + sp + 'const p = G.player;' + nl + sp + 'if(window.__GOD) return;';
-});
-
-// 3) 调试面板：插在最后一个 </script> 之前
 const dev = `
 /* ================= 调试版面板（仅本文件，正式版没有） ================= */
 (function(){
@@ -71,7 +61,7 @@ const dev = `
     '<div class="dv-g s4" id="dvLv"></div>' +
     '<div class="dv-lab">功法层数：点一次 +1 层，随便叠着测搭配</div>' +
     '<div class="dv-g s5" id="dvWp"></div>' +
-    '<div class="dv-lab">混修快测：设副门 / 清突破记录 / 立刻触发突破</div>' +
+    '<div class="dv-lab">功法快测：重置功法 / 清突破记录 / 立刻触发突破</div>' +
     '<div class="dv-g s3" id="dvMix"></div>' +
     '<div class="dv-lab">工具</div>' +
     '<div class="dv-g s4" id="dvTools"></div>' +
@@ -110,7 +100,7 @@ const dev = `
       p.hp = Math.min(p.maxHp, p.hp + 8);
       G.state = 'playing';
       G.pendingLevels++;
-      maybeOpenLevelUp();
+      openUpgradeFromButton();
       if(!pendingCards.length) break;
       pickCard(pendingCards[Math.floor(Math.random() * pendingCards.length)]);
     }
@@ -123,7 +113,6 @@ const dev = `
     if(!G.player || G.state === 'dead' || G.state === 'win') startRun();
     G.stage = st;
     startStage();
-    if(isBossStage(st)) warpToBoss();
     syncHud();
     closeOv();
     refresh();
@@ -146,6 +135,12 @@ const dev = `
     closeOv();
     levelAndPick(n);
     jump(st);
+    if(isBossStage(st)){
+      G.stageTime = stageSeconds();
+      G.bossSpawned = true;
+      spawnBoss();
+      warpToBoss();
+    }
     openPanel(false);
     banner('调试 · 第 ' + st + ' 关 · 起手 ' + n + ' 级');
   }
@@ -176,7 +171,7 @@ const dev = `
     }
     if(G.state !== 'levelup'){
       if(G.state !== 'playing') G.state = 'playing';
-      maybeOpenLevelUp();
+      openUpgradeFromButton();
     }
     syncHud(); refreshWp(); refreshMix(); refresh();
     if(up) banner('修为 +' + up + ' · 现在选卡');
@@ -185,15 +180,13 @@ const dev = `
 
   function reroll(){
     if(G.state !== 'levelup'){ banner('现在没有待选卡'); return; }
-    pendingCards.length = 0;
-    G.state = 'playing';
-    G.pendingLevels++;
-    maybeOpenLevelUp();
+    openLevelUp(levelSource);
   }
 
   function closePick(){
-    if(G.state === 'levelup'){ pendingCards.length = 0; G.state = 'playing'; }
-    closeOv();
+    if(G.state !== 'levelup') return;
+    pendingCards = [];
+    finishLevelUp(levelSource === 'battle');
   }
 
   function addWp(id){
@@ -235,7 +228,7 @@ const dev = `
     stopAuto();
     if(G.state !== 'playing' && G.state !== 'levelup') G.state = 'playing';
     G.pendingLevels++;
-    maybeOpenLevelUp();
+    if(G.state === 'playing') openUpgradeFromButton();
     syncHud(); refresh();
   }
 
@@ -310,12 +303,12 @@ const dev = `
   mkBtn(tb, '清追兵', '', function(){ clearMobs(); });
   mkBtn(tb, '秒长老', '', function(){ if(G.boss) damageZombie(G.boss, 9999999, 0, 0); });
   mkBtn(tb, '传长老前', '', function(){ warpToBoss(); });
-  mkBtn(tb, '直接过关', '', function(){ if(G.state === 'playing') stageClear(); });
+  mkBtn(tb, '直接过关', '', function(){ if(G.state === 'playing'){ openPanel(false); stageClear(); } });
   mkBtn(tb, '随机升1级', '', function(){ levelAndPick(1); });
   mkBtn(tb, '随机升5级', '', function(){ levelAndPick(5); });
   const godBtn = mkBtn(tb, '无敌：关', '', function(b){
     D.god = !D.god;
-    window.__GOD = D.god;
+    window.__god = D.god;
     b.textContent = '无敌：' + (D.god ? '开' : '关');
     b.classList.toggle('act', D.god);
   });
@@ -383,9 +376,19 @@ const dev = `
 })();
 `;
 
-const idx = out.lastIndexOf('</script>');
-if (idx < 0) throw new Error('未找到 </script>');
-out = out.slice(0, idx) + dev + '\n' + out.slice(idx);
-
-fs.writeFileSync(OUT, out, 'utf8');
-console.log('已生成', OUT, '原', before, '字节 →', out.length, '字节');
+const base = fs.readFileSync(SRC, 'utf8');
+const eol = base.includes('\r\n') ? '\r\n' : '\n';
+const normalize = text => text.replace(/\r?\n/g, eol);
+const rules = normalize(fs.readFileSync('./game-rules.js', 'utf8').trimEnd());
+const core = /\/\* GAME_RULES_START \*\/[\s\S]*?\/\* GAME_RULES_END \*\//g;
+if((base.match(core) || []).length !== 1) throw new Error('Invalid rules markers');
+const withRules = base.replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol));
+let out = replaceOnce(withRules, '<title>仙途追杀</title>', '<title>仙途追杀 · 调试版</title>');
+out = replaceOnce(out, '/* DEV_PANEL_INSERT */', normalize(dev));
+if(process.argv.includes('--check')){
+  if(withRules !== base || out !== fs.readFileSync(OUT, 'utf8')) throw new Error('Generated HTML is stale');
+} else {
+  if(withRules !== base) fs.writeFileSync(SRC, withRules, 'utf8');
+  fs.writeFileSync(OUT, out, 'utf8');
+  console.log('已同步内嵌规则并生成', OUT);
+}

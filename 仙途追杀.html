@@ -19,7 +19,8 @@
   #hudSvg .lab{font-size:10px;fill:#7A8B90;letter-spacing:.5px;}
   #hudSvg .val{font-size:11px;fill:#E8F1F2;font-weight:700;font-variant-numeric:tabular-nums;}
   #hudSvg .lv{font-size:12px;fill:#E8C46A;font-weight:700;letter-spacing:.5px;}
-  #hudSvg .dim{font-size:10px;fill:#7A8B90;letter-spacing:.5px;}
+  #hudSvg .objective{font-size:15px;font-weight:700;fill:#FFF3C4;paint-order:stroke;stroke:#111A20;stroke-width:4px;}
+ #hudSvg .dim{font-size:10px;fill:#7A8B90;letter-spacing:.5px;}
   #hudSvg .scv{font-size:17px;font-weight:800;fill:#E8F1F2;font-variant-numeric:tabular-nums;}
   #hudSvg .bn{font-size:11px;font-weight:700;fill:#FF8A75;letter-spacing:1.5px;}
   @keyframes hudPulse{0%,100%{opacity:1}50%{opacity:.5}}
@@ -56,7 +57,11 @@
   /* ---------- 弹窗层（与 UI 组件库同一套版式） ---------- */
   .overlay{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;
     background:rgba(8,11,16,.9);backdrop-filter:blur(3px);padding:20px;}
-  .overlay.hidden{display:none;}
+  .overlay.hidden,[hidden]{display:none!important;}
+  button.card{font:inherit;color:inherit;}
+  button:focus-visible{outline:3px solid #FDE68A;outline-offset:3px;}
+  canvas:focus{outline:none;}
+  #btnPause{position:absolute;z-index:39;right:16px;bottom:60px;min-width:44px;min-height:44px;color:#FFF3C4;background:#131C23;border:1px solid #637884;border-radius:10px;cursor:pointer;}
   .panel{position:relative;width:100%;max-width:620px;text-align:center;
     background:linear-gradient(180deg,rgba(18,26,31,.97),rgba(14,21,25,.97));
     box-shadow:inset 0 0 0 2px #3A4A50,inset 0 0 0 6px rgba(24,34,39,.95),0 26px 60px rgba(0,0,0,.6);
@@ -370,9 +375,9 @@
 
 </defs></svg>
 <div id="errBox"></div>
-<canvas id="cv"></canvas>
+<canvas id="cv" tabindex="-1" aria-label="战场"></canvas>
 
-<div id="upBtn" class="hide">升级<small id="upBtnN">×1</small></div>
+<button type="button" id="upBtn" class="hide">升级<small id="upBtnN">×1</small></button>
 <div id="sealTip" class="hide">追兵 <span id="sealN">0</span></div>
 
 <div id="hud">
@@ -430,7 +435,7 @@
     </g>
 
     <g id="distG" transform="translate(450,686)">
-      <text class="dim" id="distLabel" x="190" y="-10" text-anchor="middle">距离出口 100%</text>
+      <text class="objective" id="distLabel" x="190" y="-12" text-anchor="middle">准备开始</text>
       <rect id="distTrack" x="0" y="0" width="380" height="8" rx="4" fill="#121A1F" stroke="#3A4A50" stroke-width="2"/>
       <rect id="distFill" x="2" y="2" width="376" height="4" rx="2" fill="#E8C46A"/>
     </g>
@@ -444,7 +449,8 @@
 <!-- 竖屏时不再挡住：整个舞台会自己转 90° 铺满，把手机横过来看就是正的 -->
 
 <!-- 手动转屏（画面方向不对时点它） -->
-<button id="rotFlip" title="转屏">⟳</button>
+<button type="button" id="btnPause" aria-label="暂停战斗" hidden>暂停</button>
+<button id="rotFlip" title="转屏" aria-label="切换画面方向">⟳</button>
 
 <!-- 开始 -->
 <div id="startOv" class="overlay start">
@@ -460,9 +466,10 @@
         开始逃亡
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
-      <button class="btn secondary" id="btnSound">音效：开</button>
+      <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
+      <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
     </div>
-    <div class="st-copy">v0.7 · 十八关 · 每三关一派 · 方向不对点右下角 ⟳</div>
+    <div class="st-copy"><span id="stageCountIntro"></span> · 每关一派 · 方向不对点右下角 ⟳</div>
   </div>
   <div class="st-art">
     <svg viewBox="0 0 400 400" fill="none">
@@ -509,10 +516,20 @@
   </div>
 </div>
 
+<div id="pauseOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="暂停">
+  <div class="panel">
+    <div class="h2">战斗暂停</div>
+    <div class="p-btns">
+      <button type="button" id="btnResume" class="btn primary">返回战斗</button>
+      <button type="button" id="btnPauseRestart" class="btn ghost">开始新一局</button>
+    </div>
+  </div>
+</div>
+
 <!-- 升级 -->
 <div id="comboTxt" class="hidden"></div>
 
-<div id="levelOv" class="overlay hidden">
+<div id="levelOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="强化">
   <div class="panel p-level">
     <div class="p-tag" id="lvTag">修为突破</div>
     <div class="h2" id="lvTitle">择一门功法</div>
@@ -522,17 +539,17 @@
 </div>
 
 <!-- 择道（开局选流派） -->
-<div id="pathOv" class="overlay hidden">
+<div id="pathOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="择道">
   <div class="panel p-path">
     <div class="p-tag">择道</div>
     <div class="h2">选一门起手功法</div>
-    <div class="p-sub" id="pathSub">选定后本局从这一门起手，另一门可在升级时再开</div>
+    <div class="p-sub" id="pathSub">先选一门起手，其他功法可在升级时继续修习</div>
     <div class="cards path" id="pathCards"></div>
   </div>
 </div>
 
 <!-- 过场 -->
-<div id="clearOv" class="overlay hidden">
+<div id="clearOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="关卡结算">
   <div class="panel">
     <div class="p-tag gold" id="clrTag">第 1 关 · 已通过</div>
     <div class="h2">斩出重围</div>
@@ -548,14 +565,14 @@
         继续前行
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
-      <button class="btn secondary" id="btnStageAd">看广告强化</button>
-      <div class="note">演示占位 · 免费获得一次三选一</div>
+      <button class="btn secondary" id="btnStageAd">休整强化</button>
+      <div class="note">每关可领取一次强化</div>
     </div>
   </div>
 </div>
 
 <!-- 结算 -->
-<div id="resultOv" class="overlay hidden">
+<div id="resultOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="失败结算">
   <div class="panel">
     <div class="p-tag red" id="resTag">第 1 关 · 陨落</div>
     <div class="h2 red sm" id="resTitle">陨落于此</div>
@@ -568,10 +585,10 @@
     <div class="p-btns">
       <button class="btn primary" id="btnRevive">
         <span class="ic"><svg width="16" height="16" viewBox="0 0 20 20"><path d="M5 3 L17 10 L5 17 Z" fill="#08110F"/></svg></span>
-        看广告续命
+        续命一次
       </button>
       <div class="note">回满气血 · 清空周围追兵</div>
-      <button class="btn secondary" id="btnDouble">看广告双倍积分</button>
+      <button class="btn secondary" id="btnDouble">本局积分翻倍</button>
       <div class="note">本局积分 ×2</div>
       <button class="btn ghost" id="btnAgain">重开一局</button>
     </div>
@@ -579,11 +596,11 @@
 </div>
 
 <!-- 通关 -->
-<div id="winOv" class="overlay hidden">
+<div id="winOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="通关结算">
   <div class="panel">
-    <div class="p-tag gold">十五关 · 已破</div>
+    <div class="p-tag gold">全部关卡 · 已通过</div>
     <div class="h2">渡劫成功</div>
-    <div class="p-sub">十五关尽数杀出，诸派不敢再追</div>
+    <div class="p-sub">诸派退散，一路杀出生天</div>
     <div class="stats">
       <div class="stat"><b id="winScore">0</b><span>积分</span></div>
       <div class="stat"><b id="winKill">0</b><span>斩杀</span></div>
@@ -609,6 +626,41 @@ window.addEventListener('unhandledrejection', function(e){
 </script>
 <script>
 'use strict';
+
+/* GAME_RULES_START */
+const GameRules = (() => {
+  function randomStream(seed, name) {
+    let state = 2166136261;
+    for (const char of `${seed}:${name}`) {
+      state = Math.imul(state ^ char.charCodeAt(0), 16777619);
+    }
+    return function random() {
+      state = (state + 0x6d2b79f5) | 0;
+      let value = Math.imul(state ^ (state >>> 15), state | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function drawWeighted(pool, count, random) {
+    const remaining = Array.from(new Map(pool.map(card => [card.id, card])).values());
+    const cards = [];
+    while (remaining.length && cards.length < count) {
+      const total = remaining.reduce((sum, card) => sum + card.w, 0);
+      if (total <= 0) break;
+      let roll = random() * total;
+      const index = remaining.findIndex(card => (roll -= card.w) < 0);
+      if (index < 0) break;
+      cards.push(remaining.splice(index, 1)[0]);
+    }
+    return cards;
+  }
+
+  return { randomStream, drawWeighted };
+})();
+
+if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
+/* GAME_RULES_END */
 
 /* =====================================================================
    数值配置：改这里就能调平衡，和设计文档的「数值总表」一一对应
@@ -651,6 +703,17 @@ const DIR = {
 const TILE = CFG.TILE, COLS = CFG.COLS, ROWS = CFG.ROWS;
 const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
+const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const shortStageTrial = pageOptions.get('trial') === 'short';
+let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+function stageSeconds(){ return shortStageTrial && G.stage === 1 ? 105 : CFG.stageSec; }
+function updateMotionButton(){
+  const button = document.getElementById('btnMotion');
+  button.setAttribute('aria-pressed', String(reducedMotion));
+  button.textContent = '动效：' + (reducedMotion ? '减弱' : '完整');
+}
+updateMotionButton();
+document.getElementById('stageCountIntro').textContent = '共 ' + CFG.stageCount + ' 关';
 
 /* 修为名：等级 1-25 */
 /* 修为名（v0.12：40 级，六段） */
@@ -814,7 +877,11 @@ const Sfx = (function(){
 /* ================= 地图 ================= */
 let grid = null, floorByCol = [], chests = [], props = [], escapeX = 0, startX = 0, hallX = 0;
 
-function ri(a, b){ return a + Math.floor(Math.random() * (b - a + 1)); }
+let runRandom = Math.random;
+let cardRandom = Math.random;
+let mapRandom = Math.random;
+const visualRandom = Math.random;
+function ri(a, b, random = mapRandom){ return a + Math.floor(random() * (b - a + 1)); }
 function inB(x, y){ return x >= 0 && y >= 0 && x < COLS && y < ROWS; }
 function carve(x0, y0, w, h){
   for(let y = Math.max(0, y0); y < Math.min(ROWS, y0 + h); y++)
@@ -858,6 +925,7 @@ function genMap(bossStage){
   for(let i = 0; i < 8; i++){
     const w = 2, h = 2;
     const bx = ri(5, COLS - 7), by = ri(5, ROWS - 7);
+    if(bx <= 7 && by >= cy - 2 && by <= cy + 1) continue;
     const ddx = bx - cx, ddy = by - cy;
     if(ddx * ddx + ddy * ddy < 484) continue;
     let solid = true;
@@ -897,7 +965,7 @@ function buildHazards(bossStage){
     const tx = t0 + ri(0, Math.max(1, t1 - t0));
     const col = floorByCol[tx];
     if(!col || col.length < 3) continue;
-    const y = col[1 + ri(0, col.length - 2)];
+    const y = col[ri(1, col.length - 2)];
     if(!grid[(y - 1) * COLS + tx] || !grid[(y + 1) * COLS + tx]) continue;   /* 不贴墙 */
     const x = (tx + 0.5) * TILE, wy = (y + 0.5) * TILE;
     let ok = true;
@@ -905,7 +973,7 @@ function buildHazards(bossStage){
       if(dist2(G.hazards[i].x, G.hazards[i].y, x, wy) < 165 * 165){ ok = false; break; }
     }
     if(!ok) continue;
-    G.hazards.push({ x: x, y: wy, r: R, type: type, life: 0, ph: Math.random() * 9 });
+    G.hazards.push({ x: x, y: wy, r: R, type: type, life: 0, ph: mapRandom() * 9 });
   }
 }
 
@@ -1059,13 +1127,13 @@ function updateHazards(dt){
       G.hitFlash = Math.max(G.hitFlash, 0.3);
       addParticles(p.x, p.y - 4, 5, '#FF9A4D', 96, 2.6);
       if(p.hp <= 0){ p.hp = 0; die(); return; }
-    } else if(Math.random() < dt * 16){
+    } else if(visualRandom() < dt * 16){
       addParticles(p.x, p.y - 8, 1, '#FFC46B', 42, 2);
     }
   }
   if(p.chillT > 0){
     p.chillT -= dt;
-    if(Math.random() < dt * 12) addParticles(p.x, p.y - 6, 1, '#BFEAFF', 36, 1.9);
+    if(visualRandom() < dt * 12) addParticles(p.x, p.y - 6, 1, '#BFEAFF', 36, 1.9);
   }
 }
 
@@ -1264,7 +1332,7 @@ const G = {
 };
 
 function resetMods(){
-  G.mods = { dmg:1, cd:1, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
+  G.mods = { dmg:1, cd:1, schools:{}, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
     lifesteal:0, chain:0, electrify:0, boltpool:0, burnmul:0, boom:0, burntime:0,
     frostslow:0, frostamp:0, iceground:0, novar:0, knock:0, novaheal:0,
     crit:0, back:0, swordextra:0, swordmul:1, swhome:0, swpierce:0, swinf:0 };
@@ -1296,7 +1364,9 @@ function xpNeedOf(lv){
   return Math.round(4 + 13 * Math.pow(lv, 1.30));
 }
 
-function startRun(){
+function startRun(seed){
+  G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
+  cardRandom = GameRules.randomStream(G.seed, 'cards');
   resetMods();
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
   G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = [];
@@ -1311,18 +1381,22 @@ function startStage(){
   G.sectIdx = (st - 1) % SECTS.length;
   G.sect = SECTS[G.sectIdx];
   sceneLoad(G.sect ? G.sect.name : null);
+  mapRandom = GameRules.randomStream(G.seed, 'map:' + st);
+  runRandom = GameRules.randomStream(G.seed, 'combat:' + st);
   genMap(true);
 
   G.zombies = []; G.bullets = []; G.ebull = []; G.gems = []; G.particles = [];
   G.bolts = []; G.novae = []; G.warns = []; G.blasts = []; G.decals = []; G.impacts = []; G.zones = [];
-G.fx = []; G.fxFlash = 0; G.fxLines = 0;
+  G.fx = []; G.fxFlash = 0; G.fxLines = 0;
   G.spawnT = 0; G.zid = 1; G.shake = 0; G.hitFlash = 0;
   G.hitstop = 0; G.flashW = 0; G.combo = 0; G.comboT = 0; G.texts = []; G.trail = [];
-  G.hordeDone = {}; G.gateOn = false; G.boss = null;
+  G.hordeDone = {}; G.hordeQueue = []; G.daoLast = -Infinity; G.gateOn = false; G.boss = null;
   G.stallT = 0; G.waveT = 8; G.stageTime = 0; G.runT = (G.runT || 0); G.sealOn = false; G.sealT = 0;
   G.noDmgT = 0; G.bossHpMark = undefined; G.bossIdleT = 0;
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
   G.bossSpawned = false; G.exitOn = false; G.exitStay = 0;
+  G.stageSettled = false; G.stageRewardTaken = false; levelSource = null; pendingCards = [];
+  resetInput();
 
   const p = G.player;
   p.x = startX + 20; p.y = (ROWS >> 1) * TILE;
@@ -1335,13 +1409,35 @@ G.fx = []; G.fxFlash = 0; G.fxLines = 0;
   G.cam.y = clampCam(p.y - vh / (2 * scale), H - vh / scale, 0);
 
   hideAllOverlays();
+  document.getElementById('btnPause').hidden = false;
+  cv.focus({ preventScroll:true });
   syncHud();
-  banner('第 ' + st + ' 关 · ' + G.sect.name + ' · 守满三分钟');
+  banner('第 ' + st + ' 关 · ' + G.sect.name + ' · 坚守 ' + stageSeconds() + ' 秒');
 }
 
+let activeOverlay = null;
+function showOverlay(id, focusId){
+  resetInput();
+  document.getElementById('btnPause').hidden = true;
+  document.querySelectorAll('.overlay:not(.hidden)').forEach(function(el){ if(el.id !== id) hideOverlay(el.id); });
+  const el = document.getElementById(id);
+  el.classList.remove('hidden');
+  activeOverlay = el;
+  document.getElementById('rotFlip').inert = true;
+  const target = focusId ? document.getElementById(focusId) : el.querySelector('button');
+  if(target) target.focus({ preventScroll:true });
+}
+function hideOverlay(id){
+  const el = document.getElementById(id);
+  el.classList.add('hidden');
+  if(activeOverlay === el){
+    activeOverlay = null;
+    document.getElementById('rotFlip').inert = false;
+  }
+}
 function hideAllOverlays(){
-  ['startOv','pathOv','levelOv','clearOv','resultOv','winOv'].forEach(function(id){
-    document.getElementById(id).classList.add('hidden');
+  ['startOv','pathOv','levelOv','clearOv','resultOv','winOv','pauseOv'].forEach(function(id){
+    hideOverlay(id);
   });
   document.getElementById('bossWrap').style.display = 'none';
 }
@@ -1371,8 +1467,21 @@ const keys = {};
 const joy = { on:false, id:null, ox:0, oy:0, dx:0, dy:0 };
 
 addEventListener('keydown', function(e){
-  keys[e.key.toLowerCase()] = true;
-  if(e.key === ' ') e.preventDefault();
+  if(G.state === 'playing') keys[e.key.toLowerCase()] = true;
+  if(G.state === 'playing' && e.target === cv && e.key.startsWith('Arrow')) e.preventDefault();
+  if(activeOverlay && e.key === 'Tab'){
+    const controls = Array.from(activeOverlay.querySelectorAll('button')).filter(function(btn){ return !btn.disabled && btn.getClientRects().length; });
+    const i = controls.indexOf(document.activeElement);
+    if(controls.length && (i < 0 || (e.shiftKey ? i === 0 : i === controls.length - 1))){
+      e.preventDefault();
+      controls[e.shiftKey ? controls.length - 1 : 0].focus();
+    }
+  }
+  if(e.key === 'Escape' && !e.repeat){
+    if(G.state === 'playing') pauseRun();
+    else if(G.state === 'manualPause') resumeRun();
+  }
+  if(e.repeat && e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
 });
 addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
 
@@ -1380,11 +1489,7 @@ addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
 (function(){
   const b = document.getElementById('upBtn');
   if(!b) return;
-  b.addEventListener('pointerdown', function(e){
-    e.preventDefault(); e.stopPropagation();
-    openUpgradeFromButton();
-  });
-  b.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation(); });
+  b.addEventListener('click', openUpgradeFromButton);
 })();
 
 cv.addEventListener('pointerdown', function(e){
@@ -1408,6 +1513,13 @@ cv.addEventListener('pointermove', function(e){
 function endJoy(e){ if(!joy.on || (e && e.pointerId !== joy.id)) return; joy.on = false; joy.dx = 0; joy.dy = 0; joy.id = null; }
 cv.addEventListener('pointerup', endJoy);
 cv.addEventListener('pointercancel', endJoy);
+cv.addEventListener('lostpointercapture', endJoy);
+function resetInput(){
+  endJoy();
+  for(const key in keys) delete keys[key];
+  if(G.player){ G.player.sdx = 0; G.player.sdy = 0; }
+}
+addEventListener('blur', resetInput);
 cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 
 /* ================= 工具 ================= */
@@ -1493,28 +1605,28 @@ const FX = {
   spark(x, y, n, c, spd, size, life){
     const cnt = Math.max(1, Math.round(n * (CFG.fxQ || 1)));
     for(let i = 0; i < cnt; i++){
-      const a = Math.random() * Math.PI * 2, sp = (spd || 200) * (0.35 + Math.random() * 0.9);
+      const a = visualRandom() * Math.PI * 2, sp = (spd || 200) * (0.35 + visualRandom() * 0.9);
       fxAdd({ k:'spark', x:x, y:y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, c:c || '#FFFFFF',
-        t:0, ttl:(life || 0.5) * (0.7 + Math.random() * 0.6), r:(size || 2.4) * (0.7 + Math.random() * 0.7) });
+        t:0, ttl:(life || 0.5) * (0.7 + visualRandom() * 0.6), r:(size || 2.4) * (0.7 + visualRandom() * 0.7) });
     }
   },
   /* 斩击：一道带弧度的白刃 + 元素色外辉 */
   slash(x, y, ang, len, c, o){
     o = o || {};
     fxAdd({ k:'slash', x:x, y:y, a:ang, L:len || 46, c:c || '#FFFFFF', t:0,
-      ttl:o.ttl || 0.24, bend:(Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.55), w:o.w || 1 });
+      ttl:o.ttl || 0.24, bend:(visualRandom() < 0.5 ? -1 : 1) * (0.35 + visualRandom() * 0.55), w:o.w || 1 });
   },
   /* 地裂：从落点向外几条折线，短暂留在地上 */
   crack(x, y, r, c, n){
     const cnt = n || 6, arms = [];
     for(let i = 0; i < cnt; i++){
-      const a = (Math.PI * 2 / cnt) * i + Math.random() * 0.5;
+      const a = (Math.PI * 2 / cnt) * i + visualRandom() * 0.5;
       const pts = [{ x:0, y:0 }];
       let px = 0, py = 0, aa = a;
-      const seg = 2 + ((Math.random() * 2) | 0);
+      const seg = 2 + ((visualRandom() * 2) | 0);
       for(let j = 1; j <= seg; j++){
-        const d = (r / seg) * (0.55 + Math.random() * 0.45);
-        aa += (Math.random() - 0.5) * 1.0;
+        const d = (r / seg) * (0.55 + visualRandom() * 0.45);
+        aa += (visualRandom() - 0.5) * 1.0;
         px += Math.cos(aa) * d; py += Math.sin(aa) * d;
         pts.push({ x:px, y:py });
       }
@@ -1530,25 +1642,25 @@ const FX = {
   /* 符阵：旋转的多边形法阵，用于突破 / 大招 */
   rune(x, y, r, c, ttl, n){
     fxAdd({ k:'rune', x:x, y:y, r:r || 90, c:c || '#FDE68A', t:0, ttl:ttl || 1.1,
-      n:n || 6, spin:(Math.random() < 0.5 ? 1 : -1) });
+      n:n || 6, spin:(visualRandom() < 0.5 ? 1 : -1) });
   },
   /* 余烬：向上飘并左右摆动的火星 */
   ember(x, y, n, c){
     const cnt = Math.max(1, Math.round(n * (CFG.fxQ || 1)));
     for(let i = 0; i < cnt; i++){
-      fxAdd({ k:'ember', x:x + (Math.random() - 0.5) * 22, y:y + (Math.random() - 0.5) * 14,
-        vx:(Math.random() - 0.5) * 46, vy:-40 - Math.random() * 70, c:c || '#FFB067', t:0,
-        ttl:0.5 + Math.random() * 0.7, r:1.4 + Math.random() * 1.8, ph:Math.random() * 6.28 });
+      fxAdd({ k:'ember', x:x + (visualRandom() - 0.5) * 22, y:y + (visualRandom() - 0.5) * 14,
+        vx:(visualRandom() - 0.5) * 46, vy:-40 - visualRandom() * 70, c:c || '#FFB067', t:0,
+        ttl:0.5 + visualRandom() * 0.7, r:1.4 + visualRandom() * 1.8, ph:visualRandom() * 6.28 });
     }
   },
   /* 碎冰：菱形晶片旋转飞出 */
   shard(x, y, n, c){
     const cnt = Math.max(1, Math.round(n * (CFG.fxQ || 1)));
     for(let i = 0; i < cnt; i++){
-      const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 190;
+      const a = visualRandom() * Math.PI * 2, sp = 90 + visualRandom() * 190;
       fxAdd({ k:'shard', x:x, y:y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp,
-        c:c || '#DCF4FF', t:0, ttl:0.42 + Math.random() * 0.4,
-        r:2.2 + Math.random() * 3.4, rot:Math.random() * 6.28, vr:(Math.random() - 0.5) * 14 });
+        c:c || '#DCF4FF', t:0, ttl:0.42 + visualRandom() * 0.4,
+        r:2.2 + visualRandom() * 3.4, rot:visualRandom() * 6.28, vr:(visualRandom() - 0.5) * 14 });
     }
   },
   /* 八卦阵：贴地的法阵 —— 太极 + 八组卦爻 + 双层环，起手由内向外展开 */
@@ -1556,13 +1668,13 @@ const FX = {
     o = o || {};
     if(fxCount('bagua') >= 3) return;
     fxAdd({ k:'bagua', x:x, y:y, r:Math.min(r || 160, 470), c:c || '#6FE3C8', c2:c2 || '#FDE68A',
-      t:0, ttl:o.ttl || 0.7, dir:(Math.random() < 0.5 ? 1 : -1), big:!!o.big });
+      t:0, ttl:o.ttl || 0.7, dir:(visualRandom() < 0.5 ? 1 : -1), big:!!o.big });
   },
   /* 冲击波：边缘不规则、带透视椭圆，扩张时才有「空气被撕开」的感觉 */
   shock(x, y, r, c, o){
     o = o || {};
     const n = 20, pts = [];
-    for(let i = 0; i < n; i++) pts.push(0.84 + Math.random() * 0.3);
+    for(let i = 0; i < n; i++) pts.push(0.84 + visualRandom() * 0.3);
     fxAdd({ k:'shock', x:x, y:y, r:r || 120, c:c || '#FFFFFF', pts:pts, t:0,
       ttl:o.ttl || 0.44, w:o.w || 1 });
   },
@@ -1571,7 +1683,7 @@ const FX = {
     if(fxCount('flame') >= 10) return;
     const cnt = Math.max(3, Math.round((n || 9) * (CFG.fxQ || 1)));
     const seeds = [];
-    for(let i = 0; i < cnt; i++) seeds.push({ a: Math.random() * Math.PI * 2, s: 0.6 + Math.random() * 0.7 });
+    for(let i = 0; i < cnt; i++) seeds.push({ a: visualRandom() * Math.PI * 2, s: 0.6 + visualRandom() * 0.7 });
     fxAdd({ k:'flame', x:x, y:y, r:r || 34, c:c || '#FB923C', seeds:seeds, t:0, ttl:0.34 });
   },
   /* 冰棱：原地绽开的尖锐冰晶 */
@@ -1579,7 +1691,7 @@ const FX = {
     if(fxCount('ice') >= 10) return;
     const cnt = Math.max(3, Math.round((n || 7) * (CFG.fxQ || 1)));
     const seeds = [];
-    for(let i = 0; i < cnt; i++) seeds.push({ a: Math.random() * Math.PI * 2, s: 0.6 + Math.random() * 0.8 });
+    for(let i = 0; i < cnt; i++) seeds.push({ a: visualRandom() * Math.PI * 2, s: 0.6 + visualRandom() * 0.8 });
     fxAdd({ k:'ice', x:x, y:y, r:r || 26, c:c || '#A5E8FF', seeds:seeds, t:0, ttl:0.4 });
   },
   /* 剑气：横向拉长的白色光条，御剑命中用 */
@@ -1935,9 +2047,9 @@ function drawFx(){
 
 function addParticles(x, y, n, color, spd, size){
   for(let i = 0; i < n; i++){
-    const a = Math.random() * Math.PI * 2, s = spd * (0.4 + Math.random() * 0.8);
+    const a = visualRandom() * Math.PI * 2, s = spd * (0.4 + visualRandom() * 0.8);
     G.particles.push({ x:x, y:y, vx:Math.cos(a) * s, vy:Math.sin(a) * s,
-      life:0.28 + Math.random() * 0.3, max:0.58, color:color, r:size || 2.5 });
+      life:0.28 + visualRandom() * 0.3, max:0.58, color:color, r:size || 2.5 });
   }
   if(G.particles.length > 460) G.particles.splice(0, G.particles.length - 460);
 }
@@ -1986,11 +2098,11 @@ function makeZ(type, x, y, opts){
   const z = {
     id: G.zid++, type:type, x:x, y:y, r:d.r,
     hp: d.hp * hpMul, maxHp: d.hp * hpMul,
-    spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + Math.random() * 0.12),
+    spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + runRandom() * 0.12),
     dmg: d.dmg * (1 + 0.20 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
     color: col, dark: s.dark,
-    atkCd: 0, shootCd: 1 + Math.random(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
-    idle: !!opts.idle, dead: false, born: 0, wob: Math.random() * Math.PI * 2,
+    atkCd: 0, shootCd: 1 + runRandom(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
+    idle: !!opts.idle, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
     chkX: x, chkY: y, chkT: 0, stuckT: 0, slide: 0, slideT: 0, minD: 9999
   };
   G.zombies.push(z);
@@ -2002,8 +2114,8 @@ function relocateZ(z){
   const p = G.player;
   for(let i = 0; i < 34; i++){
     const back = i < 20;
-    const a = back ? (Math.PI + (Math.random() - 0.5) * 2.0) : (Math.random() * Math.PI * 2);
-    const rr = 480 + Math.random() * 230;
+    const a = back ? (Math.PI + (runRandom() - 0.5) * 2.0) : (runRandom() * Math.PI * 2);
+    const rr = 480 + runRandom() * 230;
     const nx = p.x + Math.cos(a) * rr, ny = p.y + Math.sin(a) * rr;
     if(nx < TILE * 2 || nx > W - TILE * 2) continue;
     if(isWallAt(nx, ny) || circleHitsWall(nx, ny, z.r)) continue;
@@ -2022,7 +2134,7 @@ function trackZ(z, ox, oy, want, dt){
   const moved = Math.hypot(z.x - ox, z.y - oy);
   /* 位移不到理论值三成，说明被墙挡住：给一段横向偏置绕过去 */
   if(want > 0.4 && moved < want * 0.30 && z.slideT <= 0){
-    z.slide = (z.slideL || (Math.random() < 0.5 ? -1 : 1));
+    z.slide = (z.slideL || (runRandom() < 0.5 ? -1 : 1));
     z.slideL = -z.slide;
     z.slideT = 0.7;
   }
@@ -2047,8 +2159,8 @@ function spawnZombie(forceType, fromFront){
 
   /* v0.19 平面地图：在视野之外的环带上刷，360° 都可能来 */
   for(let i = 0; i < 30; i++){
-    const a = Math.random() * Math.PI * 2;
-    const rad = 490 + Math.random() * 190;
+    const a = runRandom() * Math.PI * 2;
+    const rad = 490 + runRandom() * 190;
     const cx = p.x + Math.cos(a) * rad;
     const cy = p.y + Math.sin(a) * rad;
     if(cx < TILE * 2 || cy < TILE * 2 || cx > W - TILE * 2 || cy > H - TILE * 2) continue;
@@ -2062,7 +2174,7 @@ function spawnZombie(forceType, fromFront){
   if(!type){
     /* 按实测输出挑怪种：打得越猛，重甲越常见 */
     const heat = Math.max(0, Math.min(1, (((G.dir && G.dir.dps) || 0) - 60) / 260));
-    const r = Math.random();
+    const r = runRandom();
     if(prog > 0.30 && r < 0.08 + prog * 0.12 + heat * 0.18 + 0.08 * ((G.stage || 1) - 1)) type = 'tank';
     else if(r < 0.36 + prog * 0.1) type = 'runner';
     else if(G.sect.ranged && r < 0.46) type = 'mage';
@@ -2076,16 +2188,16 @@ function spawnWaveAhead(n){
   const prog = progress();
   let spawned = 0;
   for(let c = 0; c < 6 && spawned < n; c++){
-    const baseA = Math.random() * Math.PI * 2;
+    const baseA = runRandom() * Math.PI * 2;
     for(let i = 0; i < 6 && spawned < n; i++){
       const a = baseA + (i / 6) * Math.PI * 2;
-      const rad = 400 + Math.random() * 170;
+      const rad = 400 + runRandom() * 170;
       const cx = p.x + Math.cos(a) * rad;
       const cy = p.y + Math.sin(a) * rad;
       if(cx < TILE * 2 || cy < TILE * 2 || cx > W - TILE * 2 || cy > H - TILE * 2) continue;
       if(isWallAt(cx, cy)) continue;
       if(dist2(cx, cy, p.x, p.y) < 210 * 210) continue;
-      const type = Math.random() < 0.16 + prog * 0.15 ? 'tank' : 'walker';
+      const type = runRandom() < 0.16 + prog * 0.15 ? 'tank' : 'walker';
       makeZ(type, cx, cy, { idle:true });
       spawned++;
     }
@@ -2095,7 +2207,7 @@ function spawnWaveAhead(n){
 /* ================= 主更新 ================= */
 function horde(n, text){
   banner(text);
-  for(let i = 0; i < n; i++) setTimeout(function(){ if(G.state === 'playing') spawnZombie(); }, i * 90);
+  for(let i = 0; i < n; i++) G.hordeQueue.push(G.stageTime + i * 0.09);
 }
 function aliveCount(){
   let n = 0;
@@ -2120,8 +2232,8 @@ function sealStage(){
     z.minD = Math.sqrt(dist2(z.x, z.y, p.x, p.y));
     const d2 = dist2(z.x, z.y, p.x, p.y);
     if(d2 > 800 * 800){       /* 太远的直接挪到环上，别让玩家回去找落单 */
-      const a = Math.random() * Math.PI * 2;
-      const rr = 500 + Math.random() * 200;
+      const a = runRandom() * Math.PI * 2;
+      const rr = 500 + runRandom() * 200;
       const nx = p.x + Math.cos(a) * rr, ny = p.y + Math.sin(a) * rr;
       if(!isWallAt(nx, ny) && nx > 0 && nx < escapeX){ z.x = nx; z.y = ny; }
     }
@@ -2130,11 +2242,11 @@ function sealStage(){
 
 function progress(){
   /* v0.19：进度不再看走了多远，改看守了多久 */
-  const sec = CFG.stageSec || 180;
+  const sec = stageSeconds();
   return Math.max(0, Math.min(1, (G.stageTime || 0) / sec));
 }
 
-/* 长老卡墙兜底：每帧都跑，不受 update 里的 return 影响 */
+/* 战斗中避免长老长时间卡墙 */
 function bossWatch(dt){
 
   if(G.gateOn && G.boss && !G.boss.dead){
@@ -2149,7 +2261,7 @@ function bossWatch(dt){
       /* 在玩家四周找一个空地落脚，别管方向——长老本来就是冲人来的 */
       for(let rr = 130; rr <= 460 && !moved; rr += 55){
         for(let k = 0; k < 8; k++){
-          const a = (k / 8) * Math.PI * 2 + Math.random() * 0.5;
+          const a = (k / 8) * Math.PI * 2 + runRandom() * 0.5;
           const nx = pp.x + Math.cos(a) * rr, ny = pp.y + Math.sin(a) * rr;
           if(nx < TILE * 2 || nx > W - TILE * 2) continue;
           if(ny < TILE * 2 || ny > H - TILE * 2) continue;
@@ -2168,11 +2280,14 @@ function bossWatch(dt){
 
 function update(dt){
   updateFx(dt);
+  if(G.state !== 'playing') return;
   dirTick(dt);
   bossWatch(dt);
-  if(G.state !== 'playing') return;
   const p = G.player;
   G.time += dt; G.stageTime += dt; G.runT = (G.runT || 0) + dt;
+  for(let i = G.hordeQueue.length - 1; i >= 0; i--){
+    if(G.stageTime >= G.hordeQueue[i]){ G.hordeQueue.splice(i, 1); spawnZombie(); }
+  }
   p.inv = Math.max(0, p.inv - dt);
   G.shake = Math.max(0, G.shake - dt * 40);
   G.hitFlash = Math.max(0, G.hitFlash - dt * 3);
@@ -2248,7 +2363,7 @@ function update(dt){
     if(p.cds[id] > 0) continue;
     const target = nearestZombie(p.x, p.y, id === 'thunder' ? st.range : 310, null);
     if(!target){ p.cds[id] = 0; continue; }
-    p.cds[id] = st.cd * G.mods.cd;
+    p.cds[id] = st.cd * G.mods.cd * (G.mods.schools[id]?.cd || 1);
     if(id === 'thunder') castChain(st);
     else if(id === 'qi') castNova(st);
     else fireBullets(id, st, target);
@@ -2299,11 +2414,11 @@ function update(dt){
     }
     /* 尾迹火星 / 霜雾 */
     if(b.kind === 'talisman'){
-      if(Math.random() < Math.min(0.95, 0.34 + 0.055 * (b.lv || 1))) addParticles(b.x, b.y, 1, '#FFB067', 34, 1.6 + 0.1 * (b.lv || 1));
+      if(visualRandom() < Math.min(0.95, 0.34 + 0.055 * (b.lv || 1))) addParticles(b.x, b.y, 1, '#FFB067', 34, 1.6 + 0.1 * (b.lv || 1));
     } else if(b.kind === 'frost'){
-      if(Math.random() < Math.min(0.9, 0.28 + 0.05 * (b.lv || 1))) addParticles(b.x, b.y, 1, '#BFEAFF', 26, 1.7);
+      if(visualRandom() < Math.min(0.9, 0.28 + 0.05 * (b.lv || 1))) addParticles(b.x, b.y, 1, '#BFEAFF', 26, 1.7);
     } else {
-      if(Math.random() < Math.min(0.9, 0.3 + 0.05 * (b.lv || 1))) addParticles(b.x, b.y, 1, '#9FE8FF', 40, 1.5);
+      if(visualRandom() < Math.min(0.9, 0.3 + 0.05 * (b.lv || 1))) addParticles(b.x, b.y, 1, '#9FE8FF', 40, 1.5);
     }
     if(b.life <= 0 || isWallAt(b.x, b.y)){ G.bullets.splice(i, 1); continue; }
     let removed = false;
@@ -2314,12 +2429,12 @@ function update(dt){
       const rr = z.r + b.r;
       if(segDist2(b.px, b.py, b.x, b.y, z.x, z.y) < rr * rr){
         b.hit.push(z.id);
-        damageZombie(z, b.dmg * G.mods.dmg, b.vx, b.vy, b.color);
+        damageZombie(z, b.dmg * schoolDamage(b.kind), b.vx, b.vy, b.color);
         const kd = Math.hypot(b.vx, b.vy) || 1;
         moveEntity(z, b.vx / kd * 5, b.vy / kd * 5, z.r);
         if(b.burn){
           z.burn = Math.max(z.burn, 2 + G.mods.burntime);
-          z.burnDmg = Math.max(z.burnDmg, b.burn * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (false ? 2.2 : (false ? 1.5 : 1)));
+          z.burnDmg = Math.max(z.burnDmg, b.burn * schoolDamage('talisman') * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (false ? 2.2 : (false ? 1.5 : 1)));
         }
         /* 突破：符法熔地 / 炎爆 / 冰系霜散 / 剑系霜刃 / 罡剑 */
         if(b.kind === 'talisman' && sB('talisman') === 'fu_melt' && G.zones && G.zones.length < 12){
@@ -2371,7 +2486,7 @@ function update(dt){
           FX.burst(b.x, b.y, '#FF8A4C', 0.5 + 0.05 * (b.lv || 1));
           FX.flame(b.x, b.y, 8, 24 + 3 * (b.lv || 1), '#FF7A2E');
           FX.ember(b.x, b.y, 4 + (b.lv || 1), '#FFB067');
-          if((b.lv || 1) >= 5 && Math.random() < 0.35) FX.crack(b.x, b.y, 32, '#FF9A4D', 5);
+          if((b.lv || 1) >= 5 && visualRandom() < 0.35) FX.crack(b.x, b.y, 32, '#FF9A4D', 5);
         } else if(b.kind === 'frost'){
           FX.burst(b.x, b.y, '#BFEAFF', 0.42, { quiet:true });
           FX.ice(b.x, b.y, 7, 22 + 2 * (b.lv || 1), '#7FE0FF');
@@ -2436,7 +2551,7 @@ function update(dt){
     if(z.burn > 0){
       z.burn -= dt;
       z.hp -= z.burnDmg * dt;
-      if(Math.random() < dt * 6) addParticles(z.x, z.y, 1, '#FF9A4D', 40, 2);
+      if(visualRandom() < dt * 6) addParticles(z.x, z.y, 1, '#FF9A4D', 40, 2);
       if(z.hp <= 0){ killZombie(z, i); continue; }
     }
     z.slow = Math.max(0, z.slow - dt);
@@ -2530,10 +2645,10 @@ function update(dt){
 
   /* --- 三分钟到点：普通怪清场，长老从中央法阵降临 --- */
   G.noDmgT = (G.noDmgT || 0) + dt;
-  if(!G.bossSpawned && G.stageTime >= CFG.stageSec){
+  if(!G.bossSpawned && G.stageTime >= stageSeconds()){
     G.bossSpawned = true;
     spawnBoss();
-    banner('三分钟到 · ' + (G.sect.boss ? G.sect.boss.name : '长老') + ' 降临 · 小兵不绝');
+    banner('守关结束 · ' + (G.sect.boss ? G.sect.boss.name : '长老') + ' 降临 · 小兵不绝');
     G.flashW = 0.8; G.shake = 12;
     Sfx.level();
   }
@@ -2566,7 +2681,7 @@ function update(dt){
   if(G.bossSpawned) rate = 0.54;
   G.spawnT -= dt;
   if(G.spawnT <= 0 && G.zombies.length < capZ){
-    G.spawnT = rate * (0.8 + Math.random() * 0.45);
+    G.spawnT = rate * (0.8 + runRandom() * 0.45);
     /* v0.20.3：按「同屏缺口」批量补位，杀得多补得快，不再一拍一只慢慢追 */
     const gap = capZ - G.zombies.length;
     let burst = Math.max(1, Math.min(16, Math.ceil(gap / 4)));
@@ -2613,8 +2728,8 @@ function update(dt){
     if(im.t >= im.ttl) G.impacts.splice(i, 1);
   }
   /* 回春诀：脚下飘起绿色灵气 */
-  if(G.mods.regen > 0 && Math.random() < dt * 9){
-    G.particles.push({ x:p.x + ri(-16, 16), y:p.y + ri(-2, 14), vx:0, vy:-38,
+  if(G.mods.regen > 0 && visualRandom() < dt * 9){
+    G.particles.push({ x:p.x + ri(-16, 16, visualRandom), y:p.y + ri(-2, 14, visualRandom), vx:0, vy:-38,
       life:0.5, max:0.5, color:'#86EFAC', r:2.2 });
     if(G.particles.length > 460) G.particles.splice(0, G.particles.length - 460);
   }
@@ -2629,7 +2744,7 @@ function update(dt){
 
   /* --- 过关 --- */
   /* --- 过关：长老死后中央法阵变出口，站上去 0.8 秒过关 --- */
-  if(G.exitOn && !(G.boss && !G.boss.dead)){
+  if(G.state === 'playing' && G.exitOn && !(G.boss && !G.boss.dead)){
     if(dist2(p.x, p.y, G.altarX, G.altarY) < 72 * 72){
       G.exitStay = (G.exitStay || 0) + dt;
       if(G.exitStay > 0.8) stageClear();
@@ -2696,7 +2811,7 @@ function updateBoss(z, dt){
 
   z.skillCd -= dt;
   if(z.skillCd <= 0){
-    z.skillCd = (z.phase === 2 ? 2.4 : 3.3) * (0.9 + Math.random() * 0.25);
+    z.skillCd = (z.phase === 2 ? 2.4 : 3.3) * (0.9 + runRandom() * 0.25);
     bossCast(z);
   }
 }
@@ -2704,7 +2819,7 @@ function updateBoss(z, dt){
 function bossCast(z){
   const p = G.player;
   const s = G.sect;
-  const kind = (z.phase === 2 && Math.random() < 0.35)
+  const kind = (z.phase === 2 && runRandom() < 0.35)
     ? (s.boss.skill === 'fan' ? 'slam' : s.boss.skill === 'slam' ? 'fan' : 'slam')
     : s.boss.skill;
 
@@ -2721,15 +2836,15 @@ function bossCast(z){
   } else if(kind === 'slam'){
     const n = z.phase === 2 ? 6 : 4;
     for(let i = 0; i < n; i++){
-      const ox = i === 0 ? 0 : ri(-430, 430);
-      const oy = i === 0 ? 0 : ri(-340, 340);
+      const ox = i === 0 ? 0 : ri(-430, 430, runRandom);
+      const oy = i === 0 ? 0 : ri(-340, 340, runRandom);
       G.warns.push({ x:p.x + ox, y:p.y + oy, r:118, t:0, delay:1.25, dmg:24, color:s.accent,
                      lava: (s.name === '赤霄谷') });
     }
   } else {
     const n = z.phase === 2 ? 5 : 4;
     for(let i = 0; i < n; i++){
-      const a = Math.random() * Math.PI * 2, r2 = 90 + Math.random() * 90;
+      const a = runRandom() * Math.PI * 2, r2 = 90 + runRandom() * 90;
       const x = z.x + Math.cos(a) * r2, y = z.y + Math.sin(a) * r2;
       if(isWallAt(x, y)) continue;
       makeZ('walker', x, y, {});
@@ -2784,7 +2899,7 @@ function fireBullets(id, st, target){
   const splitUsed = [];
   for(let i = 0; i < count; i++){
     const off = count === 1 ? 0 : (i - (count - 1) / 2) * 0.16;
-    const a = base + (count === 1 ? 0 : (i - (count - 1) / 2) * wide) + (Math.random() - 0.5) * (st.spread || 0);
+    const a = base + (count === 1 ? 0 : (i - (count - 1) / 2) * wide) + (runRandom() - 0.5) * (st.spread || 0);
     /* 剑雨：每把剑分头锁不同目标 */
     let startTgt = null;
     if(id === 'sword' && count > 1){
@@ -2824,12 +2939,12 @@ function castChain(st){
     used.push(z.id);
     pts.push({ x: z.x, y: z.y });
     hits.push({ x: z.x, y: z.y, r: z.r });
-    const hitDmg = st.dmg * G.mods.dmg * (bB('thunder') === 'th_king' ? 1 + 0.08 * i : 1);
+    const hitDmg = st.dmg * schoolDamage('thunder') * (bB('thunder') === 'th_king' ? 1 + 0.08 * i : 1);
     damageZombie(z, hitDmg, 0, 0, '#C4B5FD');
     /* 感电：命中有几率挂易伤 */
-    if(G.mods.electrify > 0 && Math.random() < 0.08 + G.mods.electrify) z.ampT = 1.5;
+    if(G.mods.electrify > 0 && runRandom() < 0.08 + G.mods.electrify) z.ampT = 1.5;
     /* 小成·落雷 */
-    if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * G.mods.dmg, '#C4B5FD');
+    if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * schoolDamage('thunder'), '#C4B5FD');
     /* 混修·焚雷 / 霜雷 / 雷罡震 */
     if(false){ z.burn = Math.max(z.burn, 2 + G.mods.burntime); z.burnDmg = Math.max(z.burnDmg, st.dmg * (false ? 0.45 : 0.25) * (1 + G.mods.burnmul)); }
     if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
@@ -2877,7 +2992,7 @@ function castNova(st){
     const z = G.zombies[i];
     if(!z || z.dead || z.idle) continue;   /* 连锁击杀会缩短数组，索引可能越界 */
     if(dist2(p.x, p.y, z.x, z.y) < R * R){
-      damageZombie(z, nd * G.mods.dmg, z.x - p.x, z.y - p.y, '#8FF0D8');
+      damageZombie(z, nd * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#8FF0D8');
       if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
       if(bB('qi') === 'qi_body') z.stun = Math.max(z.stun || 0, 0.25);
       if(G.mods.knock > 0){
@@ -2905,7 +3020,7 @@ function castNova(st){
   FX.crack(p.x, p.y, R * 0.72, '#6FE3C8', 8);
   FX.spark(p.x, p.y, 22, '#8FF0D8', 360, 3, 0.55);
   for(let dv = 0; dv < 7; dv++)
-    FX.slash(p.x, p.y, (Math.PI * 2 / 7) * dv + Math.random() * 0.6, R * (0.4 + Math.random() * 0.3), '#C8FFF0', { ttl:0.24, w:0.8 });
+    FX.slash(p.x, p.y, (Math.PI * 2 / 7) * dv + visualRandom() * 0.6, R * (0.4 + visualRandom() * 0.3), '#C8FFF0', { ttl:0.24, w:0.8 });
   /* 大成·金身不坏：叠一层暖金阵爆 */
   if(qiBig){
     FX.bagua(p.x, p.y, R * 0.86, '#FDE68A', '#FFF6D8', { ttl:0.75, big:true });
@@ -2930,7 +3045,7 @@ function updateBreakFx(dt){
       const b = G.booms[i];
       b.t -= dt;
       if(b.t <= 0){
-        reactAoE(b.x, b.y, b.r, b.dmg * G.mods.dmg, '#F0A6FF');
+        reactAoE(b.x, b.y, b.r, b.dmg * schoolDamage('qi'), '#F0A6FF');
         G.booms.splice(i, 1);
       }
     }
@@ -2954,7 +3069,7 @@ function updateBreakFx(dt){
         FX.rune(G.player.x, G.player.y, 250, '#BFEAFF', 1.5, 6);
         FX.ring(G.player.x, G.player.y, 540, '#BFEAFF', { ttl:1.15, w:1.7 });
         for(let q = 0; q < 26; q++){
-          const aa = Math.random() * 6.283, dd = 80 + Math.random() * 420;
+          const aa = runRandom() * 6.283, dd = 80 + runRandom() * 420;
           FX.shard(G.player.x + Math.cos(aa) * dd, G.player.y + Math.sin(aa) * dd, 3, '#DCF4FF');
         }
       }
@@ -2971,7 +3086,7 @@ function updateBreakFx(dt){
         G.bullets.push({
           x: p.x + Math.cos(a) * (p.r * 0.5), y: p.y + Math.sin(a) * (p.r * 0.5), px: p.x, py: p.y, fresh: 1,
           vx: Math.cos(a) * st.spd, vy: Math.sin(a) * st.spd,
-          dmg: st.dmg * 0.9 * G.mods.dmg, r: st.r, color: '#B7F5FF',
+          dmg: st.dmg * 0.9, r: st.r, color: '#B7F5FF',
           pierce: st.pierce + G.mods.pierce, hit: [], life: 1.1, burn: 0, slow: 0, kind: 'sword',
           home: 5.5 * (1 + 0.20 * G.mods.swhome), turnLeft: Math.PI / 3, tgtId: null, curving: 0
         });
@@ -2995,7 +3110,7 @@ function updateZones(dt){
         const z = G.zombies[j];
         if(!z || z.dead) continue;   /* 长老伏诛会一次性清空小兵，数组可能已缩短 */
         if(dist2(zn.x, zn.y, z.x, z.y) > zn.r * zn.r) continue;
-        if(zn.dmg > 0) damageZombie(z, zn.dmg * G.mods.dmg, 0, 0, zn.kind === 'bolt' ? '#C4B5FD' : zn.kind === 'fire' ? '#FF9A4D' : zn.kind === 'strace' ? '#B7F5FF' : '#CFE9FF');
+        if(zn.dmg > 0) damageZombie(z, zn.dmg * schoolDamage({ bolt:'thunder', fire:'talisman', strace:'sword', ice:'frost' }[zn.kind]), 0, 0, zn.kind === 'bolt' ? '#C4B5FD' : zn.kind === 'fire' ? '#FF9A4D' : zn.kind === 'strace' ? '#B7F5FF' : '#CFE9FF');
         if(zn.kind === 'ice' && z.slow !== undefined) z.slow = Math.max(z.slow, zn.slow);
         if(zn.kind === 'fire'){ z.burn = Math.max(z.burn, 2); z.burnDmg = Math.max(z.burnDmg, 6); }
       }
@@ -3010,9 +3125,9 @@ function pushDmgText(x, y, val, crit, boss){
   const n = Math.round(val);
   if(G.texts.length > 96) G.texts.shift();
   G.texts.push({
-    x: x + (Math.random() - 0.5) * 20,
+    x: x + (visualRandom() - 0.5) * 20,
     y: y,
-    vx: (Math.random() - 0.5) * 34,
+    vx: (visualRandom() - 0.5) * 34,
     txt: '' + n,
     t: 0, ttl: crit ? 0.86 : 0.60,
     c: crit ? '#FFD24A' : (boss ? '#FFC0C0' : '#FFFFFF'),
@@ -3025,12 +3140,12 @@ function damageZombie(z, dmg, kx, ky, col){
   const m = G.mods;
   G.noDmgT = 0;   /* 只要打中过任何一只，硬兜底计时就归零 */
   let crit = false;
-  if(m.crit > 0 && Math.random() < m.crit){
+  if(m.crit > 0 && runRandom() < m.crit){
     crit = true;
     dmg *= 1.8; col = '#FFF3C4';
     G.hitstop = Math.max(G.hitstop, 0.012);
     G.impacts.push({ x:z.x, y:z.y - z.r * 0.4, c:'#FFF3C4', r:1.8, t:0, ttl:0.2 });
-    FX.slash(z.x, z.y - z.r * 0.3, Math.random() * 6.283, 44 + z.r, '#FFF3C4', { ttl:0.2 });
+    FX.slash(z.x, z.y - z.r * 0.3, visualRandom() * 6.283, 44 + z.r, '#FFF3C4', { ttl:0.2 });
   }
   if(z.ampT > 0) dmg *= 1.2;
   if(m.frostamp > 0 && z.slow > 0) dmg *= 1 + m.frostamp;
@@ -3065,8 +3180,8 @@ function damageZombie(z, dmg, kx, ky, col){
 function killZombie(z, idx){
   /* 道果·万剑朝宗：击杀从尸体爆出一把追踪飞剑（55ms 节流） */
   if(G.player && G.player.br && G.player.br.dao && G.player.br.dao.sword && G.state === 'playing'){
-    const nowT = performance.now();
-    if(!G.daoLast || nowT - G.daoLast > 55){
+    const nowT = G.time;
+    if(nowT - G.daoLast >= 0.055){
       G.daoLast = nowT;
       const dt2 = nearestZombie(z.x, z.y, 420, [z.id]);
       if(dt2 && G.player.weapons && G.player.weapons.sword){
@@ -3091,7 +3206,7 @@ function killZombie(z, idx){
   addParticles(z.x, z.y, 10 + Math.round(z.r * 0.4), z.color, 170, 3);
   addParticles(z.x, z.y, 4, '#FFFFFF', 230, 2.2);
   G.impacts.push({ x:z.x, y:z.y - z.r * 0.2, c:'#FFFFFF', r:0.9 + z.r * 0.06, t:0, ttl:0.18 });
-  if(Math.random() < 0.35) FX.ring(z.x, z.y, 10 + z.r * 0.7, z.color || '#FFFFFF', { ttl:0.26, w:0.55 });
+  if(visualRandom() < 0.35) FX.ring(z.x, z.y, 10 + z.r * 0.7, z.color || '#FFFFFF', { ttl:0.26, w:0.55 });
   FX.spark(z.x, z.y, 5 + Math.round(z.r * 0.18), z.color || '#FFFFFF', 170, 2.1, 0.38);
   if(G.novae.length < 24) G.novae.push({ x:z.x, y:z.y, r:16 + z.r * 1.1, t:0, c:z.color });
   G.shake = Math.max(G.shake, z.r > 15 ? 3.2 : 1.4);
@@ -3107,11 +3222,11 @@ function killZombie(z, idx){
     banner(tier === 50 ? '五十连杀 · 杀气冲霄' : tier === 25 ? '廿五连杀 · 势不可挡' : '十连杀 · 起势');
     addParticles(G.player.x, G.player.y, 18, '#FFD98A', 260, 3);
   }
-  if(Math.random() < 0.7){
-    G.decals.push({ x:z.x, y:z.y, r:6 + Math.random() * 9, a:0.22 });
+  if(visualRandom() < 0.7){
+    G.decals.push({ x:z.x, y:z.y, r:6 + visualRandom() * 9, a:0.22 });
     if(G.decals.length > 90) G.decals.shift();
   }
-  G.gems.push({ x:z.x, y:z.y, v:z.xp, t:Math.random() * 6 });
+  G.gems.push({ x:z.x, y:z.y, v:z.xp, t:visualRandom() * 6 });
   /* 血食：击杀回血 */
   if(G.mods.lifesteal > 0 && G.player && G.state === 'playing'){
     G.player.hp = Math.min(G.player.maxHp, G.player.hp + G.mods.lifesteal);
@@ -3138,7 +3253,7 @@ function killZombie(z, idx){
     for(let i = G.zombies.length - 1; i >= 0; i--){
       const o = G.zombies[i];
       if(!o || o.dead || o === z) continue;   /* 连锁击杀会缩短数组，索引可能越界 */
-      if(dist2(z.x, z.y, o.x, o.y) < R * R) damageZombie(o, 60 * G.mods.boom * G.mods.dmg, o.x - z.x, o.y - z.y, '#FFB067');
+      if(dist2(z.x, z.y, o.x, o.y) < R * R) damageZombie(o, 60 * G.mods.boom * schoolDamage('talisman'), o.x - z.x, o.y - z.y, '#FFB067');
     }
     G.blasts.push({ x:z.x, y:z.y, r:R, t:0, color:'#FF8A4C' });
     addParticles(z.x, z.y, 10, '#FF8A4C', 220, 3);
@@ -3260,20 +3375,23 @@ function bB(w){ return (G.player && G.player.br && G.player.br.big[w]) || ''; }
 function daoF(w){ return (G.player && G.player.br && G.player.br.dao && G.player.br.dao[w]) ? 0.65 : 1; }
 
 /* 圆满（11 层）与道果（14 层）的数值落地：只动已有字段，不新增机制 */
+function schoolMod(id){ return G.mods.schools[id] || (G.mods.schools[id] = { dmg:1, cd:1 }); }
+function schoolDamage(id){ return G.mods.dmg * (G.mods.schools[id]?.dmg || 1); }
 function applyTierFx(w, tier){
   const m = G.mods;
+  const local = schoolMod(w);
   if(tier === 3){
-    if(w === 'thunder'){ m.dmg *= 1.30; m.cd *= 0.85; m.chain += 3; }
-    else if(w === 'talisman'){ m.dmg *= 1.40; m.burnmul += 0.60; m.burntime += 1.5; }
-    else if(w === 'frost'){ m.dmg *= 1.40; m.frostslow += 0.12; }
-    else if(w === 'qi'){ m.dmg *= 1.40; m.novar += 0.35; m.knock += 0.50; }
-    else if(w === 'sword'){ m.dmg *= 1.25; m.swinf = 1; }
+    if(w === 'thunder'){ local.dmg *= 1.30; local.cd *= 0.85; m.chain += 3; }
+    else if(w === 'talisman'){ local.dmg *= 1.40; m.burnmul += 0.60; m.burntime += 1.5; }
+    else if(w === 'frost'){ local.dmg *= 1.40; m.frostslow += 0.12; }
+    else if(w === 'qi'){ local.dmg *= 1.40; m.novar += 0.35; m.knock += 0.50; }
+    else if(w === 'sword'){ local.dmg *= 1.25; m.swinf = 1; }
   } else if(tier === 4){
-    if(w === 'thunder'){ m.dmg *= 1.45; m.cd *= 0.85; m.chain += 7; }
-    else if(w === 'talisman'){ m.dmg *= 1.60; m.cd *= 0.85; m.burnmul += 0.50; }
-    else if(w === 'frost'){ m.dmg *= 1.60; m.cd *= 0.85; m.frostslow += 0.10; }
-    else if(w === 'qi'){ m.dmg *= 1.60; m.cd *= 0.85; m.novar += 0.40; m.armor *= 0.85; }
-    else if(w === 'sword'){ m.dmg *= 1.45; m.cd *= 0.85; m.pierce += 2; }
+    if(w === 'thunder'){ local.dmg *= 1.45; local.cd *= 0.85; m.chain += 7; }
+    else if(w === 'talisman'){ local.dmg *= 1.60; local.cd *= 0.85; m.burnmul += 0.50; }
+    else if(w === 'frost'){ local.dmg *= 1.60; local.cd *= 0.85; m.frostslow += 0.10; }
+    else if(w === 'qi'){ local.dmg *= 1.60; local.cd *= 0.85; m.novar += 0.40; m.armor *= 0.85; }
+    else if(w === 'sword'){ local.dmg *= 1.45; local.cd *= 0.85; m.swpierce += 2; }
   }
   banner(WDEF[w].name + (tier === 3 ? ' 圆满' : ' 道果'));
 }
@@ -3376,18 +3494,20 @@ function buildPool(){
 }
 
 let pendingCards = [];
-function openLevelUp(){
+let levelSource = null;
+function openLevelUp(source){
+  levelSource = source || 'battle';
   const bk = pendingBreak();
   if(bk){ openBreakPick(bk); return; }
   G.state = 'levelup';
   Sfx.level();
-  document.getElementById('lvTitle').textContent = '择一门功法';
+  document.getElementById('lvTitle').textContent = '选择一项强化';
   document.getElementById('lvTag').textContent = '修为突破';
   document.getElementById('lvSub').textContent = cultName(G.player.level) + ' · 再进一阶';
   const pool = buildPool();
   if(!pool.length){
     G.player.maxHp += 20; G.player.hp = G.player.maxHp;
-    G.state = 'playing';
+    finishLevelUp(false);
     return;
   }
   pendingCards = [];
@@ -3396,20 +3516,8 @@ function openLevelUp(){
   const last = G.lastPicks || [];
   const fresh = pool.filter(function(c){ return c.kind !== 'pas' || last.indexOf(c.id) < 0; });
   const src = fresh.length >= 3 ? fresh : pool;
-  for(let i = pendingCards.length; i < 4 && src.length; i++){
-    let total = 0;
-    for(let j = 0; j < src.length; j++) if(!used[src[j].id]) total += src[j].w;
-    if(total <= 0) break;
-    let r = Math.random() * total, pick = -1;
-    for(let j = 0; j < src.length; j++){
-      if(used[src[j].id]) continue;
-      r -= src[j].w;
-      if(r <= 0){ pick = j; break; }
-    }
-    if(pick < 0) break;
-    used[src[pick].id] = true;
-    pendingCards.push(src[pick]);
-  }
+  pendingCards = GameRules.drawWeighted(src, 4, cardRandom);
+  pendingCards.forEach(function(card){ used[card.id] = true; });
   /* 成长软保底：三张里至少一张功法（任意门派，不再指定本门），避免属性卡连出把成长卡死 */
   const hasSkill = pendingCards.some(function(c){ return c.kind === 'up' || c.kind === 'new'; });
   if(!hasSkill){
@@ -3418,7 +3526,7 @@ function openLevelUp(){
     if(!skills.length) skills = src.filter(function(c){ return (c.kind === 'up' || c.kind === 'new') && !used[c.id]; });
     if(skills.length){
       let tw = 0; for(let j = 0; j < skills.length; j++) tw += skills[j].w;
-      let rr = Math.random() * tw, sp = skills[0];
+      let rr = cardRandom() * tw, sp = skills[0];
       for(let j = 0; j < skills.length; j++){ rr -= skills[j].w; if(rr <= 0){ sp = skills[j]; break; } }
       if(pendingCards.length >= 4){ used[pendingCards[3].id] = false; pendingCards[3] = sp; }
       else pendingCards.push(sp);
@@ -3427,7 +3535,7 @@ function openLevelUp(){
   }
   G.lastPicks = pendingCards.map(function(c){ return c.id; });
   renderCards();
-  document.getElementById('levelOv').classList.remove('hidden');
+  showOverlay('levelOv');
 }
 
 /* ================= 突破面板 ================= */
@@ -3489,18 +3597,10 @@ function openBreakPick(bk){
     const pool2 = buildPool().filter(function(c){
       return !pendingCards.some(function(x){ return x.id === c.id; });
     });
-    for(let t = 0; t < need && pool2.length; t++){
-      let tot = 0;
-      for(let q = 0; q < pool2.length; q++) tot += pool2[q].w;
-      let rr = Math.random() * tot, pk = -1;
-      for(let q = 0; q < pool2.length; q++){ rr -= pool2[q].w; if(rr <= 0){ pk = q; break; } }
-      if(pk < 0) break;
-      pendingCards.push(pool2[pk]);
-      pool2.splice(pk, 1);
-    }
+    pendingCards.push(...GameRules.drawWeighted(pool2, need, cardRandom));
   }
   renderCards();
-  document.getElementById('levelOv').classList.remove('hidden');
+  showOverlay('levelOv');
 }
 
 /* 功法满层（14 层）：收官 buff */
@@ -3535,7 +3635,8 @@ function renderCards(){
   if(pendingCards.length >= 4) box.classList.add('four');
   else box.classList.remove('four');
   pendingCards.forEach(function(c){
-    const el = document.createElement('div');
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'card ' + ((c.kind === 'open' || c.kind === 'skip') ? 'break' : c.kind);
     // c.ref: 功法/被动 id（用于取图标）
     const ico = ICON_OF[c.ref] || 'ic-fly';
@@ -3554,16 +3655,25 @@ function renderCards(){
 }
 
 function pickCard(c){
-  const free = (c.kind === 'break' || c.kind === 'skip');
-  const p = G.player;
+  if(!c || G.state !== 'levelup' || !pendingCards.includes(c)) return;
+  pendingCards = [];
   c.apply();
   checkFinal();
-  document.getElementById('levelOv').classList.add('hidden');
-  G.state = 'playing';
+  finishLevelUp(c.kind === 'break' || c.kind === 'skip');
+}
+function finishLevelUp(free){
+  const reward = levelSource === 'stageReward';
+  levelSource = null;
+  hideOverlay('levelOv');
+  G.state = reward ? 'clear' : 'playing';
+  if(free && !reward) G.pendingLevels++;
   syncHud();
-  /* 突破卡与「稍后再定」都不占升级次数：选完回来照常给一次三选一 */
-  if(free) G.pendingLevels++;
-  setTimeout(function(){ maybeOpenLevelUp(); }, 0);
+  maybeOpenLevelUp();
+  if(reward) showOverlay('clearOv', 'btnNextStage');
+  else {
+    document.getElementById('btnPause').hidden = false;
+    (G.pendingLevels > 0 ? document.getElementById('upBtn') : cv).focus({ preventScroll:true });
+  }
 }
 
 /* ================= 开局择道（选起始流派） ================= */
@@ -3573,7 +3683,8 @@ function openPathPick(){
   box.innerHTML = '';
   PATHS.forEach(function(pt){
     const wep = WDEF[pt.key];
-    const el = document.createElement('div');
+    const el = document.createElement('button');
+    el.type = 'button';
     el.className = 'card';
     el.style.boxShadow = 'inset 0 0 0 2px ' + wep.color;
     el.innerHTML =
@@ -3586,17 +3697,19 @@ function openPathPick(){
     el.addEventListener('click', function(){ pickPath(pt.key); });
     box.appendChild(el);
   });
-  document.getElementById('pathOv').classList.remove('hidden');
+  showOverlay('pathOv');
 }
 
 function pickPath(key){
+  if(G.state !== 'pick') return;
   G.pickWeapon = key;
-  document.getElementById('pathOv').classList.add('hidden');
-  startRun();
+  startRun(pageOptions.get('seed'));
 }
 
 /* ================= 关卡结束 ================= */
 function stageClear(){
+  if(G.state !== 'playing' || G.stageSettled || G.player.hp <= 0) return;
+  G.stageSettled = true;
   G.state = 'clear';
   const p = G.player;
   p.hp = Math.min(p.maxHp, p.hp + p.maxHp * CFG.healOnClear);
@@ -3618,8 +3731,8 @@ function stageClear(){
   document.getElementById('clrScore').textContent = G.score;
   document.getElementById('clrLevel').textContent = p.level;
   document.getElementById('clrTime').textContent = Math.floor(G.stageTime) + 's';
-  document.getElementById('btnStageAd').style.display = '';
-  document.getElementById('clearOv').classList.remove('hidden');
+  document.getElementById('btnStageAd').hidden = G.stageRewardTaken;
+  showOverlay('clearOv', 'btnNextStage');
 }
 
 function nextStage(){
@@ -3640,7 +3753,7 @@ function die(){
   document.getElementById('resTime').textContent = Math.floor(G.time) + 's';
   document.getElementById('btnRevive').style.display = G.revivesUsed ? 'none' : '';
   document.getElementById('btnDouble').style.display = G.doubled ? 'none' : '';
-  document.getElementById('resultOv').classList.remove('hidden');
+  showOverlay('resultOv', 'btnAgain');
 }
 
 function win(){
@@ -3648,7 +3761,7 @@ function win(){
   document.getElementById('winScore').textContent = G.score;
   document.getElementById('winKill').textContent = G.kills;
   document.getElementById('winTime').textContent = Math.floor(G.time) + 's';
-  document.getElementById('winOv').classList.remove('hidden');
+  showOverlay('winOv', 'btnWinAgain');
   document.getElementById('bossWrap').style.display = 'none';
 }
 
@@ -3711,7 +3824,7 @@ function syncHud(dt){
   const p = G.player;
   if(!p) return;
   hudAcc += (dt || 0);
-  if(G.state === 'playing' && hudAcc < 0.06) return;
+  if(dt !== undefined && G.state === 'playing' && hudAcc < 0.06) return;
   hudAcc = 0;
 
   const hpPct = Math.max(0, Math.min(1, p.hp / p.maxHp));
@@ -3771,8 +3884,11 @@ function syncHud(dt){
     hudEl('distFill').setAttribute('width', (HUD.distW - 4) * pr);
   }
   const bossAlive = !!(G.boss && !G.boss.dead);
-  const secLeft = Math.max(0, Math.ceil((CFG.stageSec || 180) - (G.stageTime || 0)));
-  const distTxt = G.exitOn ? '法阵已开 · 走入中央法阵'
+  const secLeft = Math.max(0, Math.ceil(stageSeconds() - (G.stageTime || 0)));
+  const dx = G.altarX - p.x, dy = G.altarY - p.y;
+  const directions = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+  const arrow = directions[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
+  const distTxt = G.exitOn ? (Math.hypot(dx, dy) < 72 ? '法阵内 · 稍候即可过关' : arrow + ' 法阵已开 · 前往中央')
     : bossAlive ? '长老降临 · 击败他'
     : '守关剩余 ' + secLeft + ' 秒';
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
@@ -4054,10 +4170,10 @@ function drawEnemy(z, s){
     ctx.strokeStyle = 'rgba(196,181,253,0.9)';
     ctx.lineWidth = 1.4;
     for(let e = 0; e < 2; e++){
-      let px = z.x + (Math.random() - 0.5) * z.r, py = z.y - z.r * 1.05;
+      let px = z.x + (visualRandom() - 0.5) * z.r, py = z.y - z.r * 1.05;
       ctx.beginPath(); ctx.moveTo(px, py);
       for(let q = 0; q < 3; q++){
-        px += (Math.random() - 0.5) * z.r * 1.1;
+        px += (visualRandom() - 0.5) * z.r * 1.1;
         py += z.r * 0.62;
         ctx.lineTo(px, py);
       }
@@ -4222,7 +4338,7 @@ function buildProps(bossStage){
   for(let tx = t0; tx < t1; tx += 3){
     const col = floorByCol[tx];
     if(!col || !col.length) continue;
-    if(Math.random() > rec.wallProb) continue;
+    if(visualRandom() > rec.wallProb) continue;
     const cands = [];
     for(let i = 0; i < col.length; i++){
       const y = col[i];
@@ -4231,8 +4347,8 @@ function buildProps(bossStage){
       if(upWall && dnFloor) cands.push(y);
     }
     if(!cands.length) continue;
-    const y = cands[Math.floor(Math.random() * cands.length)];
-    const r = Math.random();
+    const y = cands[Math.floor(visualRandom() * cands.length)];
+    const r = visualRandom();
     let kind = rec.wallKinds[0][0];
     for(let i = 0; i < rec.wallKinds.length; i++){
       if(r <= rec.wallKinds[i][1]){ kind = rec.wallKinds[i][0]; break; }
@@ -4243,10 +4359,10 @@ function buildProps(bossStage){
   /* 空地陈设 */
   const flat = !!PROP_FLAT[rec.floorKind];
   for(let n = 0; n < rec.floorN; n++){
-    const tx = t0 + Math.floor(Math.random() * Math.max(1, t1 - t0));
+    const tx = t0 + Math.floor(visualRandom() * Math.max(1, t1 - t0));
     const col = floorByCol[tx];
     if(!col || col.length < 3) continue;
-    const y = col[1 + Math.floor(Math.random() * (col.length - 2))];
+    const y = col[1 + Math.floor(visualRandom() * (col.length - 2))];
     if(!grid[(y - 1) * COLS + tx] || !grid[(y + 1) * COLS + tx]) continue;
     props.push({ k: rec.floorKind, x: (tx + 0.5) * TILE,
                  y: (y + (flat ? 0.5 : 0.6)) * TILE,
@@ -4618,7 +4734,7 @@ function draw(){
   const cam = G.cam;
   const s = G.sect || SECTS[0];
   let sx = 0, sy = 0;
-  if(G.shake > 0){ sx = (Math.random() - 0.5) * G.shake; sy = (Math.random() - 0.5) * G.shake; }
+  if(G.shake > 0 && !reducedMotion){ sx = (visualRandom() - 0.5) * G.shake; sy = (visualRandom() - 0.5) * G.shake; }
 
   ctx.save();
   ctx.translate(sx, sy);
@@ -5013,8 +5129,8 @@ function draw(){
       for(let m = 1; m <= segs; m++){
         const t = m / segs;
         const bell = Math.sin(t * Math.PI);
-        const jx = (m === segs) ? 0 : (Math.random() - 0.5) * jit * bell;
-        const jy = (m === segs) ? 0 : (Math.random() - 0.5) * jit * bell + sag * bell;
+        const jx = (m === segs) ? 0 : (visualRandom() - 0.5) * jit * bell;
+        const jy = (m === segs) ? 0 : (visualRandom() - 0.5) * jit * bell + sag * bell;
         p2.lineTo(a1.x + (b1.x - a1.x) * t + jx, a1.y + (b1.y - a1.y) * t + jy);
         p3.lineTo(a1.x + (b1.x - a1.x) * t + jx * 0.55 - 4, a1.y + (b1.y - a1.y) * t + jy * 0.55 + 3);
       }
@@ -5040,10 +5156,10 @@ function draw(){
       for(let j = 0; j < bo.pts.length - 1; j++){
         const a1 = bo.pts[j], b1 = bo.pts[j + 1];
         for(let f = 0; f < forks; f++){
-          const tt = 0.25 + 0.5 * Math.random();
+          const tt = 0.25 + 0.5 * visualRandom();
           const mx = a1.x + (b1.x - a1.x) * tt, my = a1.y + (b1.y - a1.y) * tt;
-          const ang = Math.atan2(b1.y - a1.y, b1.x - a1.x) + (Math.random() - 0.5) * 2.2;
-          const L2 = (15 + Math.random() * 13) * (1 + 0.5 * k);
+          const ang = Math.atan2(b1.y - a1.y, b1.x - a1.x) + (visualRandom() - 0.5) * 2.2;
+          const L2 = (15 + visualRandom() * 13) * (1 + 0.5 * k);
           ctx.beginPath();
           ctx.moveTo(mx, my);
           ctx.lineTo(mx + Math.cos(ang) * L2 * 0.6, my + Math.sin(ang) * L2 * 0.6);
@@ -5058,12 +5174,12 @@ function draw(){
         const h = bo.hits[j];
         const top = h.y - 230 - 40 * k;
         const col = new Path2D();
-        col.moveTo(h.x + (Math.random() - 0.5) * 12, top);
+        col.moveTo(h.x + (visualRandom() - 0.5) * 12, top);
         const steps = 6;
         for(let m = 1; m <= steps; m++){
           const t = m / steps;
           const yy = top + (h.y - top) * t;
-          const xx = h.x + (m === steps ? 0 : (Math.random() - 0.5) * (26 + 16 * k));
+          const xx = h.x + (m === steps ? 0 : (visualRandom() - 0.5) * (26 + 16 * k));
           col.lineTo(xx, yy);
         }
         ctx.strokeStyle = 'rgba(196,181,253,' + (al * 0.5) + ')';
@@ -5188,7 +5304,7 @@ function draw(){
     ctx.fillStyle = g2;
     ctx.fillRect(0, 0, vw, vh);
   }
-  if(G.hitFlash > 0){
+  if(!reducedMotion && G.hitFlash > 0){
     const g = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.32, vw / 2, vh / 2, Math.max(vw, vh) * 0.72);
     g.addColorStop(0, 'rgba(239,68,68,0)');
     g.addColorStop(1, 'rgba(239,68,68,' + (G.hitFlash * 0.5) + ')');
@@ -5196,12 +5312,12 @@ function draw(){
     ctx.fillRect(0, 0, vw, vh);
   }
   /* 闪白：连杀里程碑 / 长老伏诛 / 升级 */
-  if(G.flashW > 0){
+  if(!reducedMotion && G.flashW > 0){
     ctx.fillStyle = 'rgba(255,255,255,' + (G.flashW * 0.26) + ')';
     ctx.fillRect(0, 0, vw, vh);
   }
   /* 元素闪：技能命中时按流派染色整个屏幕，短促有力 */
-  if(G.fxFlash > 0){
+  if(!reducedMotion && G.fxFlash > 0){
     const k = Math.min(1, G.fxFlash);
     ctx.globalAlpha = k * 0.30;
     ctx.fillStyle = G.fxFlashC || '#FFFFFF';
@@ -5361,7 +5477,25 @@ function loop(ts){
 }
 
 /* ================= 按钮 ================= */
+function pauseRun(){
+  if(G.state !== 'playing') return;
+  G.state = 'manualPause';
+  syncUpBtn();
+  showOverlay('pauseOv', 'btnResume');
+}
+function resumeRun(){
+  if(G.state !== 'manualPause') return;
+  hideOverlay('pauseOv');
+  G.state = 'playing';
+  document.getElementById('btnPause').hidden = false;
+  syncUpBtn();
+  cv.focus({ preventScroll:true });
+}
+document.getElementById('btnPause').addEventListener('click', pauseRun);
+document.getElementById('btnResume').addEventListener('click', resumeRun);
+document.getElementById('btnPauseRestart').addEventListener('click', openPathPick);
 document.getElementById('rotFlip').addEventListener('click', function(){
+  resetInput();
   rotUser = !rotMode;        // 手动指定，之后不再自动判断
   resize();
 });
@@ -5372,18 +5506,24 @@ document.getElementById('btnStart').addEventListener('click', function(){
 document.getElementById('btnSound').addEventListener('click', function(){
   const on = Sfx.toggle();
   this.textContent = '音效：' + (on ? '开' : '关');
+  this.setAttribute('aria-pressed', String(on));
+});
+document.getElementById('btnMotion').addEventListener('click', function(){
+  reducedMotion = !reducedMotion;
+  updateMotionButton();
 });
 document.getElementById('btnAgain').addEventListener('click', function(){ openPathPick(); });
 document.getElementById('btnWinAgain').addEventListener('click', function(){ openPathPick(); });
-document.getElementById('btnNextStage').addEventListener('click', function(){ nextStage(); });
-document.getElementById('btnStageAd').addEventListener('click', function(){
-  this.style.display = 'none';
-  G.pendingLevels++;
-  document.getElementById('clearOv').classList.add('hidden');
-  G.state = 'playing';
-  openLevelUp();
-});
+document.getElementById('btnNextStage').addEventListener('click', function(){ if(G.state === 'clear') nextStage(); });
+document.getElementById('btnStageAd').addEventListener('click', openStageReward);
+function openStageReward(){
+  if(G.state !== 'clear' || !G.stageSettled || G.stageRewardTaken) return;
+  G.stageRewardTaken = true;
+  document.getElementById('btnStageAd').hidden = true;
+  openLevelUp('stageReward');
+}
 document.getElementById('btnRevive').addEventListener('click', function(){
+  if(G.state !== 'dead' || G.revivesUsed) return;
   G.revivesUsed = 1;
   const p = G.player;
   p.hp = p.maxHp;
@@ -5395,17 +5535,23 @@ document.getElementById('btnRevive').addEventListener('click', function(){
       G.zombies.splice(i, 1);
     }
   }
-  document.getElementById('resultOv').classList.add('hidden');
+  hideOverlay('resultOv');
   G.state = 'playing';
+  document.getElementById('btnPause').hidden = false;
+  syncHud();
+  syncUpBtn();
+  cv.focus({ preventScroll:true });
   banner('一缕残魂 · 重整旗鼓');
 });
 document.getElementById('btnDouble').addEventListener('click', function(){
-  if(!G.doubled){ G.doubled = true; G.score *= 2; }
+  if(G.state !== 'dead' || G.doubled) return;
+  G.doubled = true; G.score *= 2;
   document.getElementById('btnDouble').style.display = 'none';
   document.getElementById('resScore').textContent = G.score;
 });
 
 document.addEventListener('visibilitychange', function(){
+  if(document.hidden) resetInput();
   if(document.hidden && G.state === 'playing') G.state = 'paused';
   else if(!document.hidden && G.state === 'paused') G.state = 'playing';
 });
@@ -5429,7 +5575,7 @@ requestAnimationFrame(loop);
   if(!q.get('auto')) return;
   if(q.get('path')){ openPathPick(); return; }
   if(q.get('weap')) G.pickWeapon = String(q.get('weap'));
-  startRun();
+  startRun(q.get('seed'));
   const st = Math.max(1, Math.min(CFG.stageCount, parseInt(q.get('stage') || '1', 10) || 1));
   for(let i = 1; i < st; i++) nextStage();
   /* 截图用：&lvup=1 直接弹一次三选一，看排版 */
@@ -5469,7 +5615,7 @@ requestAnimationFrame(loop);
     let guard = 0;
     while(G.state === 'levelup' && guard++ < 40){
       if(!pendingCards.length) break;
-      pickCard(pendingCards[Math.floor(Math.random() * pendingCards.length)]);
+      pickCard(pendingCards[Math.floor(visualRandom() * pendingCards.length)]);
       if(G.pendingLevels > 0) maybeOpenLevelUp();
     }
   }
@@ -5486,6 +5632,7 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   escapeX:function(){ return escapeX; }, startX:function(){ return startX; },
   DIR:DIR, dirReset:dirReset, dirOnRevive:dirOnRevive,
   isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
+/* DEV_PANEL_INSERT */
 </script>
 </body>
 </html>
