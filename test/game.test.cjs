@@ -106,7 +106,10 @@ function loadGame(seed = 12345, search = '') {
     ...dev,
     evalGame: (code) => vm.runInContext(code, context),
     stageClear: () => vm.runInContext('stageClear()', context),
-    click: (id) => get(id).fire('click'),
+    click(id, childIndex) {
+      const node = get(id);
+      (childIndex === undefined ? node : node.children[childIndex]).fire('click');
+    },
     visible(id) {
       const node = get(id);
       return !node.hidden && !node.classList.contains('hidden') && node.style.display !== 'none';
@@ -373,4 +376,143 @@ test('guided first-stage sample reaches the altar and awards only once using fix
   game.pickCard(0);
   assert.equal(g.state, 'clear');
   assert.equal(game.visible('btnStageAd'), false);
+});
+
+test('seeded six-stage campaign settles through each boss, altar and reward, then wins and restarts', () => {
+  const game = loadGame(42, '?seed=42');
+  const { G } = game;
+  const startingWeapons = { ...G.player.weapons };
+  const dt = 1 / 60;
+  const tick = frames => {
+    for (let i = 0; i < frames; i++) game.update(dt);
+  };
+
+  // This is a campaign-rule regression, not natural six-stage combat. The clock,
+  // player position and lethal hit are fixtures; transitions run through game logic.
+  for (let stage = 1; stage <= 6; stage++) {
+    const label = `stage ${stage}`;
+    assert.equal(G.stage, stage, label);
+    assert.equal(G.state, 'playing', label);
+    assert.equal(G.bossSpawned, false, label);
+    assert.equal(G.exitOn, false, label);
+    assert.equal(G.stageTime, 0, label);
+    assert.equal(game.visible('clearOv'), false, label);
+
+    const spawn = { x: G.player.x, y: G.player.y };
+    const altar = { x: G.altarX, y: G.altarY };
+    G.stageTime = game.evalGame('stageSeconds()') - dt / 2;
+    tick(1);
+    const boss = G.boss;
+    assert.ok(boss && !boss.dead, `${label}: timer spawns a live boss`);
+    Object.assign(G.player, altar);
+    tick(60);
+    assert.equal(G.exitOn, false, `${label}: altar stays closed with a live boss`);
+    assert.equal(G.state, 'playing', label);
+
+    Object.assign(G.player, spawn);
+    game.evalGame('damageZombie(G.boss, G.boss.hp, 0, 0)');
+    assert.equal(boss.dead, true, label);
+    assert.equal(G.boss, null, label);
+    assert.equal(G.exitOn, true, label);
+    assert.equal(G.pendingLevels, stage, `${label}: boss awards one queued upgrade`);
+    tick(60);
+    assert.equal(G.state, 'playing', `${label}: boss death alone does not settle`);
+
+    Object.assign(G.player, altar);
+    tick(30);
+    assert.equal(G.state, 'playing', `${label}: brief altar contact is not enough`);
+    tick(30);
+    assert.equal(G.state, 'clear', `${label}: staying at the open altar settles`);
+    assert.equal(game.visible('clearOv'), true, label);
+    assert.equal(game.visible('btnStageAd'), true, label);
+
+    game.click('btnStageAd');
+    assert.equal(G.state, 'levelup', label);
+    assert.equal(game.visible('levelOv'), true, label);
+    const retryCard = game.chooseSkill();
+    game.flushDeferred();
+    assert.equal(G.state, 'clear', label);
+    assert.equal(game.visible('clearOv'), true, label);
+    assert.equal(game.visible('levelOv'), false, label);
+    assert.equal(game.visible('btnStageAd'), false, label);
+    game.click('btnStageAd');
+    retryCard();
+    assert.equal(G.state, 'clear', `${label}: reward cannot be claimed twice`);
+    assert.equal(G.pendingLevels, stage, `${label}: reward preserves queued upgrades`);
+
+    game.click('btnNextStage');
+    assert.equal(game.visible('winOv'), stage === 6, label);
+  }
+
+  assert.equal(G.state, 'win');
+  assert.equal(G.stage, 6);
+  assert.equal(game.visible('clearOv'), false);
+  game.click('btnWinAgain');
+  assert.equal(G.state, 'pick');
+  assert.equal(game.visible('pathOv'), true);
+  assert.equal(game.visible('winOv'), false);
+  game.click('pathCards', game.PATHS.findIndex(({ key }) => key === 'sword'));
+  assert.equal(G.state, 'playing');
+  assert.equal(G.stage, 1);
+  assert.equal(G.stageTime, 0);
+  assert.equal(G.exitOn, false);
+  assert.equal(G.pendingLevels, 0);
+  assert.equal(G.score, 0);
+  assert.deepEqual({ ...G.player.weapons }, startingWeapons);
+  assert.equal(game.visible('pathOv'), false);
+});
+
+
+test('boss fan warns before firing and uses the telegraphed direction', () => {
+  const game = loadGame();
+  const { G } = game;
+  game.spawnBoss();
+  const z = G.boss;
+  z.idle = false;
+  z.skillCd = 0;
+  G.player.x = z.x + 200;
+  G.player.y = z.y;
+  game.evalGame('updateBoss(G.boss, 1/60)');
+  assert.equal(z.cast.kind, 'fan');
+  assert.equal(G.ebull.length, 0);
+  G.player.x = z.x - 200;
+  game.evalGame('updateBoss(G.boss, 0.3)');
+  assert.equal(G.ebull.length, 0);
+  game.evalGame('updateBoss(G.boss, 0.4)');
+  assert.equal(z.cast, null);
+  assert.ok(G.ebull.every(bullet => bullet.vx > 0));
+  assert.equal(G.ebull.length, 7);
+});
+
+test('3-second fixed simulation agrees at 30, 60 and 120 Hz', () => {
+  function play(hz) {
+    const game = loadGame(42);
+    Object.assign(game.joy, { on:true, dx:1, dy:0 });
+    for (let i = 0; i < 3 * hz; i++) game.advanceSimulation(1 / hz);
+    const { stageTime, score, player, zombies } = game.G;
+    return JSON.stringify([stageTime, score, player.x, player.y, player.hp, zombies.map(z => [z.id,z.x,z.y,z.hp])]);
+  }
+  assert.equal(play(30), play(60));
+  assert.equal(play(60), play(120));
+});
+
+test('guided horde respects remaining capacity and a pending blast is cleared on advancing', () => {
+  const game = loadGame(42, '?trial=guided');
+  game.evalGame('spawnWaveAhead(40)');
+  assert.equal(game.G.zombies.length, game.evalGame('trialEnemyCap()'));
+  game.G.booms.push({ x:0, y:0, t:0.35 });
+  game.stageClear();
+  game.click('btnNextStage');
+  assert.equal(game.G.booms.length, 0);
+});
+
+
+test('frame profiling exposes separate timing metrics and omits background samples', () => {
+  const game = loadGame(42, '?profile=1');
+  game.evalGame('profileFrame(1/60, 2, 4); profileFrame(1/30, 7, 10); document.hidden = true; profileFrame(5, 900, 900)');
+  const profile = game.getFrameProfile();
+  assert.equal(profile.samples, 2);
+  assert.equal(profile.updateMs.p95, 7);
+  assert.equal(profile.drawSubmitMs.p95, 10);
+  assert.ok(profile.frameMs.p95 < 34);
 });

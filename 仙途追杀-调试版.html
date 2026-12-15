@@ -1366,6 +1366,7 @@ function xpNeedOf(lv){
 }
 
 function startRun(seed){
+  simRemainder = 0;
   G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
   cardRandom = GameRules.randomStream(G.seed, 'cards');
   resetMods();
@@ -1389,6 +1390,7 @@ function startStage(){
   G.zombies = []; G.bullets = []; G.ebull = []; G.gems = []; G.particles = [];
   G.bolts = []; G.novae = []; G.warns = []; G.blasts = []; G.decals = []; G.impacts = []; G.zones = [];
   G.fx = []; G.fxFlash = 0; G.fxLines = 0;
+  G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
   G.spawnT = 0; G.zid = 1; G.shake = 0; G.hitFlash = 0;
   G.hitstop = 0; G.flashW = 0; G.combo = 0; G.comboT = 0; G.texts = []; G.trail = [];
   G.hordeDone = {}; G.hordeQueue = []; G.daoLast = -Infinity; G.gateOn = false; G.boss = null;
@@ -2087,7 +2089,9 @@ function banner(text){
 }
 
 /* ================= 刷怪 ================= */
+function trialEnemyCap(){ return G.bossSpawned ? 10 : Math.min(30, 8 + Math.floor(G.stageTime / 5)); }
 function makeZ(type, x, y, opts){
+  if(firstStageTrial() && G.zombies.length >= trialEnemyCap()) return null;
   const d = EDEF[type];
   const s = G.sect;
   const prog = progress();
@@ -2199,7 +2203,7 @@ function spawnWaveAhead(n){
       if(isWallAt(cx, cy)) continue;
       if(dist2(cx, cy, p.x, p.y) < 210 * 210) continue;
       const type = runRandom() < 0.16 + prog * 0.15 ? 'tank' : 'walker';
-      makeZ(type, cx, cy, { idle:true });
+      if(!makeZ(type, cx, cy, { idle:true })) return;
       spawned++;
     }
   }
@@ -2678,7 +2682,7 @@ function update(dt){
   const sBase = Math.max(0.16, 1.06 - runT * 0.0026);
   /* 长老阶段：小兵不断，但同屏封 36、节奏放缓，别把玩家彻底堵死 */
   const trial = firstStageTrial();
-  const capZ = trial ? (G.bossSpawned ? 10 : Math.min(30, 8 + Math.floor(tsec / 5)))
+  const capZ = trial ? trialEnemyCap()
     : G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(tsec * 0.45));
   let rate = Math.max(CFG.spawnMin * 0.55, sBase * grace / (1 + over * 0.55) / pressure);
   if(G.bossSpawned) rate = trial ? 2.2 : 0.54;
@@ -2805,7 +2809,7 @@ function updateBoss(z, dt){
 
   const dx = p.x - z.x, dy = p.y - z.y;
   const dd = Math.hypot(dx, dy) || 1;
-  if(dd > 205){
+  if(!z.cast && dd > 205){
     const spd = z.spd * (z.slow > 0 ? Math.max(0.2, 0.5 - G.mods.frostslow) : 1);
     moveEntity(z, dx / dd * spd * dt, dy / dd * spd * dt, z.r);
   }
@@ -2814,23 +2818,38 @@ function updateBoss(z, dt){
     if(z.atkCd <= 0){ z.atkCd = 0.9; hurtPlayer(z.dmg); }
   }
 
+  if(z.cast){
+    z.cast.remaining -= dt;
+    if(z.cast.remaining <= 0){
+      const cast = z.cast;
+      z.cast = null;
+      bossCast(z, cast);
+    }
+    return;
+  }
   z.skillCd -= dt;
   if(z.skillCd <= 0){
     z.skillCd = (z.phase === 2 ? 2.4 : 3.3) * (0.9 + runRandom() * 0.25);
-    bossCast(z);
+    prepareBossCast(z);
   }
 }
 
-function bossCast(z){
+function prepareBossCast(z){
   const p = G.player;
   const s = G.sect;
   const kind = (z.phase === 2 && runRandom() < 0.35)
     ? (s.boss.skill === 'fan' ? 'slam' : s.boss.skill === 'slam' ? 'fan' : 'slam')
     : s.boss.skill;
+  const remaining = kind === 'slam' ? 0.45 : 0.65;
+  z.cast = { kind, remaining, phase:z.phase, angle:Math.atan2(p.y - z.y, p.x - z.x), x:p.x, y:p.y };
+}
 
+function bossCast(z, cast){
+  const s = G.sect;
+  const { kind } = cast;
   if(kind === 'fan'){
-    const base = Math.atan2(p.y - z.y, p.x - z.x);
-    const n = z.phase === 2 ? 11 : 7;
+    const base = cast.angle;
+    const n = cast.phase === 2 ? 11 : 7;
     for(let i = 0; i < n; i++){
       const a = base + (i - (n - 1) / 2) * 0.21;
       G.ebull.push({ x:z.x, y:z.y, vx:Math.cos(a) * 205, vy:Math.sin(a) * 205,
@@ -2843,7 +2862,7 @@ function bossCast(z){
     for(let i = 0; i < n; i++){
       const ox = i === 0 ? 0 : ri(-430, 430, runRandom);
       const oy = i === 0 ? 0 : ri(-340, 340, runRandom);
-      G.warns.push({ x:p.x + ox, y:p.y + oy, r:118, t:0, delay:1.25, dmg:24, color:s.accent,
+      G.warns.push({ x:cast.x + ox, y:cast.y + oy, r:118, t:0, delay:1.25, dmg:24, color:s.accent,
                      lava: (s.name === '赤霄谷') });
     }
   } else {
@@ -2884,8 +2903,6 @@ function killBoss(z){
   FX.ring(z.x, z.y, 300, '#FFFFFF', { ttl:0.85, w:1.8 });
   G.fxFlashC = '#FFF3C4'; G.fxFlash = 0.72; G.fxLines = 1;
   for(let i = 0; i < 3; i++) addParticles(z.x, z.y, 10, '#FFFFFF', 200 + i * 80, 3);
-  const p = G.player;
-  p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.4);
   G.pendingLevels++;
   dirOnUpgrade();
   G.exitOn = true;
@@ -5383,6 +5400,26 @@ function drawDirHud(){
 }
 
 function drawBoss(z, s){
+  if(z.cast){
+    const cast = z.cast;
+    ctx.save();
+    ctx.strokeStyle = '#FFBE77';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([9, 6]);
+    ctx.beginPath();
+    if(cast.kind === 'fan'){
+      const spread = cast.phase === 2 ? 1.05 : 0.63;
+      ctx.moveTo(z.x, z.y);
+      ctx.arc(z.x, z.y, 300, cast.angle - spread, cast.angle + spread);
+      ctx.closePath();
+    } else if(cast.kind === 'slam'){
+      ctx.arc(cast.x, cast.y, 118, 0, Math.PI * 2);
+    } else {
+      ctx.arc(z.x, z.y, 140, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   /* 威压光环 */
   const gl = ctx.createRadialGradient(z.x, z.y, z.r * 0.6, z.x, z.y, z.r * 3.2);
   gl.addColorStop(0, hexA(s.accent, 0.18));
@@ -5448,6 +5485,20 @@ function drawJoy(){
 
 /* ================= 主循环 ================= */
 const FPS = { on:false, acc:0, n:0, worst:0, el:null };
+const frameProfile = pageOptions.get('profile') === '1' ? [] : null;
+function profileFrame(raw, updateMs, drawMs){
+  if(document.hidden || G.state !== 'playing' || raw <= 0) return;
+  if(frameProfile.length >= 600) frameProfile.shift();
+  frameProfile.push({ frameMs:raw * 1000, updateMs, drawMs, enemies:G.zombies.length, bullets:G.bullets.length });
+}
+function getFrameProfile(){
+  if(!frameProfile || !frameProfile.length) return null;
+  function stats(key){
+    const values = frameProfile.map(frame => frame[key]).sort((a,b) => a-b);
+    return { p50:values[Math.ceil(values.length * 0.5) - 1], p95:values[Math.ceil(values.length * 0.95) - 1], max:values[values.length - 1] };
+  }
+  return { samples:frameProfile.length, frameMs:stats('frameMs'), updateMs:stats('updateMs'), drawSubmitMs:stats('drawMs'), enemies:stats('enemies'), bullets:stats('bullets') };
+}
 try{ FPS.on = /(^|[?&])fps=1/.test(location.search); }catch(e){}
 function fpsTick(raw){
   if(!FPS.on) return;
@@ -5463,20 +5514,27 @@ function fpsTick(raw){
   FPS.acc = 0; FPS.n = 0; FPS.worst = 0;
 }
 
-let last = 0;
-function loop(ts){
-  if(!last) last = ts;
-  const raw = (ts - last) / 1000;
-  let dt = raw;
-  last = ts;
-  if(dt > 0.05) dt = 0.05;
-  /* 顿帧：命中瞬间几乎停住，只保留极慢的推演，避免真的卡死 */
-  if(G.hitstop > 0){
-    G.hitstop = Math.max(0, G.hitstop - raw);
-    dt *= 0.12;
+const SIM_STEP = 1 / 60;
+let simRemainder = 0;
+let last = null;
+function advanceSimulation(seconds){
+  if(document.hidden) { simRemainder = 0; return; }
+  simRemainder += Math.min(Math.max(0, seconds), 0.1);
+  while(simRemainder + 1e-9 >= SIM_STEP){
+    simRemainder -= SIM_STEP;
+    const scale = G.hitstop > 0 ? 0.12 : 1;
+    G.hitstop = Math.max(0, G.hitstop - SIM_STEP);
+    update(SIM_STEP * scale);
   }
-  if(!window.__freezeShot) update(dt);
+}
+function loop(ts){
+  const raw = last === null ? 0 : (ts - last) / 1000;
+  last = ts;
+  const start = frameProfile ? performance.now() : 0;
+  if(!window.__freezeShot) advanceSimulation(raw);
+  const afterUpdate = frameProfile ? performance.now() : 0;
   draw();
+  if(frameProfile) profileFrame(raw, afterUpdate - start, performance.now() - afterUpdate);
   fpsTick(raw);
   requestAnimationFrame(loop);
 }
@@ -5556,6 +5614,8 @@ document.getElementById('btnDouble').addEventListener('click', function(){
 });
 
 document.addEventListener('visibilitychange', function(){
+  last = null;
+  simRemainder = 0;
   if(document.hidden) resetInput();
   if(document.hidden && G.state === 'playing') G.state = 'paused';
   else if(!document.hidden && G.state === 'paused') G.state = 'playing';
@@ -5636,7 +5696,7 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   grid:function(){ return grid; }, TILE:TILE, COLS:COLS, ROWS:ROWS,
   escapeX:function(){ return escapeX; }, startX:function(){ return startX; },
   DIR:DIR, dirReset:dirReset, dirOnRevive:dirOnRevive,
-  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
+  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
 
 /* ================= 调试版面板（仅本文件，正式版没有） ================= */
 (function(){
