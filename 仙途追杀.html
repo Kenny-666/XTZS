@@ -577,6 +577,7 @@
     <div class="h2">斩出重围</div>
     <div class="p-sub" id="clrSub">下一关：赤霄谷 追杀</div>
     <div class="p-sub" id="clrBossTime"></div>
+    <div class="note" id="clrCombatReport"></div>
     <div class="stats">
       <div class="stat"><b id="clrScore">0</b><span>积分</span></div>
       <div class="stat"><b id="clrLevel">1</b><span>修为</span></div>
@@ -600,6 +601,7 @@
     <div class="p-tag red" id="resTag">第 1 关 · 陨落</div>
     <div class="h2 red sm" id="resTitle">陨落于此</div>
     <div class="p-sub" id="resSub">第 1 关倒下</div>
+    <div class="note" id="resCombatReport"></div>
     <div class="stats">
       <div class="stat"><b id="resScore">0</b><span>积分</span></div>
       <div class="stat"><b id="resKill">0</b><span>斩杀</span></div>
@@ -1218,7 +1220,7 @@ function updateHazards(dt){
     p.poisonTick = (p.poisonTick || 0) - dt;
     if(p.poisonTick <= 0){
       p.poisonTick = 0.75;
-      hurtPlayer(11);
+      hurtPlayer(11, '毒池');
       if(G.state !== 'playing') return;
     }
   } else p.poisonTick = 0;
@@ -1234,7 +1236,7 @@ function updateHazards(dt){
       p.hp -= lost;
       G.hitFlash = Math.max(G.hitFlash, 0.3);
       addParticles(p.x, p.y - 4, 5, '#FF9A4D', 96, 2.6);
-      if(p.hp <= 0){ p.hp = 0; die(); return; }
+      if(p.hp <= 0){ p.hp = 0; die('地火灼烧'); return; }
     } else if(visualRandom() < dt * 16){
       addParticles(p.x, p.y - 8, 1, '#FFC46B', 42, 2);
     }
@@ -1332,7 +1334,7 @@ const PASSIVES = [
   { id:'cd',     name:'丹田吐纳', max:8, desc:'出招间隔 -13%', apply:function(){ G.mods.cd *= 0.87; } },
   { id:'move',   name:'轻身术',   max:6, desc:'身法 +10%', apply:function(){ G.mods.move *= 1.10; } },
   { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +25 并回复 25',
-    apply:function(){ G.player.maxHp += 25; G.player.hp = Math.min(G.player.maxHp, G.player.hp + 25); } },
+    apply:function(){ G.player.maxHp += 25; healPlayer(25); } },
   { id:'lifesteal', name:'血食', max:5, desc:'每次击杀回气血 2', apply:function(){ G.mods.lifesteal += 2; } },
   { id:'xp',     name:'悟性',     max:5, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
   { id:'regen',  name:'回春诀',   max:6, desc:'每秒回气血 0.7', apply:function(){ G.mods.regen += 0.7; } },
@@ -1569,7 +1571,7 @@ function startStage(){
   G.stageKills = 0;
   G.encounterUsed = false;
   if(encounterTrial && st === 2) chests.push({ x:G.altarX, y:G.altarY + 176, taken:false });
-  G.stageReport = { firstUpgrade:null, bossSpawn:null, bossActivated:null, bossFirstHit:null, bossDefeated:null, trigger:null, damageTaken:0 };
+  G.stageReport = { firstUpgrade:null, bossSpawn:null, bossActivated:null, bossFirstHit:null, bossDefeated:null, trigger:null, damageTaken:0, damageBySchool:{}, healed:0, deathSource:null };
   G.noDmgT = 0; G.bossHpMark = undefined; G.bossIdleT = 0;
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
   G.qiAura = null; G.qiHit = 0; G.qiSnd = 0;
@@ -2879,7 +2881,7 @@ function update(dt){
     if(p.regenAcc >= 1){
       const add = Math.floor(p.regenAcc);
       p.regenAcc -= add;
-      p.hp = Math.min(p.maxHp, p.hp + add);
+      healPlayer(add);
     }
   }
 
@@ -2974,7 +2976,7 @@ function update(dt){
           coldAdd(z, b.chill || 1);
           if(z.frozen) dmgNow = 0;
         }
-        damageZombie(z, dmgNow, b.vx, b.vy, b.color);
+        damageZombie(z, dmgNow, b.vx, b.vy, b.color, b.kind);
         const kd = Math.hypot(b.vx, b.vy) || 1;
         moveEntity(z, b.vx / kd * 5, b.vy / kd * 5, z.r);
         if(b.burn){
@@ -3058,7 +3060,7 @@ function update(dt){
     const rr = b.r + p.r;
     if(dist2(b.x, b.y, p.x, p.y) < rr * rr){
       G.ebull.splice(i, 1);
-      hurtPlayer(b.dmg);
+      hurtPlayer(b.dmg, b.source || '敌方弹幕');
       if(b.chill) p.chillT = Math.max(p.chillT, 1.8);
       addParticles(b.x, b.y, 8, b.color, 150, 2.5);
       continue;
@@ -3073,7 +3075,7 @@ function update(dt){
       G.warns.splice(i, 1);
       G.blasts.push({ x:w.x, y:w.y, r:w.r, inner:w.inner, t:0, color:w.color });
       G.shake = 9;
-      if(GameRules.areaHits(w, p.x, p.y)) hurtPlayer(w.dmg);
+      if(GameRules.areaHits(w, p.x, p.y)) hurtPlayer(w.dmg, w.source || '范围攻击');
       addParticles(w.x, w.y, 24, w.color, 240, 3.4);
       if(w.terrain) G.hazards.push({ x:w.x, y:w.y, r:w.r, type:w.terrain, life:w.duration, ph:0 });
       if(G.state !== 'playing') return;
@@ -3103,7 +3105,7 @@ function update(dt){
 
     if(z.burn > 0){
       const remaining = Math.max(0, z.burn - dt);
-      subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt));
+      subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt), 'talisman');
       if(visualRandom() < dt * 6) addParticles(z.x, z.y, 1, '#FF9A4D', 40, 2);
       if(z.hp <= 0){
         const idx = G.zombies.indexOf(z);
@@ -3146,7 +3148,7 @@ function update(dt){
         z.shootCd = 3.2;
         const a = Math.atan2(dy, dx);
         G.ebull.push({ x:z.x, y:z.y, vx:Math.cos(a) * 235, vy:Math.sin(a) * 235,
-          r:5, dmg:z.dmg, color:G.sect.accent, life:2.6 });
+          r:5, dmg:z.dmg, color:G.sect.accent, life:2.6, source:G.sect.dm + '弹幕' });
       }
       continue;
     }
@@ -3167,7 +3169,7 @@ function update(dt){
     z.atkCd -= dt;
     if(dd < z.r + p.r + 2 && z.atkCd <= 0){
       z.atkCd = 0.75;
-      hurtPlayer(z.dmg);
+      hurtPlayer(z.dmg, '追兵近身攻击');
       if(G.state !== 'playing') return;
     }
   }
@@ -3197,7 +3199,7 @@ function update(dt){
     if(dist2(c.x, c.y, p.x, p.y) < 34 * 34){
       c.taken = true;
       G.score += 50;
-      p.hp = Math.min(p.maxHp, p.hp + 18);
+      healPlayer(18);
       banner('拾得丹药 · 积分 +50 · 气血 +18');
       addParticles(c.x, c.y, 16, '#fbbf24', 190, 3);
       Sfx.level();
@@ -3288,7 +3290,7 @@ function updatePilotEncounter(){
     const angle = Math.atan2(p.y - G.altarY, p.x - G.altarX);
     for(const area of GameRules.bossAreas('fireLine', p.x, p.y, angle, 1)){
       if(isWallAt(area.x, area.y)) continue;
-      G.warns.push({ ...area, t:0, delay:1.6, dmg:12, color:'#FF9A4D' });
+      G.warns.push({ ...area, t:0, delay:1.6, dmg:12, color:'#FF9A4D', source:'赤霄谷火线' });
     }
     banner('火线预警 · 向两侧撤开，中央南侧有丹药');
   }
@@ -3358,7 +3360,14 @@ function updateSpawning(dt){
   if(!G.bossSpawned && tsec > 155 && !G.hordeDone['c']){ G.hordeDone['c'] = true; horde(50, '血月将至'); }
 }
 
-function hurtPlayer(dmg){
+function healPlayer(amount){
+  const p = G.player;
+  const restored = Math.max(0, Math.min(amount, p.maxHp - p.hp));
+  p.hp += restored;
+  if(G.stageReport) G.stageReport.healed += restored;
+}
+
+function hurtPlayer(dmg, source){
   const p = G.player;
   if(p.inv > 0) return;
   if(window.__god) return;
@@ -3370,7 +3379,7 @@ function hurtPlayer(dmg){
   G.shake = 7; G.hitFlash = 0.6;
   Sfx.hurt();
   addParticles(p.x, p.y, 8, '#ef4444', 150, 3);
-  if(p.hp <= 0){ p.hp = 0; die(); }
+  if(p.hp <= 0){ p.hp = 0; die(source); }
 }
 
 /* ================= 长老 ================= */
@@ -3380,7 +3389,7 @@ function updateBoss(z, dt){
   z.hitT = Math.max(0, z.hitT - dt);
   z.ampT = Math.max(0, (z.ampT || 0) - dt);
   if(z.burn > 0){
-    subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt));
+    subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt), 'talisman');
     z.burn = Math.max(0, z.burn - dt);
     if(z.hp <= 0){ killBoss(z); return; }
   }
@@ -3413,7 +3422,7 @@ function updateBoss(z, dt){
   }
   if(dd < z.r + p.r){
     z.atkCd -= dt;
-    if(z.atkCd <= 0){ z.atkCd = 0.9; hurtPlayer(z.dmg); }
+    if(z.atkCd <= 0){ z.atkCd = 0.9; hurtPlayer(z.dmg, z.name); }
   }
 
   if(z.cast){
@@ -3450,7 +3459,7 @@ function prepareBossCast(z){
   } else {
     for(const area of GameRules.bossAreas(kind, p.x, p.y, angle, z.phase)){
       if(area.terrain && isWallAt(area.x, area.y)) continue;
-      G.warns.push({ ...area, t:0, delay:area.delay || 1.15, dmg:kind === 'bellRing' ? 27 : 23, color:G.sect.accent });
+      G.warns.push({ ...area, t:0, delay:area.delay || 1.15, dmg:kind === 'bellRing' ? 27 : 23, color:G.sect.accent, source:G.sect.boss.desc });
     }
     z.cast = { kind, remaining:0.55 };
   }
@@ -3460,7 +3469,7 @@ function bossCast(z, cast){
   if(cast.volley){
     for(const angle of cast.volley){
       G.ebull.push({ x:z.x, y:z.y, vx:Math.cos(angle) * 205, vy:Math.sin(angle) * 205,
-        r:10, dmg:16, color:G.sect.accent, life:7, chill:cast.kind === 'frostFan' });
+        r:10, dmg:16, color:G.sect.accent, life:7, chill:cast.kind === 'frostFan', source:G.sect.boss.desc });
     }
     Sfx.shoot();
   } else if(cast.kind === 'summon'){
@@ -3561,11 +3570,11 @@ function castChain(st){
     pts.push({ x: z.x, y: z.y });
     hits.push({ x: z.x, y: z.y, r: z.r });
     const hitDmg = st.dmg * schoolDamage('thunder') * (bB('thunder') === 'th_king' ? 1 + 0.08 * i : 1);
-    damageZombie(z, hitDmg, 0, 0, '#C4B5FD');
+    damageZombie(z, hitDmg, 0, 0, '#C4B5FD', 'thunder');
     /* 感电：命中有几率挂易伤 */
     if(G.mods.electrify > 0 && runRandom() < 0.08 + G.mods.electrify) z.ampT = 1.5;
     /* 小成·落雷 */
-    if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * schoolDamage('thunder'), '#C4B5FD');
+    if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * schoolDamage('thunder'), '#C4B5FD', 'thunder');
     /* 混修·焚雷 / 霜雷 / 雷罡震 */
     if(false){ z.burn = Math.max(z.burn, 2 + G.mods.burntime); z.burnDmg = Math.max(z.burnDmg, st.dmg * (false ? 0.45 : 0.25) * (1 + G.mods.burnmul)); }
     if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
@@ -3650,7 +3659,7 @@ function updateQiAura(st, dt){
             }
           }
         }
-        damageZombie(z, d * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#8FF0D8');
+        damageZombie(z, d * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#8FF0D8', 'qi');
         hits++;
         if(hits <= 3 && FX.spark) FX.spark(z.x, z.y - 8, 1, '#9FFFE8', 70, 1.7, 0.32);
       }
@@ -3659,14 +3668,14 @@ function updateQiAura(st, dt){
       z.qiI = (z.qiI || 0) - dt;
       if(z.qiI <= 0){
         z.qiI += iTick;
-        damageZombie(z, dmg * 0.55 * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#CFFFF2');
+        damageZombie(z, dmg * 0.55 * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#CFFFF2', 'qi');
         hits++;
         if(visualRandom() < 0.5 && FX.spark) FX.spark(z.x, z.y - 8, 1, '#FFF3C9', 60, 1.5, 0.28);
       }
     }
   }
   if(hits > 0){
-    if(G.mods.novaheal > 0) p.hp = Math.min(p.maxHp, p.hp + G.mods.novaheal * Math.min(hits, 3));
+    if(G.mods.novaheal > 0) healPlayer(G.mods.novaheal * Math.min(hits, 3));
     G.qiSnd = (G.qiSnd || 0) - dt;
     if(G.qiSnd <= 0){ G.qiSnd = 0.11; Sfx.hit(); }
   }
@@ -3699,7 +3708,7 @@ function fuExplode(x, y, r, dmg, burnDps, skip){
     const o = G.zombies[i];
     if(!o || o.dead || o.idle || o === skip) continue;
     if(dist2(x, y, o.x, o.y) > r * r) continue;
-    damageZombie(o, dmg * schoolDamage('talisman'), o.x - x, o.y - y, '#FF9A4D');
+    damageZombie(o, dmg * schoolDamage('talisman'), o.x - x, o.y - y, '#FF9A4D', 'talisman');
     if(o.dead || !(burnDps > 0)) continue;
     o.burn = Math.max(o.burn || 0, 2 + G.mods.burntime);
     o.burnDmg = Math.max(o.burnDmg || 0, burnDps * schoolDamage('talisman') * (1 + G.mods.burnmul));
@@ -3802,7 +3811,7 @@ function freezeZombie(z){
   if((G.iceBlocks || []).length >= iceCap()){
     /* 超出同屏上限：只结算伤害，不再成冰 */
     z.cold = 0;
-    damageZombie(z, 6 * schoolDamage('frost'), 0, 0, '#CFE9FF');
+    damageZombie(z, 6 * schoolDamage('frost'), 0, 0, '#CFE9FF', 'frost');
     return;
   }
   if(!G.iceBlocks) G.iceBlocks = [];
@@ -3840,7 +3849,7 @@ function iceSlam(blk){
     const dx = o.x - blk.x, dy = o.y - blk.y;
     const dd = Math.hypot(dx, dy);
     if(dd > R + o.r) continue;
-    damageZombie(o, base, dx, dy, '#BFEAFF');
+    damageZombie(o, base, dx, dy, '#BFEAFF', 'frost');
     if(!o.dead && !o.boss && !o.frozen) coldAdd(o, 9, true);
   }
 }
@@ -3900,7 +3909,7 @@ function updateFrostWaves(dt){
       if(d2 > w.r * w.r) continue;
       w.hit[o.id] = 1;
       const mul = d2 < big2 ? 1.0 : 0.6;
-      damageZombie(o, w.dmg * mul, dx, dy, '#CFE9FF');
+      damageZombie(o, w.dmg * mul, dx, dy, '#CFE9FF', 'frost');
       if(o.dead) continue;
       if(w.freeze){
         const n0 = G.iceBlocks ? G.iceBlocks.length : 0;
@@ -3948,7 +3957,7 @@ function iceHit(b){
     /* v0.29 撞击递进：同一块冰连撞越狠越疼 */
     b.hitN = (b.hitN || 0) + 1;
     const chainMul = [1.0, 1.35, 1.75, 2.2][Math.min(3, b.hitN - 1)];
-    damageZombie(o, b.dmg * dmgMul * chainMul, b.vx, b.vy, '#BFEAFF');
+    damageZombie(o, b.dmg * dmgMul * chainMul, b.vx, b.vy, '#BFEAFF', 'frost');
     if(!o.dead){
       if(dB('frost') === 'ice_dao') freezeZombie(o);
       else coldAdd(o, 2);
@@ -3967,7 +3976,7 @@ function iceHit(b){
     const dx = bz.x - b.x, dy = bz.y - b.y;
     const rr = bz.r + b.r;
     if(dx * dx + dy * dy < rr * rr){
-      damageZombie(bz, b.dmg * dmgMul, b.vx, b.vy, '#BFEAFF');
+      damageZombie(bz, b.dmg * dmgMul, b.vx, b.vy, '#BFEAFF', 'frost');
       shatterIce(b, 'boss');
     }
   }
@@ -3991,7 +4000,7 @@ function updateIceBlocks(dt){
     b.tick -= dt;
     if(b.tick <= 0){
       b.tick = 1;
-      damageZombie(z, 8 * schoolDamage('frost'), 0, 0, '#CFE9FF');
+      damageZombie(z, 8 * schoolDamage('frost'), 0, 0, '#CFE9FF', 'frost');
       if(z.dead || b.shattered){ G.iceBlocks.splice(i, 1); continue; }
     }
     const sp = Math.hypot(b.vx, b.vy);
@@ -4118,7 +4127,7 @@ function veinStrike(v, seg){
         continue;
       }
       coldAdd(o, v.chill);
-      damageZombie(o, v.dmg, b.x - a.x, b.y - a.y, '#BFEAFF');
+      damageZombie(o, v.dmg, b.x - a.x, b.y - a.y, '#BFEAFF', 'frost');
       if(fxCount('shard') < 90 && visualRandom() < 0.45) FX.shard(o.x, o.y, 2, '#DCF4FF');
     }
     seg.marked++;
@@ -4241,7 +4250,7 @@ function updateBreakFx(dt){
       const b = G.booms[i];
       b.t -= dt;
       if(b.t <= 0){
-        reactAoE(b.x, b.y, b.r, b.dmg * schoolDamage('qi'), '#F0A6FF');
+        reactAoE(b.x, b.y, b.r, b.dmg * schoolDamage('qi'), '#F0A6FF', 'qi');
         G.booms.splice(i, 1);
       }
     }
@@ -4281,7 +4290,8 @@ function updateZones(dt){
         const z = G.zombies[j];
         if(!z || z.dead) continue;   /* 长老伏诛会一次性清空小兵，数组可能已缩短 */
         if(dist2(zn.x, zn.y, z.x, z.y) > zn.r * zn.r) continue;
-        if(zn.dmg > 0) damageZombie(z, zn.dmg * schoolDamage({ bolt:'thunder', fire:'talisman', strace:'sword', ice:'frost' }[zn.kind]), 0, 0, zn.kind === 'bolt' ? '#C4B5FD' : zn.kind === 'fire' ? '#FF9A4D' : zn.kind === 'strace' ? '#B7F5FF' : '#CFE9FF');
+        const school = { bolt:'thunder', fire:'talisman', strace:'sword', ice:'frost' }[zn.kind];
+        if(zn.dmg > 0) damageZombie(z, zn.dmg * schoolDamage(school), 0, 0, WDEF[school]?.color || '#CFE9FF', school);
         if(zn.kind === 'ice' && z.slow !== undefined) z.slow = Math.max(z.slow, zn.slow);
         if(zn.kind === 'fire'){ z.burn = Math.max(z.burn, 2); z.burnDmg = Math.max(z.burnDmg, 6); }
       }
@@ -4307,15 +4317,18 @@ function pushDmgText(x, y, val, crit, boss){
   });
 }
 
-function subtractEnemyHp(z, damage){
+function subtractEnemyHp(z, damage, school){
   const effective = Math.max(0, Math.min(damage, z.hp));
   if(G.dir && !z.boss) G.dir.deal += effective;
-  if(G.stageReport && z.boss && effective > 0) G.stageReport.bossFirstHit ??= G.stageTime;
+  if(G.stageReport && effective > 0){
+    if(z.boss) G.stageReport.bossFirstHit ??= G.stageTime;
+    if(school) G.stageReport.damageBySchool[school] = (G.stageReport.damageBySchool[school] || 0) + effective;
+  }
   z.hp -= damage;
   return effective;
 }
 
-function damageZombie(z, dmg, kx, ky, col){
+function damageZombie(z, dmg, kx, ky, col, school){
   if(z.dead) return;
   const m = G.mods;
   G.noDmgT = 0;   /* 只要打中过任何一只，硬兜底计时就归零 */
@@ -4329,7 +4342,7 @@ function damageZombie(z, dmg, kx, ky, col){
   }
   if(z.ampT > 0) dmg *= 1.2;
   if(m.frostamp > 0 && (z.slow > 0 || (!z.boss && coldSlowOf(z) > 0))) dmg *= 1 + m.frostamp;
-  const realDmg = subtractEnemyHp(z, dmg);
+  const realDmg = subtractEnemyHp(z, dmg, school);
   z.hitT = 0.12;
   /* 伤害飘字：同一只怪 0.16 秒内的伤害合并成一次，避免刷屏 */
   z.dmgAcc = (z.dmgAcc || 0) + realDmg;
@@ -4410,7 +4423,7 @@ function killZombie(z, idx){
   G.gems.push({ x:z.x, y:z.y, v:z.xp, t:visualRandom() * 6 });
   /* 血食：击杀回血 */
   if(G.mods.lifesteal > 0 && G.player && G.state === 'playing'){
-    G.player.hp = Math.min(G.player.maxHp, G.player.hp + G.mods.lifesteal);
+    healPlayer(G.mods.lifesteal);
   }
   /* 突破：焚雷——被烧死的敌人再引一道雷 */
   if(false && z.burn > 0 && G.zombies.length){
@@ -4421,7 +4434,7 @@ function killZombie(z, idx){
   if(bB('talisman') === 'fu_sun' && z.burn > 0){
     const R = 110 * (dB('talisman') === 'fu_dao' ? 1.5 : 1);
     const d = Math.max(28, (z.burnDmg || 0) * 2) * (1 + G.mods.boom * 0.5);
-    reactAoE(z.x, z.y, R, d, '#FF7A3C');
+    reactAoE(z.x, z.y, R, d, '#FF7A3C', 'talisman');
     for(let q = 0; q < G.zombies.length; q++){
       const o = G.zombies[q];
       if(!o || o.dead) continue;
@@ -4445,7 +4458,7 @@ function killZombie(z, idx){
     for(let i = G.zombies.length - 1; i >= 0; i--){
       const o = G.zombies[i];
       if(!o || o.dead || o === z) continue;   /* 连锁击杀会缩短数组，索引可能越界 */
-      if(dist2(z.x, z.y, o.x, o.y) < R * R) damageZombie(o, 60 * G.mods.boom * schoolDamage('talisman'), o.x - z.x, o.y - z.y, '#FFB067');
+      if(dist2(z.x, z.y, o.x, o.y) < R * R) damageZombie(o, 60 * G.mods.boom * schoolDamage('talisman'), o.x - z.x, o.y - z.y, '#FFB067', 'talisman');
     }
     G.blasts.push({ x:z.x, y:z.y, r:R, t:0, color:'#FF8A4C' });
     addParticles(z.x, z.y, 10, '#FF8A4C', 220, 3);
@@ -4508,7 +4521,7 @@ function addXp(v){
     p.level++;
     if(G.stageReport) G.stageReport.firstUpgrade ??= G.stageTime;
     p.xpNeed = xpNeedOf(p.level);
-    p.hp = Math.min(p.maxHp, p.hp + 8);
+    healPlayer(8);
     G.pendingLevels++;
     G.flashW = Math.max(G.flashW, 0.55);
     G.texts.push({ x:p.x, y:p.y - 26, txt:'修为 +1', t:0, ttl:0.9, c:'#FFD98A' });
@@ -4629,13 +4642,13 @@ function pendingBreak(){
 }
 
 /* 小范围即时结算（突破用，限制递归深度） */
-function reactAoE(x, y, r, dmg, col){
+function reactAoE(x, y, r, dmg, col, school){
   if((G.reactD || 0) > 2) return;
   G.reactD = (G.reactD || 0) + 1;
   for(let i = G.zombies.length - 1; i >= 0; i--){
     const z = G.zombies[i];
     if(!z || z.dead || z.idle) continue;   /* 连锁击杀会缩短数组，索引可能越界 */
-    if(dist2(x, y, z.x, z.y) < r * r) damageZombie(z, dmg, 0, 0, col || '#FFD98A');
+    if(dist2(x, y, z.x, z.y) < r * r) damageZombie(z, dmg, 0, 0, col || '#FFD98A', school);
   }
   G.novae.push({ x:x, y:y, r:r, t:0 });
   G.reactD--;
@@ -4741,7 +4754,7 @@ function openLevelUp(source){
   document.getElementById('lvSub').textContent = cultName(G.player.level) + ' · 选完剩余 ' + G.pendingLevels + ' 次升级';
   const pool = buildPool();
   if(!pool.length){
-    G.player.maxHp += 20; G.player.hp = G.player.maxHp;
+    G.player.maxHp += 20; healPlayer(G.player.maxHp);
     finishLevelUp(false);
     return;
   }
@@ -4957,7 +4970,7 @@ function stageClear(){
   G.stageSettled = true;
   G.state = 'clear';
   const p = G.player;
-  p.hp = Math.min(p.maxHp, p.hp + p.maxHp * CFG.healOnClear);
+  healPlayer(p.maxHp * CFG.healOnClear);
   syncHud();
 
   const nxt = G.stage + 1;
@@ -4979,6 +4992,7 @@ function stageClear(){
   const report = G.stageReport;
   document.getElementById('clrBossTime').textContent = report?.bossActivated != null && report.bossDefeated != null
     ? '长老战 ' + Math.round(report.bossDefeated - report.bossActivated) + ' 秒 · 本关承伤 ' + Math.round(report.damageTaken) : '';
+  document.getElementById('clrCombatReport').textContent = combatReportText();
   document.getElementById('btnStageAd').hidden = G.stageRewardTaken;
   saveCheckpoint(G.stage + 1);
   showOverlay('clearOv', 'btnNextStage');
@@ -4990,12 +5004,22 @@ function nextStage(){
   startStage();
 }
 
-function die(){
+function combatReportText(){
+  const report = G.stageReport;
+  if(!report) return '';
+  const schools = Object.entries(report.damageBySchool).filter(([id]) => WDEF[id])
+    .map(([id, damage]) => WDEF[id].name + ' ' + Math.round(damage));
+  return ['有效回血 ' + Math.round(report.healed), ...schools].join(' · ');
+}
+
+function die(source){
+  if(G.stageReport) G.stageReport.deathSource = source || null;
   G.state = 'dead';
   syncHud();
   document.getElementById('resTag').textContent = '第 ' + G.stage + ' 关 · 陨落';
   document.getElementById('resTitle').textContent = '陨落于' + G.sect.name + '之手';
-  document.getElementById('resSub').textContent = cultName(G.player.level) + ' · 未及破关';
+  document.getElementById('resSub').textContent = cultName(G.player.level) + (source ? ' · 致命来源：' + source : ' · 未及破关');
+  document.getElementById('resCombatReport').textContent = combatReportText();
   document.getElementById('resScore').textContent = G.score;
   document.getElementById('resKill').textContent = G.kills;
   document.getElementById('resTime').textContent = Math.floor(G.time) + 's';
@@ -6986,7 +7010,7 @@ document.getElementById('btnRevive').addEventListener('click', function(){
   if(G.state !== 'dead' || G.revivesUsed) return;
   G.revivesUsed = 1;
   const p = G.player;
-  p.hp = p.maxHp;
+  healPlayer(p.maxHp);
   p.inv = 2.2;
   dirOnRevive();
   for(let i = G.zombies.length - 1; i >= 0; i--){
@@ -7097,7 +7121,7 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   grid:function(){ return grid; }, TILE:TILE, COLS:COLS, ROWS:ROWS,
   escapeX:function(){ return escapeX; }, startX:function(){ return startX; },
   DIR:DIR, dirReset:dirReset, dirOnRevive:dirOnRevive,
-  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getStageReport:function(){ return G.stageReport ? { ...G.stageReport } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
+  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getStageReport:function(){ return G.stageReport ? { ...G.stageReport, damageBySchool:{ ...G.stageReport.damageBySchool } } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
 /* DEV_PANEL_INSERT */
 document.getElementById('btnContinueRun').hidden = !readCheckpoint();
 </script>

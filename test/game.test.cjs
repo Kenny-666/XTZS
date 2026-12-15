@@ -1002,6 +1002,29 @@ test('burning death can remove several pursuers without skipping or re-updating 
   assert.equal(game.G.kills, 5);
 });
 
+test('combat report counts only effective damage and healing and shows the fatal source', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  game.evalGame(`
+    const enemy = makeZ('tank', G.altarX, G.altarY, {});
+    enemy.hp = 3;
+    damageZombie(enemy, 10, 0, 0, '#BFEAFF', 'frost');
+    G.player.hp = G.player.maxHp - 5;
+    healPlayer(20);
+    healPlayer(20);
+    G.player.inv = 0;
+    hurtPlayer(500, '毒池');
+  `);
+  const report = game.getStageReport();
+  assert.equal(report.damageBySchool.frost, 3);
+  assert.equal(report.healed, 5);
+  assert.equal(report.damageTaken, G.player.maxHp);
+  assert.equal(report.deathSource, '毒池');
+  assert.equal(G.state, 'dead');
+  assert.match(game.evalGame("document.getElementById('resSub').textContent"), /致命来源：毒池/);
+  assert.match(game.evalGame("document.getElementById('resCombatReport').textContent"), /有效回血 5.*玄冰诀 3/);
+});
+
 test('stage report records the route from first upgrade through boss defeat and resets on a new stage', () => {
   const game = loadGame(42);
   const { G } = game;
