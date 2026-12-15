@@ -616,6 +616,25 @@ test('returning from a hidden tab requires confirmation before battle advances',
   assert.ok(game.G.stageTime > 0);
 });
 
+test('reviving clears the director exposure window only once per run', () => {
+  const game = loadGame();
+  const { G } = game;
+  G.dir.target = 100;
+  G.dir.dps = 80;
+  G.dir.secs.push(80);
+  game.evalGame('die()');
+  game.click('btnRevive');
+  assert.equal(G.state, 'playing');
+  assert.equal(G.dir.dps, 0);
+  assert.equal(G.dir.secs.length, 0);
+  assert.equal(G.dir.target, 85);
+  assert.ok(G.dir.freeze > 0);
+  game.evalGame('die()');
+  game.click('btnRevive');
+  assert.equal(G.state, 'dead');
+  assert.equal(G.dir.target, 85);
+});
+
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
   const game = loadGame(42);
   const g = game.G;

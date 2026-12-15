@@ -815,7 +815,7 @@ function dirTick(dt){
 /* 升级/突破生效时调用：锁 6 秒不加压 */
 function dirOnUpgrade(){ if(G.dir) G.dir.freeze = DIR.freeze; }
 
-/* 看广告复活时调用：清窗口、锁免加压、目标打折 */
+/* 续命时清空近期输出统计，暂缓加压 */
 function dirOnRevive(){
   if(!G.dir){ dirReset(); return; }
   const D = G.dir;
@@ -5778,6 +5778,7 @@ document.getElementById('btnRevive').addEventListener('click', function(){
   const p = G.player;
   p.hp = p.maxHp;
   p.inv = 2.2;
+  dirOnRevive();
   for(let i = G.zombies.length - 1; i >= 0; i--){
     if(G.zombies[i].boss) continue;
     if(dist2(G.zombies[i].x, G.zombies[i].y, p.x, p.y) < 520 * 520){
