@@ -68,6 +68,7 @@ function loadGame(seed = 12345, search = '') {
   }
   const get = (id) => nodes.get(id) ?? null;
   const deferred = [];
+  let visibilityChange;
   const math = Object.create(Math);
   math.random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -87,7 +88,7 @@ function loadGame(seed = 12345, search = '') {
           classList.contains('overlay') && !classList.contains('hidden'));
       },
       body: { appendChild: (child) => nodes.set(child.id, child) },
-      addEventListener: noop,
+      addEventListener(type, fn) { if (type === 'visibilitychange') visibilityChange = fn; },
     },
     innerWidth: 1280,
     innerHeight: 720,
@@ -104,6 +105,7 @@ function loadGame(seed = 12345, search = '') {
   dev.startRun(seed);
   return {
     ...dev,
+    setHidden(value) { context.document.hidden = value; visibilityChange(); },
     evalGame: (code) => vm.runInContext(code, context),
     stageClear: () => vm.runInContext('stageClear()', context),
     click(id, childIndex) {
@@ -599,6 +601,19 @@ test('claiming the eight-layer sword breakthrough announces 大成', () => {
   game.pickCard(game.cards().findIndex(card => card.kind === 'break'));
   assert.equal(player.br.big.sword, 'sw_all');
   assert.equal(game.evalGame("document.getElementById('banner').textContent"), '飞剑 大成');
+});
+
+test('returning from a hidden tab requires confirmation before battle advances', () => {
+  const game = loadGame(42);
+  game.setHidden(true);
+  game.setHidden(false);
+  assert.equal(game.G.state, 'manualPause');
+  assert.equal(game.visible('pauseOv'), true);
+  game.advanceSimulation(1/30);
+  assert.equal(game.G.stageTime, 0);
+  game.click('btnResume');
+  game.advanceSimulation(1/30);
+  assert.ok(game.G.stageTime > 0);
 });
 
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {

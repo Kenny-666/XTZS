@@ -3663,7 +3663,7 @@ function buildPool(){
       tag:'精进 · ' + WDEF[id].tag,
       name:WDEF[id].name + ' ' + (lv + 1) + ' 层',
       desc:WDEF[id].desc(lv + 1),
-      lv:lv + '/' + MAX_LV,
+      lv:lv + ' → ' + (lv + 1) + ' / ' + MAX_LV,
       apply:(function(wid){ return function(){ p.weapons[wid] = p.weapons[wid] + 1; }; })(id)
     });
   }
@@ -3676,7 +3676,7 @@ function buildPool(){
       tag:'新功法 · ' + WDEF[id].tag,
       name:WDEF[id].name + ' 1 层',
       desc:'新修一门 · ' + WDEF[id].name + ' 入 1 层，之后可独立升到 14 层',
-      lv:'0/' + MAX_LV,
+      lv:'0 → 1 / ' + MAX_LV,
       apply:(function(wid){ return function(){ addWeapon(wid); }; })(id)
     });
   }
@@ -3707,7 +3707,7 @@ function openLevelUp(source){
   Sfx.level();
   document.getElementById('lvTitle').textContent = '选择一项强化';
   document.getElementById('lvTag').textContent = '修为突破';
-  document.getElementById('lvSub').textContent = cultName(G.player.level) + ' · 再进一阶';
+  document.getElementById('lvSub').textContent = cultName(G.player.level) + ' · 选完剩余 ' + G.pendingLevels + ' 次升级';
   const pool = buildPool();
   if(!pool.length){
     G.player.maxHp += 20; G.player.hp = G.player.maxHp;
@@ -3762,7 +3762,7 @@ function openBreakPick(bk){
     const w = bk.w, def = WDEF[w];
     document.getElementById('lvTag').textContent = '小成 · ' + (p.weapons[w]) + ' 层';
     document.getElementById('lvTitle').textContent = def.name + ' · 择一而精';
-    document.getElementById('lvSub').textContent = '二选一，选定后不可更改';
+    document.getElementById('lvSub').textContent = '领取突破不消耗升级次数；选普通卡会保留待领突破';
     BREAK[w].small.forEach(function(op){
       pendingCards.push({
         kind:'break', id:'br_' + op.id, ref:w, tag:'突破',
@@ -3774,7 +3774,7 @@ function openBreakPick(bk){
     const w = bk.w, def = WDEF[w], op = BREAK[w].big;
     document.getElementById('lvTag').textContent = '大成 · 8 层';
     document.getElementById('lvTitle').textContent = def.name + ' · 大成';
-    document.getElementById('lvSub').textContent = '规则级变化，固定一张';
+    document.getElementById('lvSub').textContent = '领取突破不消耗升级次数；选普通卡会保留待领突破';
     pendingCards.push({
       kind:'break', id:'br_' + op.id, ref:w, tag:'大成',
       name:op.name, desc:op.desc, lv:'大成',
@@ -3785,7 +3785,7 @@ function openBreakPick(bk){
     const tier = bk.type, op = BREAK[w][tier];
     document.getElementById('lvTag').textContent = (tier === 'full' ? '圆满 · 11 层' : '道果 · 14 层');
     document.getElementById('lvTitle').textContent = def.name + ' · ' + (tier === 'full' ? '圆满' : '道果');
-    document.getElementById('lvSub').textContent = (tier === 'full' ? '本门彻底定型，固定一张' : '一门之极，固定一张');
+    document.getElementById('lvSub').textContent = '领取突破不消耗升级次数；选普通卡会保留待领突破';
     pendingCards.push({
       kind:'break', id:'br_' + op.id, ref:w, tag:(tier === 'full' ? '圆满' : '道果'),
       name:op.name, desc:op.desc, lv:(tier === 'full' ? '圆满' : '道果'),
@@ -4003,7 +4003,9 @@ function layoutHud(){
   const W = Math.max(600, (vw - ins.l - ins.r) / s), H = Math.max(360, (vh - ins.t - ins.b) / s);
 
   // 积分面板钉右上
-  hudEl('scoreG').setAttribute('transform', 'translate(' + (W - 24 - 160) + ',18)');
+  const scoreX = W - 24 - 160;
+  hudEl('scoreG').setAttribute('transform', 'translate(' + scoreX + ',18)');
+  hudEl('clockG').setAttribute('transform', 'translate(' + scoreX + ',109)');
 
   // 长老血条：居中，窄屏时收窄
   const bw = Math.max(240, Math.min(768, W - 240));
@@ -5803,7 +5805,10 @@ document.addEventListener('visibilitychange', function(){
   simRemainder = 0;
   if(document.hidden) resetInput();
   if(document.hidden && G.state === 'playing') G.state = 'paused';
-  else if(!document.hidden && G.state === 'paused') G.state = 'playing';
+  else if(!document.hidden && G.state === 'paused'){
+    G.state = 'playing';
+    pauseRun();
+  }
 });
 
 /* ================= 启动 ================= */
