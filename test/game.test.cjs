@@ -278,11 +278,27 @@ test('pause freezes stage time and director, and resuming advances both', () => 
 test('first-stage trial is opt-in and does not shorten the next stage', () => {
   const normal = loadGame();
   const trial = loadGame(12345, '?trial=short');
-  assert.equal(normal.evalGame('stageSeconds()'), 180);
+  assert.equal(normal.evalGame('stageSeconds()'), 360);
   assert.equal(trial.evalGame('stageSeconds()'), 105);
   trial.stageClear();
   trial.click('btnNextStage');
-  assert.equal(trial.evalGame('stageSeconds()'), 180);
+  assert.equal(trial.evalGame('stageSeconds()'), 360);
+});
+
+test('boss grace triggers below quota and boss combat limits additional XP levels', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  G.stageTime = game.CFG.stageGrace - 0.02;
+  game.update(0.01);
+  assert.equal(G.boss, null);
+  game.update(0.02);
+  assert.ok(G.boss);
+  const before = G.player.level;
+  game.addXp(10000);
+  assert.equal(G.player.level, before + 2);
+  G.stageCarry = 50;
+  game.startRun(42);
+  assert.equal(G.stageKills, 0);
 });
 
 test('rounding out a thunder build does not increase sword damage or global cooldown', () => {
@@ -390,7 +406,7 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     for (let i = 0; i < frames; i++) game.update(dt);
   };
 
-  // This is a campaign-rule regression, not natural six-stage combat. The clock,
+  // This is a campaign-rule regression, not natural six-stage combat. The quota,
   // player position and lethal hit are fixtures; transitions run through game logic.
   for (let stage = 1; stage <= 6; stage++) {
     const label = `stage ${stage}`;
@@ -403,21 +419,27 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
 
     const spawn = { x: G.player.x, y: G.player.y };
     const altar = { x: G.altarX, y: G.altarY };
-    G.stageTime = game.evalGame('stageSeconds()') - dt / 2;
+    G.stageKills = game.evalGame('quotaOf(G.stage)') - 1;
+    tick(1);
+    assert.equal(G.boss, null, `${label}: below quota`);
+    const quotaTarget = game.evalGame("makeZ('walker', G.altarX, G.altarY, {})");
+    assert.ok(quotaTarget, label);
+    game.evalGame('damageZombie(G.zombies.at(-1), 1000, 0, 0)');
     tick(1);
     const boss = G.boss;
-    assert.ok(boss && !boss.dead, `${label}: timer spawns a live boss`);
+    assert.ok(boss && !boss.dead, `${label}: reaching quota spawns a live boss`);
     Object.assign(G.player, altar);
     tick(60);
     assert.equal(G.exitOn, false, `${label}: altar stays closed with a live boss`);
     assert.equal(G.state, 'playing', label);
 
     Object.assign(G.player, spawn);
+    const upgradesBeforeBoss = G.pendingLevels;
     game.evalGame('damageZombie(G.boss, G.boss.hp, 0, 0)');
     assert.equal(boss.dead, true, label);
     assert.equal(G.boss, null, label);
     assert.equal(G.exitOn, true, label);
-    assert.equal(G.pendingLevels, stage, `${label}: boss awards one queued upgrade`);
+    assert.equal(G.pendingLevels, upgradesBeforeBoss + 1, `${label}: boss awards one queued upgrade`);
     tick(60);
     assert.equal(G.state, 'playing', `${label}: boss death alone does not settle`);
 
@@ -429,6 +451,7 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     assert.equal(game.visible('clearOv'), true, label);
     assert.equal(game.visible('btnStageAd'), true, label);
 
+    const pendingBeforeReward = G.pendingLevels;
     game.click('btnStageAd');
     assert.equal(G.state, 'levelup', label);
     assert.equal(game.visible('levelOv'), true, label);
@@ -441,7 +464,7 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     game.click('btnStageAd');
     retryCard();
     assert.equal(G.state, 'clear', `${label}: reward cannot be claimed twice`);
-    assert.equal(G.pendingLevels, stage, `${label}: reward preserves queued upgrades`);
+    assert.equal(G.pendingLevels, pendingBeforeReward, `${label}: reward preserves queued upgrades`);
 
     game.click('btnNextStage');
     assert.equal(game.visible('winOv'), stage === 6, label);
@@ -678,6 +701,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const game = loadGame(42, '', storage);
   game.G.pendingLevels = 2;
   game.G.score = 250;
+  game.G.stageCarry = 400;
   Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
   game.G.player.regenAcc = 0.9;
   game.stageClear();
@@ -691,6 +715,8 @@ test('reload after claiming a stage reward restores the next stage and the same 
   assert.equal(resumed.G.stageTime, 0);
   assert.equal(resumed.G.pendingLevels, 2);
   assert.equal(resumed.G.score, 250);
+  assert.equal(resumed.G.stageKills, 269);
+  assert.equal(resumed.G.stageKills, game.G.stageKills);
   assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
   game.openUpgrade(); resumed.openUpgrade();
   assert.deepEqual(Array.from(resumed.cards(), c => c.id), Array.from(game.cards(), c => c.id));
@@ -737,6 +763,77 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   assert.ok(game.G.player.br.small.sword);
   assert.equal(game.G.pendingLevels, 0);
   assert.equal(game.visible('upBtn'), false);
+});
+
+test('one frost vein hits each enemy and the boss only once across overlapping segments', () => {
+  const game = loadGame(42);
+  game.evalGame(`
+    spawnBoss();
+    G.boss.idle = false;
+    const x = G.boss.x, y = G.boss.y;
+    const mob = makeZ('tank', x + 20, y, {});
+    const before = [G.boss.hp, mob.hp];
+    const vein = { wid:26, hit:{}, chill:1, dmg:5 };
+    const nodes = [{ x:x - 40, y }, { x:x + 40, y }];
+    veinStrike(vein, { nodes });
+    veinStrike(vein, { nodes });
+    G.veinDamage = [before[0] - G.boss.hp, before[1] - mob.hp];
+  `);
+  assert.deepEqual(Array.from(game.G.veinDamage), [5, 5]);
+});
+
+test('frost vein keeps checking surviving targets after a fire chain removes enemies', () => {
+  const game = loadGame(42);
+  game.evalGame(`
+    G.player.br.big.talisman = 'fu_sun';
+    const x = G.altarX, y = G.altarY;
+    const first = makeZ('walker', x - 150, y, {});
+    const nearby = makeZ('walker', x - 130, y, {});
+    const survivor = makeZ('tank', x + 100, y, {});
+    Object.assign(first, { hp:1, burn:1, burnDmg:120 });
+    const before = survivor.hp;
+    veinStrike({ wid:26, hit:{}, chill:1, dmg:5 }, { nodes:[{ x:x - 180, y }, { x:x + 125, y }] });
+    G.chainResult = [first.dead, nearby.dead, before - survivor.hp];
+  `);
+  assert.deepEqual(Array.from(game.G.chainResult), [true, true, 5]);
+  assert.equal(game.G.kills, 2);
+});
+
+test('upgrade preview reflects ice vein dao and fire seal fast-burn modifiers', () => {
+  const game = loadGame(42);
+  game.evalGame("G.player.br.dao.frost = 'ice_dao'; G.player.br.small.talisman = 'fu_burnfast'");
+  assert.match(game.evalGame("describeWeaponChange('frost', 13, 14)"), /冰脉单次命中.*间隔 0\.34 → 0\.32 秒/);
+  assert.match(game.evalGame("describeWeaponChange('talisman', 7, 8)"), /伤 20\.4 → 21\.9.*间隔 0\.58 → 0\.55 秒/);
+});
+
+test('claiming frost completion widens the vein, adds a branch, and increases chill slow', () => {
+  const game = loadGame(42);
+  const { player } = game.G;
+  player.weapons.frost = 11;
+  player.br.small.frost = 'ice_abyss';
+  player.br.big.frost = 'ice_world';
+  const stats = () => Array.from(game.evalGame('[veinWidth(), veinBranchCount(11), iceColdPerLayer()]'));
+  assert.deepEqual(stats(), [26, 3, 0.20]);
+  game.openLevelUp();
+  const index = game.cards().findIndex(card => card.id === 'br_ice_full');
+  assert.notEqual(index, -1);
+  game.pickCard(index);
+  assert.deepEqual(stats(), [34, 4, 0.28]);
+});
+
+test('claiming frost dao raises the ice-block limit by four', () => {
+  const game = loadGame(42);
+  const { player } = game.G;
+  player.weapons.frost = 14;
+  player.br.small.frost = 'ice_abyss';
+  player.br.big.frost = 'ice_world';
+  player.br.full.frost = 'ice_full';
+  const before = game.evalGame('iceCap()');
+  game.openLevelUp();
+  const index = game.cards().findIndex(card => card.id === 'br_ice_dao');
+  assert.notEqual(index, -1);
+  game.pickCard(index);
+  assert.equal(game.evalGame('iceCap()'), before + 4);
 });
 
 test('each sect uses a different encounter plan and marks the affected space', () => {
