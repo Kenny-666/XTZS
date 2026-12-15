@@ -1375,9 +1375,9 @@ const BREAK = {
       { id:'ice_abyss', name:'寒渊', desc:'每击寒气 +1，成冰更快（2 层即成）' },
       { id:'ice_knock', name:'冰魄', desc:'撞击伤害 +50%，冰块滑行距离 +30%' }
     ],
-    big:{ id:'ice_world', name:'万古冰封', desc:'冰块碎裂时，把半径 90 内的敌人直接冻成新冰块' },
+    big:{ id:'ice_world', name:'万古冰封', desc:'碎裂的霜波扫过的敌人直接冻成新冰块' },
     full:{ id:'ice_full', name:'寒江锁魂', desc:'本门伤害 +40%，冰弹 +1，每层寒气减速由 20% 提到 28%' },
-    dao:{ id:'ice_dao', name:'玄冰绝域', desc:'冰块上限再 +8，撞击伤害再 +60%，碎裂范围 +50%，被撞目标直接变冰' }
+    dao:{ id:'ice_dao', name:'玄冰绝域', desc:'冰块上限再 +8，撞击 +60%，霜波 +50%，冰川冲锋间隔减半且可双道' }
   },
   qi: {
     small:[
@@ -1534,6 +1534,7 @@ function startStage(){
   genMap(true);
 
   G.zombies = []; G.bullets = []; G.ebull = []; G.gems = []; G.particles = []; G.iceBlocks = [];
+  G.fxWaves = []; G.glaciers = []; G.frostGrounds = []; G.glacierCd = 1.6;
   G.bolts = []; G.novae = []; G.warns = []; G.blasts = []; G.decals = []; G.impacts = []; G.zones = [];
   G.fx = []; G.fxFlash = 0; G.fxLines = 0;
   G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
@@ -1915,6 +1916,137 @@ function updateFx(dt){
       f.x += f.vx * dt; f.y += f.vy * dt;
       f.vx *= 1 - 2.4 * dt; f.vy = f.vy * (1 - 2.4 * dt) + 120 * dt;
       f.rot += f.vr * dt;
+    }
+  }
+}
+
+/* v0.29 冰派地面层：推进中的冰河 + 退去后的霜地 */
+function drawFrostFloor(){
+  const gl = G.glaciers;
+  if(gl && gl.length){
+    for(let i = 0; i < gl.length; i++){
+      const g = gl[i];
+      ctx.save();
+      ctx.translate(g.x, g.y); ctx.rotate(g.ang);
+      if(g.prog > 1){
+        const grd = ctx.createLinearGradient(0, 0, g.len, 0);
+        grd.addColorStop(0, 'rgba(140,214,255,0.16)');
+        grd.addColorStop(Math.max(0.03, Math.min(0.98, g.prog / g.len)), 'rgba(214,244,255,0.38)');
+        grd.addColorStop(1, 'rgba(140,214,255,0.04)');
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, -g.wid / 2, g.prog, g.wid);
+        ctx.strokeStyle = 'rgba(238,252,255,0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(0, -g.wid / 2); ctx.lineTo(g.prog, -g.wid / 2);
+        ctx.moveTo(0, g.wid / 2); ctx.lineTo(g.prog, g.wid / 2);
+        ctx.stroke();
+      }
+      /* 带内横向冰纹 */
+      ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+      ctx.lineWidth = 1;
+      const step = 46;
+      for(let tx = step; tx < g.prog - 8; tx += step){
+        const off = (Math.floor(tx / step) % 2) ? 10 : -10;
+        ctx.beginPath();
+        ctx.moveTo(tx + off, -g.wid / 2 + 6);
+        ctx.lineTo(tx - off, g.wid / 2 - 6);
+        ctx.stroke();
+      }
+      /* 前沿双线 */
+      ctx.strokeStyle = 'rgba(168,228,255,0.72)';
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(g.prog - 9, -g.wid / 2); ctx.lineTo(g.prog - 9, g.wid / 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(248,254,255,0.96)';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(g.prog, -g.wid / 2); ctx.lineTo(g.prog, g.wid / 2); ctx.stroke();
+      /* 前沿冰锥：向前伸出三根尖刺 */
+      {
+        const sp = 26;
+        for(let k = -1; k <= 1; k++){
+          const ty = k * g.wid * 0.26;
+          ctx.fillStyle = 'rgba(244,253,255,0.92)';
+          ctx.beginPath();
+          ctx.moveTo(g.prog + 2, ty - 5);
+          ctx.lineTo(g.prog + sp * (1 - Math.abs(k) * 0.35), ty);
+          ctx.lineTo(g.prog + 2, ty + 5);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+      /* 沿路径长起的冰棱 */
+      const n = 10;
+      for(let k = 0; k < n; k++){
+        const tx = (g.len / n) * (k + 0.5);
+        if(tx > g.prog - 6) break;
+        const side = (k % 2 ? 1 : -1);
+        const ty = side * g.wid * 0.31;
+        const hgt = (12 + (k % 3) * 6) * Math.min(1, (g.prog - tx) / 60);
+        if(hgt < 1) continue;
+        ctx.fillStyle = 'rgba(226,246,255,0.88)';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - 3.4, ty + side * (hgt + 5));
+        ctx.lineTo(tx, ty + side * (hgt + 12));
+        ctx.lineTo(tx + 3.4, ty + side * (hgt + 5));
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+  const fg = G.frostGrounds;
+  if(fg && fg.length){
+    for(let i = 0; i < fg.length; i++){
+      const g = fg[i];
+      const a = Math.max(0, 1 - g.t / g.ttl);
+      ctx.save();
+      ctx.translate(g.x, g.y); ctx.rotate(g.ang);
+      ctx.fillStyle = 'rgba(190,236,255,' + (0.20 * a) + ')';
+      ctx.fillRect(0, -g.wid / 2, g.len, g.wid);
+      ctx.strokeStyle = 'rgba(232,250,255,' + (0.30 * a) + ')';
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(0, -g.wid / 2, g.len, g.wid);
+      ctx.restore();
+    }
+  }
+}
+
+/* v0.29 霜波：三层同心外扩 */
+function drawFrostWaves(){
+  const list = G.fxWaves;
+  if(!list || !list.length) return;
+  for(let i = 0; i < list.length; i++){
+    const w = list[i];
+    const k = Math.min(1, w.t / w.ttl);
+    const a = 1 - k;
+    ctx.fillStyle = 'rgba(190,236,255,' + (0.16 * a) + ')';
+    ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(160,226,255,' + (0.50 * a) + ')';
+    ctx.lineWidth = 11 * a + 2.4;
+    ctx.beginPath(); ctx.arc(w.x, w.y, Math.max(1, w.r - 7), 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,' + (0.78 * a) + ')';
+    ctx.lineWidth = 4.4 * a + 1.2;
+    ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2); ctx.stroke();
+    /* 波前碎冰：沿圆周旋转的小冰棱，让扩张有方向感 */
+    if(a > 0.12){
+      const n = 14;
+      for(let j = 0; j < n; j++){
+        const ang2 = (Math.PI * 2 / n) * j + G.time * 1.1;
+        const bx = w.x + Math.cos(ang2) * w.r, by = w.y + Math.sin(ang2) * w.r;
+        ctx.save();
+        ctx.translate(bx, by); ctx.rotate(ang2);
+        ctx.fillStyle = 'rgba(240,253,255,' + (0.62 * a) + ')';
+        ctx.beginPath();
+        ctx.moveTo(8 * a + 2.4, 0);
+        ctx.lineTo(-3.2, 3.8 * a + 1.2);
+        ctx.lineTo(-3.2, -3.8 * a - 1.2);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+    if(w.r > w.rMax * 0.55){
+      ctx.strokeStyle = 'rgba(240,253,255,' + (0.34 * a) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(w.x, w.y, w.rMax * 0.52, 0, Math.PI * 2); ctx.stroke();
     }
   }
 }
@@ -2695,6 +2827,10 @@ function update(dt){
   updateZones(dt);
   updateBreakFx(dt);
   updateIceBlocks(dt);
+  updateFrostWaves(dt);
+  updateGlacierCharge(dt);
+  updateGlaciers(dt);
+  updateFrostGrounds(dt);
 
   /* --- 回血 --- */
   if(G.mods.regen > 0){
@@ -2901,32 +3037,23 @@ function update(dt){
     if(G.blasts[i].t > 0.45) G.blasts.splice(i, 1);
   }
 
-  /* 灼烧连爆可能在同一帧移除多只追兵；按本轮快照更新，每只最多一次。 */
-  const pursuers = G.zombies.slice();
-  for(let i = pursuers.length - 1; i >= 0; i--){
-    const z = pursuers[i];
-    if(z.dead) continue;
+  /* --- 追兵 --- */
+  for(let i = G.zombies.length - 1; i >= 0; i--){
+    const z = G.zombies[i];
+    if(z.dead){ G.zombies.splice(i, 1); continue; }
     if(z.boss){
       updateBoss(z, dt);
       if(G.state !== 'playing') return;
       if(z.dead) break;
       continue;
     }
-    if(p.x - z.x > 2600 || z.x - p.x > 1700){
-      const idx = G.zombies.indexOf(z);
-      if(idx >= 0) G.zombies.splice(idx, 1);
-      continue;
-    }
+    if(p.x - z.x > 2600 || z.x - p.x > 1700){ G.zombies.splice(i, 1); continue; }
 
     if(z.burn > 0){
       z.burn -= dt;
       z.hp -= z.burnDmg * dt;
       if(visualRandom() < dt * 6) addParticles(z.x, z.y, 1, '#FF9A4D', 40, 2);
-      if(z.hp <= 0){
-        const idx = G.zombies.indexOf(z);
-        if(idx >= 0) killZombie(z, idx);
-        continue;
-      }
+      if(z.hp <= 0){ killZombie(z, i); continue; }
     }
     z.slow = Math.max(0, z.slow - dt);
     z.hitT = Math.max(0, z.hitT - dt);
@@ -2947,7 +3074,7 @@ function update(dt){
     const dd = Math.hypot(dx, dy) || 1;
     const slowF = Math.max(0.12, 0.42 - G.mods.frostslow);
     const coldF = coldSlowOf(z);
-    const spd = z.spd * (z.slow > 0 ? slowF : 1) * (1 - coldF) * (1 - (z.qslow || 0));
+    const spd = z.spd * (z.slow > 0 ? slowF : 1) * (1 - coldF) * (1 - (z.qslow || 0)) * (1 - (z.fs || 0));
 
     if(z.type === 'mage'){
       // 远程弟子：保持距离放法术
@@ -3541,7 +3668,7 @@ function updateFu(st, dt){
 }
 
 /* ============ v0.28 冰派：寒气 · 冻块撞飞 ============ */
-function iceCap(){ return 16 + (dB('frost') === 'ice_dao' ? 8 : 0); }
+function iceCap(){ return 20 + (dB('frost') === 'ice_dao' ? 8 : 0); }
 function iceThresh(){ return sB('frost') === 'ice_abyss' ? 2 : 3; }
 function iceColdPerLayer(){ return sB('frost') === 'ice_full' ? 0.28 : 0.20; }
 function frostDmgNow(){
@@ -3604,6 +3731,7 @@ function kickIce(blk, fromX, fromY){
   sp *= 1 + G.mods.iceground;
   if(sB('frost') === 'ice_knock') sp *= 1.3;
   blk.vx = ax * sp; blk.vy = ay * sp;
+  blk.kicked = true;
   FX.crack(blk.x, blk.y, 26, '#BFEAFF', 4);
   FX.ring(blk.x, blk.y, 18, '#CFE9FF', { ttl:0.2, w:0.9, fill:false });
 }
@@ -3613,24 +3741,56 @@ function shatterIce(blk, why){
   if(!blk || blk.shattered) return;
   blk.shattered = true;
   const z = blk.z;
-  const R = 46 * (dB('frost') === 'ice_dao' ? 1.5 : 1);
-  const dmg = blk.dmg * 0.85;
-  for(let i = G.zombies.length - 1; i >= 0; i--){
-    const o = G.zombies[i];
-    if(!o || o.dead || o === z || o.frozen) continue;
-    const dx = o.x - blk.x, dy = o.y - blk.y;
-    if(dx > R || dx < -R || dy > R || dy < -R) continue;
-    if(dx * dx + dy * dy > R * R) continue;
-    damageZombie(o, dmg, dx, dy, '#BFEAFF');
-    if(!o.dead && bB('frost') === 'ice_world') freezeZombie(o);
-    else if(!o.dead) coldAdd(o, 1);
-  }
-  FX.shard(blk.x, blk.y, 9, '#DCF4FF');
-  if(fxCount('crack') < 3) FX.crack(blk.x, blk.y, R * 0.72, '#9FDCFF', 5);
-  FX.ring(blk.x, blk.y, R, '#BFEAFF', { ttl:0.26, w:1.0, fill:true });
-  if(fxCount('ring') < 8) FX.ring(blk.x, blk.y, R * 0.55, '#EAFBFF', { ttl:0.18, w:0.8, fill:false });
+  frostWaveBurst(blk.x, blk.y, blk.dmg, bB('frost') === 'ice_world', dB('frost') === 'ice_dao' ? 1.5 : 1);
+  if(fxCount('shard') < 90) FX.shard(blk.x, blk.y, 6, '#DCF4FF');
+  if(fxCount('crack') < 3) FX.crack(blk.x, blk.y, 26, '#9FDCFF', 5);
   Sfx.hit && Sfx.hit();
   if(z && !z.dead && z.frozen) unfreezeIce(blk);
+}
+
+/* v0.29 霜爆连锁：碎裂改成向外扩张的霜波，波扫过叠寒气（大成为直接冻结） */
+function frostWaveBurst(x, y, baseDmg, freezeAll, sizeMul){
+  if(!G.fxWaves) G.fxWaves = [];
+  if(G.fxWaves.length >= 6) return;
+  const lv = (G.player && G.player.weapons && G.player.weapons.frost) || 1;
+  const R = (70 + 5 * (lv - 1)) * (sizeMul || 1);
+  G.fxWaves.push({ x:x, y:y, r:0, rMax:R, t:0, ttl:0.32, dmg:baseDmg || 0, freeze:!!freezeAll, hit:{} });
+}
+
+function updateFrostWaves(dt){
+  const list = G.fxWaves;
+  if(!list || !list.length) return;
+  for(let i = list.length - 1; i >= 0; i--){
+    const w = list[i];
+    w.t += dt;
+    const k = Math.min(1, w.t / w.ttl);
+    w.r = w.rMax * (1 - (1 - k) * (1 - k));
+    const big2 = (w.rMax * 0.5) * (w.rMax * 0.5);
+    for(let j = 0; j < G.zombies.length; j++){
+      const o = G.zombies[j];
+      if(!o || o.dead || o.frozen || w.hit[o.id]) continue;
+      const dx = o.x - w.x, dy = o.y - w.y;
+      const d2 = dx * dx + dy * dy;
+      if(d2 > w.r * w.r) continue;
+      w.hit[o.id] = 1;
+      const mul = d2 < big2 ? 1.0 : 0.6;
+      damageZombie(o, w.dmg * mul, dx, dy, '#CFE9FF');
+      if(o.dead) continue;
+      if(w.freeze){
+        const n0 = G.iceBlocks ? G.iceBlocks.length : 0;
+        freezeZombie(o);
+        /* 波心把冻出来的新冰直接推出去，炸开一圈 */
+        if(G.iceBlocks && G.iceBlocks.length > n0){
+          const nb = G.iceBlocks[G.iceBlocks.length - 1];
+          if(nb && nb.z === o){
+            const dd = Math.sqrt(d2) || 1;
+            nb.vx = (dx / dd) * 430; nb.vy = (dy / dd) * 430; nb.kicked = true;
+          }
+        }
+      } else coldAdd(o, 2);
+    }
+    if(w.t >= w.ttl) list.splice(i, 1);
+  }
 }
 
 function unfreezeIce(blk){
@@ -3657,13 +3817,18 @@ function iceHit(b){
     if(dx * dx + dy * dy > rr * rr) continue;
     if(b.hits.indexOf(o.id) >= 0) continue;
     b.hits.push(o.id);
-    damageZombie(o, b.dmg * dmgMul, b.vx, b.vy, '#BFEAFF');
+    /* v0.29 撞击递进：同一块冰连撞越狠越疼 */
+    b.hitN = (b.hitN || 0) + 1;
+    const chainMul = [1.0, 1.35, 1.75, 2.2][Math.min(3, b.hitN - 1)];
+    damageZombie(o, b.dmg * dmgMul * chainMul, b.vx, b.vy, '#BFEAFF');
     if(!o.dead){
       if(dB('frost') === 'ice_dao') freezeZombie(o);
       else coldAdd(o, 2);
     }
-    FX.shard(o.x, o.y, 6, '#DCF4FF');
-    FX.slash(o.x, o.y, Math.atan2(b.vy, b.vx) + Math.PI * 0.5, 26 + o.r * 1.4, '#EAFBFF', { ttl:0.16, w:0.9 });
+    if(fxCount('shard') < 90) FX.shard(o.x, o.y, 4, '#DCF4FF');
+    FX.slash(o.x, o.y, Math.atan2(b.vy, b.vx) + Math.PI * 0.5,
+      (26 + o.r * 1.4) * (1 + 0.3 * (chainMul - 1)), '#EAFBFF', { ttl:0.16, w:0.9 + 0.15 * (chainMul - 1) });
+    if(b.hitN >= 4) G.shake = Math.max(G.shake || 0, 0.9);
     if(fxCount('ring') < 8) FX.ring(o.x, o.y, 20 + o.r, '#CFE9FF', { ttl:0.2, w:0.85, fill:false });
     b.chain--;
     if(b.chain <= 0){ shatterIce(b, 'chain'); return; }
@@ -3707,8 +3872,117 @@ function updateIceBlocks(dt){
       if(visualRandom() < 0.5) addParticles(b.x, b.y, 1, '#DCF4FF', 40, 2.2);
     } else {
       b.vx = 0; b.vy = 0;
+      /* 撞完一圈停下来了：直接把剩下的霜爆打出去，别干杵着等融化 */
+      if((b.hitN || 0) > 0){ shatterIce(b, 'stop'); G.iceBlocks.splice(i, 1); continue; }
     }
-    if(b.t >= b.life){ unfreezeIce(b); G.iceBlocks.splice(i, 1); }
+    if(b.t >= b.life){
+      if(b.kicked || (b.hitN || 0) > 0){ shatterIce(b, 'melt'); G.iceBlocks.splice(i, 1); continue; }
+      unfreezeIce(b); G.iceBlocks.splice(i, 1);
+    }
+  }
+}
+
+/* v0.29 冰川冲锋：每几秒朝最近敌人推一道冰河，路上直接冻成冰块 */
+function glacierCool(){
+  const lv = (G.player && G.player.weapons && G.player.weapons.frost) || 1;
+  const dao = dB('frost') === 'ice_dao';
+  return Math.max(2.4, (8 - 0.25 * (lv - 1)) * (dao ? 0.5 : 1));
+}
+
+function spawnGlacier(){
+  if(!G.glaciers) G.glaciers = [];
+  const dao = dB('frost') === 'ice_dao';
+  if(G.glaciers.length >= (dao ? 2 : 1)) return;
+  const p = G.player;
+  const tgt = nearestZombie(p.x, p.y, 900, null);
+  let ax = null, ay = null;
+  if(tgt){ ax = tgt.x; ay = tgt.y; }
+  else if(G.boss && !G.boss.dead && !G.boss.defeated){ ax = G.boss.x; ay = G.boss.y; }
+  if(ax === null) return;
+  const ang = Math.atan2(ay - p.y, ax - p.x);
+  const lv = (p.weapons && p.weapons.frost) || 1;
+  const g = { x:p.x, y:p.y, ang:ang, len:360 + 6 * (lv - 1), wid:120 * (dao ? 1.4 : 1),
+              prog:0, t:0, hit:{}, ca:Math.cos(ang), sa:Math.sin(ang), dmg:frostImpactNow() * 0.8 };
+  G.glaciers.push(g);
+  G.shake = Math.max(G.shake || 0, 0.7);
+  if(fxCount('shard') < 90) FX.shard(p.x, p.y, 4, '#DCF4FF');
+  FX.crack(p.x, p.y, 24, '#BFEAFF', 4);
+  if(fxCount('ring') < 8) FX.ring(p.x, p.y, 30, '#CFE9FF', { ttl:0.24, w:1.0, fill:false });
+}
+
+function updateGlacierCharge(dt){
+  const lv = (G.player && G.player.weapons && G.player.weapons.frost) || 0;
+  if(!lv) return;
+  if(G.glacierCd == null) G.glacierCd = 1.6;
+  G.glacierCd -= dt;
+  if(G.glacierCd <= 0){
+    spawnGlacier();
+    G.glacierCd = glacierCool();
+  }
+}
+
+function updateGlaciers(dt){
+  const list = G.glaciers;
+  if(!list || !list.length) return;
+  for(let i = list.length - 1; i >= 0; i--){
+    const g = list[i];
+    g.t += dt;
+    g.prog = Math.min(g.len, g.prog + 900 * dt);
+    for(let j = 0; j < G.zombies.length; j++){
+      const o = G.zombies[j];
+      if(!o || o.dead || o.frozen || g.hit[o.id]) continue;
+      const dx = o.x - g.x, dy = o.y - g.y;
+      const along = dx * g.ca + dy * g.sa;
+      if(along < -24 || along > g.prog) continue;
+      const perp = -dx * g.sa + dy * g.ca;
+      if(perp > g.wid * 0.5 + o.r || perp < -(g.wid * 0.5 + o.r)) continue;
+      g.hit[o.id] = 1;
+      damageZombie(o, g.dmg, dx, dy, '#BFEAFF');
+      if(!o.dead){
+        const n0 = G.iceBlocks ? G.iceBlocks.length : 0;
+        freezeZombie(o);
+        if(G.iceBlocks && G.iceBlocks.length > n0){
+          const nb = G.iceBlocks[G.iceBlocks.length - 1];
+          if(nb && nb.z === o) kickIce(nb, o.x - g.ca * 120, o.y - g.sa * 120);
+        }
+      }
+    }
+    if(g.t >= 0.55 || g.prog >= g.len){
+      if(!G.frostGrounds) G.frostGrounds = [];
+      if(G.frostGrounds.length < 4){
+        G.frostGrounds.push({ x:g.x, y:g.y, ang:g.ang, len:g.len, wid:g.wid,
+                              ca:g.ca, sa:g.sa, t:0, ttl:2.5 });
+      }
+      list.splice(i, 1);
+    }
+  }
+}
+
+/* 冰河退去后的霜地：站上去的敌人减速 40% */
+function updateFrostGrounds(dt){
+  const list = G.frostGrounds;
+  if(list && list.length){
+    for(let i = list.length - 1; i >= 0; i--){
+      const g = list[i];
+      g.t += dt;
+      if(g.t >= g.ttl) list.splice(i, 1);
+    }
+  }
+  const live = (list && list.length) ? list : null;
+  for(let j = 0; j < G.zombies.length; j++){
+    const o = G.zombies[j];
+    if(!live){ if(o.fs) o.fs = 0; continue; }
+    let inside = 0;
+    for(let i = 0; i < live.length; i++){
+      const g = live[i];
+      const dx = o.x - g.x, dy = o.y - g.y;
+      const along = dx * g.ca + dy * g.sa;
+      if(along < -24 || along > g.len) continue;
+      const perp = -dx * g.sa + dy * g.ca;
+      if(perp > g.wid * 0.5 + o.r || perp < -(g.wid * 0.5 + o.r)) continue;
+      inside = 1; break;
+    }
+    o.fs = inside ? 0.4 : 0;
   }
 }
 
@@ -5516,6 +5790,8 @@ function draw(){
 
   /* 特效地面层：地裂、法阵底座 */
   if(!lowGraphics) drawFxFloor();
+  /* 冰派：冰河与霜地 */
+  if(!lowGraphics) drawFrostFloor();
 
   /* 罡派常驻法阵 */
   drawQiAura();
@@ -6080,6 +6356,7 @@ function drawIceOn(z){
 
   /* 特效前景层：环、火花、斩击、光柱、余烬、碎冰 */
   if(!lowGraphics) drawFx();
+  if(!lowGraphics) drawFrostWaves();
 
   /* 玩家：剑修 */
   const p = G.player;
