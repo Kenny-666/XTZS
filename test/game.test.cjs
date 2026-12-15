@@ -76,6 +76,7 @@ function loadGame(seed = 12345, search = '') {
   const context = vm.createContext({
     Math: math,
     URLSearchParams,
+    performance,
     location: { search },
     document: {
       getElementById: get,
@@ -332,4 +333,44 @@ test('seeded layouts keep the spawn and central altar connected', () => {
     }
     assert.equal(seen[goal], 1, 'unreachable altar for seed ' + seed);
   }
+});
+
+
+test('guided first-stage sample reaches the altar and awards only once using fixed-step input', () => {
+  const game = loadGame(42, '?trial=guided');
+  const g = game.G;
+  for (let i = 0; i < 60 * 240 && g.state === 'playing'; i++) {
+    const p = g.player;
+    const x = g.altarX - p.x, y = g.altarY - p.y;
+    let dx = x, dy = y;
+    if (!g.exitOn) {
+      const radius = Math.hypot(x, y) || 1;
+      dx = x / 300 - y / radius;
+      dy = y / 300 + x / radius;
+      for (const z of g.zombies) {
+        const ex = p.x - z.x, ey = p.y - z.y;
+        const distance = Math.hypot(ex, ey) || 1;
+        if (distance >= 200) continue;
+        const weight = (200 - distance) / 75;
+        dx += ex / distance * weight;
+        dy += ey / distance * weight;
+      }
+    }
+    const length = Math.hypot(dx, dy) || 1;
+    Object.assign(game.joy, { on:true, dx:dx / length, dy:dy / length });
+    game.update(1 / 60);
+    if (g.state === 'playing' && g.pendingLevels) {
+      game.openUpgrade();
+      const cards = game.cards();
+      const preferred = cards.findIndex(card => card.ref === 'sword');
+      if (cards.length) game.pickCard(preferred < 0 ? 0 : preferred);
+    }
+  }
+  assert.equal(g.state, 'clear');
+  assert.equal(g.bossSpawned, true);
+  assert.equal(g.exitOn, true);
+  game.click('btnStageAd');
+  game.pickCard(0);
+  assert.equal(g.state, 'clear');
+  assert.equal(game.visible('btnStageAd'), false);
 });

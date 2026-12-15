@@ -704,9 +704,10 @@ const TILE = CFG.TILE, COLS = CFG.COLS, ROWS = CFG.ROWS;
 const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
-const shortStageTrial = pageOptions.get('trial') === 'short';
+const trialMode = pageOptions.get('trial');
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-function stageSeconds(){ return shortStageTrial && G.stage === 1 ? 105 : CFG.stageSec; }
+function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
+function stageSeconds(){ return G.stage === 1 && (trialMode === 'short' || firstStageTrial()) ? 105 : CFG.stageSec; }
 function updateMotionButton(){
   const button = document.getElementById('btnMotion');
   button.setAttribute('aria-pressed', String(reducedMotion));
@@ -1444,7 +1445,7 @@ function hideAllOverlays(){
 
 function spawnBoss(){
   const s = G.sect;
-  const hp = CFG.bossBaseHp * Math.pow(CFG.bossHpMul, (G.stage || 1) - 1) * bossTier(G.stage);
+  const hp = (firstStageTrial() ? 3000 : CFG.bossBaseHp) * Math.pow(CFG.bossHpMul, (G.stage || 1) - 1) * bossTier(G.stage);
   const boss = {
     id: G.zid++, boss:true, type:'boss',
     x: G.altarX, y: G.altarY - 30, r: 34,
@@ -2676,9 +2677,12 @@ function update(dt){
   /* 刷怪间隔：0 秒 1.30 → 30 秒 1.00 → 60 秒 0.80 → 90 秒 0.62 → 120 秒 0.48 → 150 秒 0.38 → 180 秒 0.30 */
   const sBase = Math.max(0.16, 1.06 - runT * 0.0026);
   /* 长老阶段：小兵不断，但同屏封 36、节奏放缓，别把玩家彻底堵死 */
-  const capZ = G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(tsec * 0.45));
+  const trial = firstStageTrial();
+  const capZ = trial ? (G.bossSpawned ? 10 : Math.min(30, 8 + Math.floor(tsec / 5)))
+    : G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(tsec * 0.45));
   let rate = Math.max(CFG.spawnMin * 0.55, sBase * grace / (1 + over * 0.55) / pressure);
-  if(G.bossSpawned) rate = 0.54;
+  if(G.bossSpawned) rate = trial ? 2.2 : 0.54;
+  else if(trial) rate = Math.max(0.82, rate);
   G.spawnT -= dt;
   if(G.spawnT <= 0 && G.zombies.length < capZ){
     G.spawnT = rate * (0.8 + runRandom() * 0.45);
@@ -2687,6 +2691,7 @@ function update(dt){
     let burst = Math.max(1, Math.min(16, Math.ceil(gap / 4)));
     if(G.bossSpawned) burst = Math.max(1, Math.min(5, burst));
     if(tsec < 6) burst = 1;
+    if(trial) burst = Math.min(burst, tsec < 30 || G.bossSpawned ? 2 : 4);
     for(let k = 0; k < burst; k++){
       const zk = spawnZombie();
       if(!zk) break;
@@ -2697,7 +2702,7 @@ function update(dt){
   G.waveT -= dt;
   if(!G.bossSpawned && G.waveT <= 0 && G.zombies.length < capZ){
     G.waveT = Math.max(7, 15 - tsec / 14);
-    spawnWaveAhead(14 + Math.round(tsec / 12));
+    spawnWaveAhead(trial ? 4 + Math.floor(tsec / 25) : 14 + Math.round(tsec / 12));
   }
 
   /* 三波固定合围，按时间点排：1:00 / 1:50 / 2:35 */
