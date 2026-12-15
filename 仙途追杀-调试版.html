@@ -728,9 +728,10 @@ const GameRules = (() => {
     return distance < area.r ** 2 && distance >= (area.inner || 0) ** 2;
   }
 
-  function stageGoal(config, stage, trial) {
+  function stageGoal(config, stage, trial, maskoffBalance) {
     const timed = stage === 1 && (trial === 'short' || trial === 'guided');
     const quota = stage <= 6 ? Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1))
+      : maskoffBalance ? Math.min(3000, Math.round(1400 * Math.pow(1.08, stage - 7)))
       : stage <= 21 ? 1100 : stage <= 41 ? 950 : stage <= 56 ? 800 : stage <= 62 ? 650 : 500;
     return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }
@@ -761,11 +762,10 @@ const CFG = {
   stageGrace: 360,               // 满 6 分钟强制长老降临（硬兜底）
   bossLevelCap: 2,               // 长老期间最多再升两级
   xpMul: 4.6,                    // v0.32：配额制下小兵经验倍率
-  knockPush: 13, knockStun: 0.09,
   maxEnemies: 320,
   spawnBase: 0.72, spawnMin: 0.30, spawnProgCut: 0.85,
   spdProgBoost: 0.13, hpProgBoost: 0.30, hpStageBoost: 0.16, sealAt: 0.88,
-  bossBaseHp: 12000, bossHpMul: 1.95, bossDmg: 48, bossHpEndMul: 1.13, fxQ: 1,   /* v0.20.6：关1 1.2 万 → 关6 约 34 万，长老战 20 秒上下 */
+  bossBaseHp: 12000, bossHpMul: 1.95, bossDmg: 48, bossHpEndMul: 1.13, bossHpEndStage: 45, fxQ: 1,   /* v0.20.6：关1 1.2 万 → 关6 约 34 万，长老战 20 秒上下 */
   /* 操作：纯手动，推哪走哪，松手就停（不做自动推进） */
   joyMax: 62,                    // 摇杆最大半径（像素）
   joyDead: 0.12                  // 摇杆死区
@@ -793,10 +793,11 @@ const legacyDirector = pageOptions.get('director') === 'legacy';
 const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
 const encounterTrial = pageOptions.get('encounters') === 'pilot';
 const lateHpTrial = pageOptions.get('latehp') === 'gentle';
+const maskoffBalanceTrial = pageOptions.get('balance') === 'maskoff';
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
-function currentStageGoal(){ return GameRules.stageGoal(CFG, G.stage || 1, trialMode); }
+function currentStageGoal(){ return GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial); }
 function stageSeconds(){ return currentStageGoal().seconds; }
 function updateMotionButton(){
   const button = document.getElementById('btnMotion');
@@ -881,7 +882,14 @@ function stageSectIdxs(stage){
 function isBossStage(stage){ return stage % CFG.bossEvery === 0; }
 function bossTier(stage){ return 1; }   /* v0.20.5：血量已按关线性递增，不再叠档位 */
 /* 难度系数：关卡与时间双轨取大值（时间压力，学雨中冒险） */
-function stageHpK(){ return 0.85 + 0.42 * ((G.stage || 1) - 1); }   /* v0.20.6：关6 = 2.95 */
+function stageHpK(){
+  if(!maskoffBalanceTrial) return 0.85 + 0.42 * ((G.stage || 1) - 1);
+  /* 试验：前六关不变，第七关起采用 Maskoff 的指数曲线。 */
+  /* 第 50 关封顶，之后靠数量与长老堆难度，别让小兵厚过长老 */
+  const st = Math.min(50, Math.max(1, G.stage || 1));
+  if(st <= 6) return 0.85 + 0.42 * (st - 1);
+  return 2.95 * Math.pow(1.18, st - 6);
+}
 function diffK(){
   const stageK = 1 + 0.06 * ((G.stage || 1) - 1);
   /* v0.31：难度只跟斩杀进度走，不跟真实耗时走，避免清得慢的人被时间罚 */
@@ -1359,14 +1367,12 @@ const WDEF = {
     }
   },
   frost: {
-    name:'玄冰诀', tag:'寒功 · 冻块撞飞', color:'#8FD8FF',
+    name:'玄冰诀', tag:'寒功 · 冰坠霜爆', color:'#8FD8FF',
     stats:function(lv){
       return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
                dmg: 2 + 0.25 * (lv - 1),
                chill: lv >= 8 ? 2 : 1,
                count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
-               kick: 420 + 9 * (lv - 1),
-               chainMax: lv >= 14 ? 4 : (lv >= 8 ? 3 : 2),
                veinLen: 220 + 14 * (lv - 1),
                spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
                color:'#8FD8FF', r: 6, life: 1.2 };
@@ -1381,7 +1387,7 @@ const WDEF = {
   qi: {
     name:'罡气阵', tag:'罡气 · 常驻法阵', color:'#F0A6FF',
     stats:function(lv){
-      return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 10 + 3.2 * (lv - 1), radius: 118 + 12 * (lv - 1) };
+      return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 16 + 5 * (lv - 1), radius: 96 + 4 * (lv - 1) };
     }
   }
 };
@@ -1390,7 +1396,7 @@ const WDEF = {
 const PATHS = [
   { key:'thunder',  name:'雷', tag:'雷法 · 连锁跳跃', line:'一击串一片，怪越密越强' },
   { key:'talisman', name:'火', tag:'符法 · 符纸环身', line:'身侧符纸自动点火，一炸一片' },
-  { key:'frost',    name:'冰', tag:'寒功 · 冻块撞飞', line:'把怪冻成冰块，再一脚踹进怪堆' },
+  { key:'frost',    name:'冰', tag:'寒功 · 冰坠霜爆', line:'把怪冻成冰块，再一脚踹进怪堆' },
   { key:'qi',       name:'罡', tag:'罡气 · 常驻法阵', line:'脚下八卦阵，站进去就掉血' },
   { key:'sword',    name:'剑', tag:'御剑 · 穿透直伤', line:'一条线全吃伤害，横排容易漏' }
 ];
@@ -1402,7 +1408,7 @@ const PASSIVES = [
   { id:'move',   name:'轻身术',   max:6, desc:'身法 +10%', apply:function(){ G.mods.move *= 1.10; } },
   { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +25 并回复 25',
     apply:function(){ G.player.maxHp += 25; healPlayer(25); } },
-  { id:'lifesteal', name:'血食', max:5, desc:'每次击杀回气血 2', apply:function(){ G.mods.lifesteal += 2; } },
+  { id:'lifesteal', name:'血食', max:5, desc:maskoffBalanceTrial ? '每次击杀回气血 0.02 点，满级 0.1 点' : '每次击杀回气血 2', apply:function(){ G.mods.lifesteal += maskoffBalanceTrial ? 0.02 : 2; } },
   { id:'xp',     name:'悟性',     max:5, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
   { id:'regen',  name:'回春诀',   max:6, desc:'每秒回气血 0.7', apply:function(){ G.mods.regen += 0.7; } },
   { id:'armor',  name:'护体罡气', max:6, desc:'受伤 -12%', apply:function(){ G.mods.armor *= 0.88; } },
@@ -1427,9 +1433,9 @@ const PASSIVES = [
     apply:function(){ G.mods.frostslow += 0.06; } },
   { id:'frostamp',  school:'frost',    name:'霜爆', max:3, desc:'被减速目标受击 +8%',
     apply:function(){ G.mods.frostamp += 0.08; } },
-  { id:'iceground', school:'frost',    name:'寒魄', max:3, desc:'大冰滑行距离 +15%',
-    apply:function(){ G.mods.iceground += 0.15; } },
-  { id:'novar',     school:'qi',       name:'环叠', max:3, desc:'法阵半径 +8%',     apply:function(){ G.mods.novar += 0.08; } },
+  { id:'iceground', school:'frost',    name:'寒魄', max:3, desc:'大冰砸落半径 +8%',
+    apply:function(){ G.mods.iceground += 0.08; } },
+  { id:'novar',     school:'qi',       name:'环叠', max:3, desc:'法阵半径 +6%',     apply:function(){ G.mods.novar += 0.06; } },
   { id:'qislow',    school:'qi',       name:'滞形', max:3, desc:'阵内敌人移速 −6%',     apply:function(){ G.mods.qislow += 0.06; } },
   { id:'novaheal',  school:'qi',       name:'罡体', max:3, desc:'每次结算每命中 1 人回气血 0.06',     apply:function(){ G.mods.novaheal += 0.06; } },
   { id:'swhome',    school:'sword',    name:'缠魂', max:3, desc:'追踪转向 +20%、锁敌 +50 像素',
@@ -1463,15 +1469,15 @@ const BREAK = {
   frost: {
     small:[
       { id:'ice_abyss', name:'寒渊', desc:'冰脉每扫叠 2 层寒气，成冰阈值 3 层降到 2 层' },
-      { id:'ice_knock', name:'冰魄', desc:'撞击伤害 +50%，大冰滑行距离 +30%' }
+      { id:'ice_knock', name:'冰魄', desc:'大冰砸落伤害 +50%，砸落半径 +20%' }
     ],
     big:{ id:'ice_world', name:'万古冰封', desc:'冰脉支脉再分一层，霜波扫过的敌人直接冻成新冰' },
     full:{ id:'ice_full', name:'寒江锁魂', desc:'本门伤害 +40%，冰脉支脉 +1、判定宽度 26 到 34，每层寒气减速 20% 到 28%' },
-    dao:{ id:'ice_dao', name:'玄冰绝域', desc:'大冰上限 +4，撞击 +60%，霜波 +50%，冰脉冷却再降两成' }
+    dao:{ id:'ice_dao', name:'玄冰绝域', desc:'大冰上限 +4，霜波范围 +50%，冰脉冷却 −20%' }
   },
   qi: {
     small:[
-      { id:'qi_eight', name:'八门', desc:'法阵半径 +28%' },
+      { id:'qi_eight', name:'八门', desc:'法阵半径 +18%' },
       { id:'qi_fast', name:'疾纹', desc:'结算间隔 −30%' }
     ],
     big:{ id:'qi_shaz', name:'罡煞', desc:'阵内敌人移速 −25%，不再被击退，受伤 −20%' },
@@ -1564,7 +1570,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial;
+  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial;
 }
 function readCheckpoint(){
   if(!checkpointEnabled()) return null;
@@ -1701,7 +1707,8 @@ function hideAllOverlays(){
 
 /* v0.33：本关长老总血量。前六关沿用原曲线，第七关起换成更缓的终局曲线再平分 */
 function bossTotalHp(){
-  const st = G.stage || 1;
+  /* v0.34：第 45 关封顶——实测满级功法打 45 关刚好，再厚就成木桩 */
+  const st = Math.min(CFG.bossHpEndStage, G.stage || 1);
   const base = firstStageTrial() ? 3000 : CFG.bossBaseHp;
   if(st <= 6) return base * Math.pow(CFG.bossHpMul, st - 1) * bossTier(st);
   const lateMultiplier = lateHpTrial ? 1.08 : CFG.bossHpEndMul;
@@ -2693,7 +2700,11 @@ function trialEnemyCap(){ return G.bossSpawned ? 10 : Math.min(30, 8 + Math.floo
 function enforceEnemyCap(){ return !legacyDirector || firstStageTrial(); }
 function stageEnemyCap(){
   if(firstStageTrial()) return trialEnemyCap();
-  return G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(progress() * 81));
+  /* v0.34：前六关维持原样；第七关起同屏上限抬到 260，后期才割得动 */
+  const st = G.stage || 1;
+  if(G.bossSpawned) return 70;
+  if(st <= 6 || !maskoffBalanceTrial) return Math.min(200, 24 + st * 16 + Math.floor(progress() * 81));
+  return Math.min(260, 130 + (st - 6) * 10 + Math.floor(progress() * 70));
 }
 function makeZ(type, x, y, opts){
   if(G.exitOn || (enforceEnemyCap() && G.zombies.length >= stageEnemyCap())) return null;
@@ -2864,7 +2875,7 @@ function progress(){
 /* v0.31：一关要杀多少只小兵才召长老
    v0.33：第七关起配额阶梯下调——后期长老成群，前戏不宜太长 */
 function quotaOf(stage){
-  return GameRules.stageGoal(CFG, stage || 1).quota;
+  return GameRules.stageGoal(CFG, stage || 1, null, maskoffBalanceTrial).quota;
 }
 
 /* 战斗中避免长老长时间卡墙（v0.33：同场多位长老各自记时、各自脱困） */
@@ -3075,24 +3086,12 @@ function update(dt){
           if(z.frozen) dmgNow = 0;
         }
         damageZombie(z, dmgNow, b.vx, b.vy, b.color, b.kind);
-        const kd = Math.hypot(b.vx, b.vy) || 1;
-        moveEntity(z, b.vx / kd * 5, b.vy / kd * 5, z.r);
         if(b.burn){
           z.burn = Math.max(z.burn, 2 + G.mods.burntime);
           z.burnDmg = Math.max(z.burnDmg, b.burn * schoolDamage('talisman') * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (false ? 2.2 : (false ? 1.5 : 1)));
         }
         /* 突破：符法熔地 / 炎爆 / 剑系霜刃 / 罡剑 */
         if(b.kind === 'talisman' && b.blast) fuExplode(b.x, b.y, b.blast, b.dmg * 0.85, b.burn, z);
-        /* 冰派：命中叠寒气，打中已冻的壳就把它踹出去 */
-        if(b.kind === 'frost'){
-          if(z.frozen){
-            let blk = null;
-            for(let q = 0; q < G.iceBlocks.length; q++) if(G.iceBlocks[q].z === z){ blk = q; break; }
-            if(blk !== null) kickIce(G.iceBlocks[blk], b.x - b.vx, b.y - b.vy);
-          } else {
-            coldAdd(z, b.chill || 1);
-          }
-        }
         /* 小成·分光：命中后分裂一把副剑 */
         if(b.kind === 'sword' && !b.sub && sB('sword') === 'sw_split' && (b.splits || 0) < 2){
           b.splits = (b.splits || 0) + 1;
@@ -3434,7 +3433,7 @@ function updateSpawning(dt){
     G.spawnT = rate * (0.8 + runRandom() * 0.45);
     /* v0.20.3：按「同屏缺口」批量补位，杀得多补得快，不再一拍一只慢慢追 */
     const gap = capZ - G.zombies.length;
-    let burst = Math.max(1, Math.min(16, Math.ceil(gap / 4)));
+    let burst = Math.max(1, Math.min(maskoffBalanceTrial && (G.stage || 1) > 6 ? 22 : 16, Math.ceil(gap / 4)));
     if(G.bossSpawned) burst = Math.max(1, Math.min(5, burst));
     if(tsec < 6) burst = 1;
     if(trial) burst = Math.min(burst, tsec < 30 || G.bossSpawned ? 2 : 4);
@@ -3522,6 +3521,20 @@ function updateBoss(z, dt){
   if(!z.cast && dd > 205){
     const spd = z.spd * (z.slow > 0 ? Math.max(0.2, 0.5 - G.mods.frostslow) : 1) * (1 - (z.qslow || 0));
     moveEntity(z, dx / dd * spd * dt, dy / dd * spd * dt, z.r);
+  }
+  /* v0.36：长老体积碰撞，互相推开，不再叠成一坨 */
+  if(G.bosses && G.bosses.length > 1){
+    for(let si = 0; si < G.bosses.length; si++){
+      const o = G.bosses[si];
+      if(!o || o === z || o.dead) continue;
+      const ox = z.x - o.x, oy = z.y - o.y;
+      const od = Math.hypot(ox, oy) || 0.01;
+      const minD = (z.r + o.r) * 1.5 + 18;
+      if(od < minD){
+        const push = Math.min((minD - od) * 0.5, 110 * dt);
+        moveEntity(z, ox / od * push, oy / od * push, z.r);
+      }
+    }
   }
   if(dd < z.r + p.r){
     z.atkCd -= dt;
@@ -3730,10 +3743,12 @@ function castChain(st){
 }
 
 /* 罡派 · 罡气阵：脚下常驻八卦法阵，敌人进阵按跳结算 */
+/* v0.34：罡阵半径收敛，满配也压在手机屏幕内；伤害同步上调补偿范围缩水 */
+const QI_AURA_MAX = 210;
 function qiAuraR(st){
   let R = st.radius * (1 + G.mods.novar);
-  if(sB('qi') === 'qi_eight') R *= 1.28;
-  return R;
+  if(sB('qi') === 'qi_eight') R *= 1.18;
+  return Math.min(QI_AURA_MAX, R);
 }
 function qiAuraTick(st){
   let t = st.tick;
@@ -3886,7 +3901,7 @@ function updateFu(st, dt){
   }
 }
 
-/* ============ v0.28 冰派：寒气 · 冻块撞飞 ============ */
+/* ============ v0.28 冰派：寒气 · 冰坠霜爆 ============ */
 function iceCap(){ return 7 + (dB('frost') === 'ice_dao' ? 4 : 0); }
 function iceThresh(){ return sB('frost') === 'ice_abyss' ? 2 : 3; }
 function iceColdPerLayer(){ return fB('frost') === 'ice_full' ? 0.28 : 0.20; }
@@ -3910,9 +3925,38 @@ function coldSlowOf(z){
 
 function coldAdd(z, n, noFreeze){
   if(!z || z.dead || z.frozen) return;
+  if(z.boss){
+    /* v0.36：长老不结冰，寒气只累加，满三层原地爆一次霜爆 */
+    z.cold = Math.min(9, (z.cold || 0) + n);
+    if(visualRandom() < 0.6) FX.shard(z.x, z.y - z.r * 0.2, 2, '#DCF4FF');
+    if(z.cold >= iceThresh() + 1) frostBossNova(z);
+    return;
+  }
   z.cold = Math.min(9, (z.cold || 0) + n);
   if(visualRandom() < 0.6) FX.shard(z.x, z.y - z.r * 0.2, 2, '#DCF4FF');
   if(!noFreeze && z.cold >= iceThresh()) freezeZombie(z);
+}
+
+/* 长老霜爆：不冻结，只在脚下炸开一圈冰裂，并顺带打周围小兵 */
+function frostBossNova(z){
+  if(!z || z.dead) return;
+  z.cold = 0;
+  const dmg = frostImpactNow() * 2.2;
+  G.shake = Math.max(G.shake || 0, 5);
+  FX.crack(z.x, z.y, 96, '#BFEAFF', 8);
+  if(fxCount('ring') < 8) FX.ring(z.x, z.y, 92, '#DCF4FF', { ttl:0.34, w:1.7, fill:false });
+  if(fxCount('shard') < 90) FX.shard(z.x, z.y, 8, '#DCF4FF');
+  Sfx.hit && Sfx.hit();
+  damageZombie(z, dmg, 0, 0, '#CFE9FF', 'frost');
+  if(z.dead) return;
+  const R = 110;
+  for(const o of G.zombies.slice()){
+    if(!o || o === z || o.dead || o.boss || o.frozen) continue;
+    const dx = o.x - z.x, dy = o.y - z.y;
+    if(Math.hypot(dx, dy) > R + o.r) continue;
+    damageZombie(o, dmg * 0.6, dx, dy, '#CFE9FF', 'frost');
+    if(!o.dead && !o.frozen) coldAdd(o, 4, true);
+  }
 }
 
 /* 还在半空没落下的大冰数量：限死 1 块，保证「冻一只→砸一块」的节奏 */
@@ -3925,8 +3969,8 @@ function pendingIceCount(){
 }
 
 function freezeZombie(z){
-  // 长老不进入可推动的冰块，否则滑行会覆盖长老坐标。
-  if(!z || z.dead || z.boss || z.frozen) return;
+  if(!z || z.dead || z.frozen) return;
+  if(z.boss){ frostBossNova(z); return; }   /* v0.36：长老永不结冰 */
   if(pendingIceCount() >= (dB('frost') === 'ice_dao' ? 3 : 2)){ z.cold = iceThresh(); return; }
   if((G.iceBlocks || []).length >= iceCap()){
     /* 超出同屏上限：只结算伤害，不再成冰 */
@@ -3935,7 +3979,6 @@ function freezeZombie(z){
     return;
   }
   if(!G.iceBlocks) G.iceBlocks = [];
-  const lv = (G.player && G.player.weapons && G.player.weapons.frost) || 1;
   z.frozen = true;
   z.frozenT = 0;
   z.cold = 0;
@@ -3944,8 +3987,8 @@ function freezeZombie(z){
   const R = 34;
   z.iceR = R; z.iceDrop = 0.40;
   const blk = { z:z, x:z.x, y:z.y, r:R, t:0, life:4,
-                chain:WDEF.frost.stats(lv).chainMax, vx:0, vy:0, tick:0.35,
-                hits:[], shattered:false, dmg:frostImpactNow(),
+                tick:0.35,
+                dmg:frostImpactNow(),
                 drop:0.40, dropped:false };
   G.iceBlocks.push(blk);
   FX.ring(z.x, z.y, 26 + z.r, '#BFEAFF', { ttl:0.3, w:1.1, fill:true });
@@ -3953,48 +3996,45 @@ function freezeZombie(z){
   FX.ice(z.x, z.y, 3, 16 + z.r, '#7FE0FF');
 }
 
-/* 大冰砸落：半径 95 内结算 2.2 倍撞击基准伤害，并把寒气灌满冻住一片 */
+/* 大冰砸落：范围伤害并叠加寒气，不在同一拍连锁成冰。 */
 function iceSlam(blk){
   blk.dropped = true;
   if(blk.z) blk.z.iceDrop = 0;
-  const base = frostImpactNow() * 2.2;
-  const R = 95 * (dB('frost') === 'ice_dao' ? 1.15 : 1);
+  const base = frostImpactNow() * 2.2 * (sB('frost') === 'ice_knock' ? 1.5 : 1);
+  const R = 95 * (dB('frost') === 'ice_dao' ? 1.15 : 1) * (sB('frost') === 'ice_knock' ? 1.2 : 1) * (1 + (G.mods.iceground || 0));
   G.shake = Math.max(G.shake || 0, 6);
   FX.crack(blk.x, blk.y, 68, '#BFEAFF', 7);
   if(fxCount('ring') < 8) FX.ring(blk.x, blk.y, R, '#DCF4FF', { ttl:0.34, w:1.7, fill:false });
   if(fxCount('shard') < 90) FX.shard(blk.x, blk.y, 8, '#DCF4FF');
   Sfx.hit && Sfx.hit();
   for(const o of G.zombies.slice()){
-    if(o.dead || o === blk.z || (o.boss && o.defeated)) continue;
+    if(!o || o.dead || o === blk.z || o.boss) continue;
     const dx = o.x - blk.x, dy = o.y - blk.y;
     const dd = Math.hypot(dx, dy);
     if(dd > R + o.r) continue;
     damageZombie(o, base, dx, dy, '#BFEAFF', 'frost');
     if(!o.dead && !o.boss && !o.frozen) coldAdd(o, 9, true);
   }
+  /* v0.36：长老单独结算，砸中就在它脚下补一圈冰裂，让玩家看得见 */
+  const bList = (G.bosses || []).slice();
+  for(let bi = 0; bi < bList.length; bi++){
+    const bz2 = bList[bi];
+    if(!bz2 || bz2.dead || bz2.defeated) continue;
+    const dd2 = Math.hypot(bz2.x - blk.x, bz2.y - blk.y);
+    if(dd2 > R + (bz2.r || 30) + 30) continue;
+    FX.crack(bz2.x, bz2.y, 90, '#BFEAFF', 8);
+    if(fxCount('ring') < 8) FX.ring(bz2.x, bz2.y, 74, '#DCF4FF', { ttl:0.3, w:1.5, fill:false });
+    if(fxCount('shard') < 90) FX.shard(bz2.x, bz2.y, 7, '#DCF4FF');
+    G.texts.push({ x:bz2.x, y:bz2.y - 46, txt:'冰裂', t:0, ttl:0.75, c:'#BFEAFF' });
+    damageZombie(bz2, base, bz2.x - blk.x, bz2.y - blk.y, '#BFEAFF', 'frost');
+    if(!bz2.dead) coldAdd(bz2, 2, true);
+  }
 }
 
-/* 踹飞：朝远离主角的方向滑出去 */
-function kickIce(blk, fromX, fromY){
-  if(!blk || blk.shattered) return;
-  let ax = blk.x - fromX, ay = blk.y - fromY;
-  const d = Math.hypot(ax, ay);
-  if(d < 1){ ax = 1; ay = 0; } else { ax /= d; ay /= d; }
-  const p = G.player;
-  const lv = (p && p.weapons && p.weapons.frost) || 1;
-  let sp = WDEF.frost.stats(lv).kick;
-  sp *= 1 + G.mods.iceground;
-  if(sB('frost') === 'ice_knock') sp *= 1.3;
-  blk.vx = ax * sp; blk.vy = ay * sp;
-  blk.kicked = true;
-  FX.crack(blk.x, blk.y, 26, '#BFEAFF', 4);
-  FX.ring(blk.x, blk.y, 18, '#CFE9FF', { ttl:0.2, w:0.9, fill:false });
-}
+/* v0.35：踹冰玩法整体移除（冻结的冰原地钉死，只作为砸落与寒伤载体） */
 
 /* 碎裂：范围伤害 + 万古冰封再冻 */
-function shatterIce(blk, why){
-  if(!blk || blk.shattered) return;
-  blk.shattered = true;
+function shatterIce(blk){
   const z = blk.z;
   frostWaveBurst(blk.x, blk.y, blk.dmg, bB('frost') === 'ice_world', dB('frost') === 'ice_dao' ? 1.5 : 1, (blk.r || 26) * 3);
   if(fxCount('shard') < 90) FX.shard(blk.x, blk.y, 6, '#DCF4FF');
@@ -4021,8 +4061,7 @@ function updateFrostWaves(dt){
     const k = Math.min(1, w.t / w.ttl);
     w.r = w.rMax * (1 - (1 - k) * (1 - k));
     const big2 = (w.rMax * 0.5) * (w.rMax * 0.5);
-    for(let j = 0; j < G.zombies.length; j++){
-      const o = G.zombies[j];
+    for(const o of G.zombies.slice()){
       if(!o || o.dead || o.frozen || w.hit[o.id]) continue;
       const dx = o.x - w.x, dy = o.y - w.y;
       const d2 = dx * dx + dy * dy;
@@ -4031,18 +4070,8 @@ function updateFrostWaves(dt){
       const mul = d2 < big2 ? 1.0 : 0.6;
       damageZombie(o, w.dmg * mul, dx, dy, '#CFE9FF', 'frost');
       if(o.dead) continue;
-      if(w.freeze){
-        const n0 = G.iceBlocks ? G.iceBlocks.length : 0;
-        freezeZombie(o);
-        /* 波心把冻出来的新冰直接推出去，炸开一圈 */
-        if(G.iceBlocks && G.iceBlocks.length > n0){
-          const nb = G.iceBlocks[G.iceBlocks.length - 1];
-          if(nb && nb.z === o){
-            const dd = Math.sqrt(d2) || 1;
-            nb.vx = (dx / dd) * 430; nb.vy = (dy / dd) * 430; nb.kicked = true;
-          }
-        }
-      } else coldAdd(o, 2);
+      if(w.freeze) freezeZombie(o);
+      else coldAdd(o, 2);
     }
     if(w.t >= w.ttl) list.splice(i, 1);
   }
@@ -4059,53 +4088,6 @@ function unfreezeIce(blk){
   if(!z.dead) FX.burst(z.x, z.y, '#BFEAFF', 0.3, { quiet:true });
 }
 
-/* 滑行中撞人：粗筛 + 命中即计数，不做持续推挤 */
-function iceHit(b){
-  const list = G.zombies.slice();
-  const dmgMul = 1.6 * (sB('frost') === 'ice_knock' ? 1.5 : 1) * (dB('frost') === 'ice_dao' ? 1.6 : 1);
-  for(let i = 0; i < list.length; i++){
-    const o = list[i];
-    if(o.dead || o.boss || o === b.z || o.frozen) continue;
-    const dx = o.x - b.x;
-    if(dx > 96 || dx < -96) continue;
-    const dy = o.y - b.y;
-    if(dy > 96 || dy < -96) continue;
-    const rr = o.r + b.r;
-    if(dx * dx + dy * dy > rr * rr) continue;
-    if(b.hits.indexOf(o.id) >= 0) continue;
-    b.hits.push(o.id);
-    /* v0.29 撞击递进：同一块冰连撞越狠越疼 */
-    b.hitN = (b.hitN || 0) + 1;
-    const chainMul = [1.0, 1.35, 1.75, 2.2][Math.min(3, b.hitN - 1)];
-    damageZombie(o, b.dmg * dmgMul * chainMul, b.vx, b.vy, '#BFEAFF', 'frost');
-    if(!o.dead){
-      if(dB('frost') === 'ice_dao') freezeZombie(o);
-      else coldAdd(o, 2);
-    }
-    if(fxCount('shard') < 90) FX.shard(o.x, o.y, 4, '#DCF4FF');
-    FX.slash(o.x, o.y, Math.atan2(b.vy, b.vx) + Math.PI * 0.5,
-      (26 + o.r * 1.4) * (1 + 0.3 * (chainMul - 1)), '#EAFBFF', { ttl:0.16, w:0.9 + 0.15 * (chainMul - 1) });
-    if(b.hitN >= 4) G.shake = Math.max(G.shake || 0, 0.9);
-    if(fxCount('ring') < 8) FX.ring(o.x, o.y, 20 + o.r, '#CFE9FF', { ttl:0.2, w:0.85, fill:false });
-    b.chain--;
-    if(b.chain <= 0){ shatterIce(b, 'chain'); return; }
-  }
-  /* 撞到长老：先照常结算伤害，再碎裂（v0.33：同场多位长老任意命中即碎） */
-  let hitBoss = false;
-  const bList2 = (G.bosses || []).slice();
-  for(let bi = 0; bi < bList2.length && !hitBoss; bi++){
-    const bz = bList2[bi];
-    if(!bz || bz.dead || bz.defeated) continue;
-    const dx = bz.x - b.x, dy = bz.y - b.y;
-    const rr = bz.r + b.r;
-    if(dx * dx + dy * dy < rr * rr){
-      damageZombie(bz, b.dmg * dmgMul, b.vx, b.vy, '#BFEAFF', 'frost');
-      hitBoss = true;
-    }
-  }
-  if(hitBoss) shatterIce(b, 'boss');
-}
-
 function updateIceBlocks(dt){
   if(!G.iceBlocks || !G.iceBlocks.length) return;
   for(let i = G.iceBlocks.length - 1; i >= 0; i--){
@@ -4115,7 +4097,10 @@ function updateIceBlocks(dt){
     /* v0.30：大冰还在半空悬停蓄势，落地前不结算任何碰撞与寒伤 */
     if(!b.dropped){
       b.drop -= dt;
-      if(b.drop <= 0) iceSlam(b);
+      if(b.drop <= 0){
+        iceSlam(b);
+        if(z.dead){ G.iceBlocks.splice(i, 1); continue; }
+      }
       else { if(b.z) b.z.iceDrop = b.drop; continue; }
     }
     b.t += dt;
@@ -4125,27 +4110,11 @@ function updateIceBlocks(dt){
     if(b.tick <= 0){
       b.tick = 1;
       damageZombie(z, 8 * schoolDamage('frost'), 0, 0, '#CFE9FF', 'frost');
-      if(z.dead || b.shattered){ G.iceBlocks.splice(i, 1); continue; }
+      if(z.dead){ G.iceBlocks.splice(i, 1); continue; }
     }
-    const sp = Math.hypot(b.vx, b.vy);
-    if(sp > 26){
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      z.x = b.x; z.y = b.y;
-      if(isWallAt(b.x, b.y)){ shatterIce(b, 'wall'); G.iceBlocks.splice(i, 1); continue; }
-      iceHit(b);
-      if(b.shattered){ G.iceBlocks.splice(i, 1); continue; }
-      const damp = Math.exp(-1.5 * dt);
-      b.vx *= damp; b.vy *= damp;
-      if(visualRandom() < 0.5) addParticles(b.x, b.y, 1, '#DCF4FF', 40, 2.2);
-    } else {
-      b.vx = 0; b.vy = 0;
-      /* 撞完一圈停下来了：直接把剩下的霜爆打出去，别干杵着等融化 */
-      if((b.hitN || 0) > 0){ shatterIce(b, 'stop'); G.iceBlocks.splice(i, 1); continue; }
-    }
-    if(b.t >= b.life){
-      if(b.kicked || (b.hitN || 0) > 0){ shatterIce(b, 'melt'); G.iceBlocks.splice(i, 1); continue; }
-      unfreezeIce(b); G.iceBlocks.splice(i, 1);
-    }
+    /* v0.35：取消踹冰滑行，冻住的冰钉死在原地（跟随本体的推挤位移，避免冰与怪错位） */
+    b.x = z.x; b.y = z.y;
+    if(b.t >= b.life){ shatterIce(b); G.iceBlocks.splice(i, 1); }
   }
 }
 
@@ -4243,13 +4212,7 @@ function veinStrike(v, seg){
       const r2 = lim + o.r;
       if(segDist2(a.x, a.y, b.x, b.y, o.x, o.y) > r2 * r2) continue;
       v.hit[o.id] = 1;
-      if(o.frozen){
-        /* 扫到已经冻住的冰：一脚把它踹进怪堆 */
-        for(let q = 0; q < G.iceBlocks.length; q++){
-          if(G.iceBlocks[q].z === o){ kickIce(G.iceBlocks[q], G.player.x, G.player.y); break; }
-        }
-        continue;
-      }
+      if(o.frozen) continue;   /* v0.35：冻住的冰不再可踹 */
       coldAdd(o, v.chill);
       damageZombie(o, v.dmg, b.x - a.x, b.y - a.y, '#BFEAFF', 'frost');
       if(fxCount('shard') < 90 && visualRandom() < 0.45) FX.shard(o.x, o.y, 2, '#DCF4FF');
@@ -4483,13 +4446,8 @@ function damageZombie(z, dmg, kx, ky, col, school){
     if(idx >= 0) killZombie(z, idx);
     return;
   }
-  if(z.boss) return;          // 长老不吃击退
-  const kd = Math.hypot(kx, ky);
-  if(kd > 0.001){
-    const push = CFG.knockPush / kd;
-    moveEntity(z, kx * push, ky * push, z.r);
-    z.stun = Math.max(z.stun || 0, CFG.knockStun);
-  }
+  /* v0.35：取消所有技能击退与命中硬直，只结算伤害 */
+  void kx; void ky;
 }
 
 function killZombie(z, idx){
@@ -6844,38 +6802,11 @@ function drawIceOn(z){
   if(!reducedMotion && G.hitFlash > 0){
     const g = ctx.createRadialGradient(vw / 2, vh / 2, Math.min(vw, vh) * 0.32, vw / 2, vh / 2, Math.max(vw, vh) * 0.72);
     g.addColorStop(0, 'rgba(239,68,68,0)');
-    g.addColorStop(1, 'rgba(239,68,68,' + (G.hitFlash * 0.5) + ')');
+    g.addColorStop(1, 'rgba(239,68,68,' + (G.hitFlash * 0.25) + ')');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, vw, vh);
   }
-  /* 闪白：连杀里程碑 / 长老伏诛 / 升级 */
-  if(!reducedMotion && G.flashW > 0){
-    ctx.fillStyle = 'rgba(255,255,255,' + (G.flashW * 0.18) + ')';
-    ctx.fillRect(0, 0, vw, vh);
-  }
-  /* 元素闪：技能命中时按流派染色整个屏幕，短促有力 */
-  if(!reducedMotion && !lowGraphics && G.fxFlash > 0){
-    const k = Math.min(1, G.fxFlash);
-    ctx.globalAlpha = k * 0.17;
-    ctx.fillStyle = G.fxFlashC || '#FFFFFF';
-    ctx.fillRect(0, 0, vw, vh);
-    ctx.globalAlpha = 1;
-    /* 径向速度线：从屏幕中心向外甩，强化「炸开」的感觉 */
-    if(k > 0.25){
-      const cx0 = vw * 0.5, cy0 = vh * 0.5;
-      const R0 = Math.min(vw, vh) * 0.34;
-      ctx.strokeStyle = 'rgba(255,255,255,' + (k * 0.5) + ')';
-      ctx.lineWidth = 2;
-      for(let i = 0; i < 14; i++){
-        const a2 = (i / 14) * Math.PI * 2 + (i % 3) * 0.11;
-        const L = R0 * (0.5 + k * 0.9);
-        ctx.beginPath();
-        ctx.moveTo(cx0 + Math.cos(a2) * (R0 + L * 0.15), cy0 + Math.sin(a2) * (R0 + L * 0.15));
-        ctx.lineTo(cx0 + Math.cos(a2) * (R0 + L), cy0 + Math.sin(a2) * (R0 + L));
-        ctx.stroke();
-      }
-    }
-  }
+  /* v0.35：取消全屏白闪与元素色闪（太晃眼），只保留受伤时的边缘红晕 */
 
   /* 连杀计数 */
   {

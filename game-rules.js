@@ -73,9 +73,10 @@ const GameRules = (() => {
     return distance < area.r ** 2 && distance >= (area.inner || 0) ** 2;
   }
 
-  function stageGoal(config, stage, trial) {
+  function stageGoal(config, stage, trial, maskoffBalance) {
     const timed = stage === 1 && (trial === 'short' || trial === 'guided');
     const quota = stage <= 6 ? Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1))
+      : maskoffBalance ? Math.min(3000, Math.round(1400 * Math.pow(1.08, stage - 7)))
       : stage <= 21 ? 1100 : stage <= 41 ? 950 : stage <= 56 ? 800 : stage <= 62 ? 650 : 500;
     return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }

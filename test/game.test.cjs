@@ -743,6 +743,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   }
   assert.deepEqual(JSON.parse(resumedWave), JSON.parse(directWave));
   assert.equal(loadGame(42, '?trial=guided', storage, false).visible('btnContinueRun'), false);
+  assert.equal(loadGame(42, '?balance=maskoff', storage, false).visible('btnContinueRun'), false);
 
   const [key] = cells.keys();
   const legacy = JSON.parse(cells.get(key));
@@ -790,17 +791,17 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   assert.equal(game.visible('upBtn'), false);
 });
 
-test('ice slam and sliding impact each damage the boss once', () => {
+test('ice slam hits the boss once, shows ice feedback and attributes frost damage', () => {
   const game = loadGame(42);
   game.spawnBoss();
   const boss = game.G.boss;
   boss.idle = false;
   const before = boss.hp;
   game.evalGame('iceSlam({ x:G.boss.x, y:G.boss.y })');
-  assert.ok(Math.abs(before - boss.hp - game.evalGame('frostImpactNow() * 2.2')) < 1e-8);
-  const afterSlam = boss.hp;
-  game.evalGame('iceHit({ x:G.boss.x, y:G.boss.y, r:34, dmg:10, hits:[], chain:4, vx:1, vy:0 })');
-  assert.equal(afterSlam - boss.hp, 16);
+  const damage = game.evalGame('frostImpactNow() * 2.2');
+  assert.ok(Math.abs(before - boss.hp - damage) < 1e-8);
+  assert.ok(Math.abs(game.getStageReport().damageBySchool.frost - damage) < 1e-8);
+  assert.ok(game.G.texts.some(text => text.txt === '冰裂'));
 });
 
 test('fire seal splash applies global and school damage multipliers once', () => {
@@ -1174,7 +1175,7 @@ test('late roster sizes and quota tiers match the campaign boundaries', () => {
   }
 });
 
-test('freezing mist can turn a pursuer into sliding ice without moving a boss', () => {
+test('freezing mist creates stationary ice and triggers a boss nova without freezing the boss', () => {
   const game = loadGame(42);
   game.G.stage = 54;
   game.startStage();
@@ -1182,6 +1183,7 @@ test('freezing mist can turn a pursuer into sliding ice without moving a boss', 
   const boss = game.G.boss;
   boss.idle = false;
   const before = [boss.x, boss.y];
+  const hp = boss.hp;
   game.evalGame(`
     const boss = G.boss;
     const mob = makeZ('walker', boss.x + 55, boss.y, {});
@@ -1190,8 +1192,16 @@ test('freezing mist can turn a pursuer into sliding ice without moving a boss', 
   `);
   assert.equal(Boolean(boss.frozen), false);
   assert.deepEqual([boss.x, boss.y], before);
-  assert.ok(game.G.iceBlocks.some(blk => !blk.z.boss));
+  assert.ok(hp - boss.hp > 1);
+  const [block] = game.G.iceBlocks;
+  assert.ok(block);
   assert.ok(game.G.iceBlocks.every(blk => !blk.z.boss));
+  const position = [block.x, block.y];
+  game.evalGame('updateIceBlocks(0.5)');
+  assert.deepEqual([block.x, block.y], position);
+  game.evalGame('updateIceBlocks(4)');
+  assert.equal(block.z.frozen, false);
+  assert.ok(game.G.fxWaves.some(wave => wave.t === 0));
 });
 
 test('the stage 55 withdrawal guide leads around the wall to the altar', () => {
@@ -1223,11 +1233,33 @@ test('gentle late-stage trial changes only the post-six boss HP curve', () => {
   }
 });
 
+test('the standard and Maskoff number sets keep quotas, pressure, and healing distinct', () => {
+  const normal = loadGame(42);
+  const trial = loadGame(42, '?balance=maskoff');
+  const setup = `
+    G.stage = 63;
+    PASSIVES.find(card => card.id === 'lifesteal').apply();
+    G.player.hp -= 10;
+    const mob = makeZ('walker', G.altarX + 70, G.altarY, {});
+    const hp = mob.hp;
+    damageZombie(mob, hp, 0, 0, '#FFFFFF', 'sword');
+    ({ hp, quota:currentStageGoal().quota, healed:G.stageReport.healed });
+  `;
+  const a = normal.evalGame(setup), b = trial.evalGame(setup);
+  assert.equal(a.quota, 500);
+  assert.equal(b.quota, 3000);
+  assert.ok(b.hp > a.hp);
+  assert.equal(a.healed, 2);
+  assert.ok(Math.abs(b.healed - 0.02) < 1e-9);
+  assert.equal(trial.evalGame('bossTotalHp()'), normal.evalGame('bossTotalHp()'));
+  assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 45; bossTotalHp()'));
+});
+
 const campaignMode = process.env.XTZS_FULL_CAMPAIGN;
-const extendedCampaign = campaignMode === 'all' || campaignMode === 'gentle';
-const lateCampaignTrial = campaignMode === 'gentle';
-test(extendedCampaign ? (lateCampaignTrial ? 'gentle 63-stage campaign with natural combat' : 'default 63-stage campaign with natural combat') : 'default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
-  const game = loadGame(42, lateCampaignTrial ? '?latehp=gentle' : '');
+const extendedCampaign = ['all', 'gentle', 'maskoff'].includes(campaignMode);
+const campaignVariant = extendedCampaign && campaignMode !== 'all' ? campaignMode : 'default';
+test(`${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !campaignMode }, () => {
+  const game = loadGame(42, campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '');
   const g = game.G;
   const clears = [];
   const lastStage = extendedCampaign ? game.CFG.stageCount : 6;

@@ -169,7 +169,11 @@ Remove-Item Env:\XTZS_FULL_CAMPAIGN
 
 该测试在默认难度用固定种子和脚本输入完成前六关并进入第七关，不修改中途战斗状态，不使用无敌、跳关或强制结算。若要检查完整战役，将环境变量设为 `XTZS_FULL_CAMPAIGN=all`，并使用 `node --test --test-name-pattern='default 63-stage campaign'`。这类测试只验证指定构筑与路线，不代替真人试玩或实体手机性能测试。全战役长测还检查每关击败全部长老后能在 120 模拟秒内撤离；法阵方向会沿可通行的通道引导。
 
-`?seed=42&latehp=gentle` 可对照第七关起的长老总气血增幅：试验为每关 ×1.08，默认仍为 ×1.13，不改配额、经验或怪物伤害。设置 `XTZS_FULL_CAMPAIGN=gentle` 并运行 `node --test --test-name-pattern='gentle 63-stage campaign'` 可复跑；试验不读写普通战役存档。
+默认长老总气血从第七关起每关 ×1.13，第 45 关封顶。`?seed=42&latehp=gentle` 可将每关增幅改为 ×1.08，封顶不变。设置 `XTZS_FULL_CAMPAIGN=gentle` 并运行 `node --test --test-name-pattern='gentle 63-stage campaign'` 可复跑。
+
+默认保留原战役的小兵气血、刷怪、击杀配额和血食数值。`?seed=42&balance=maskoff` 用于对照 v0.36.1 的配额（第七关 1400 起，每关 ×1.08，最多 3000）、后期小兵气血与刷怪上限，以及血食每级每杀回 0.02 点、满级 0.1 点。设置 `XTZS_FULL_CAMPAIGN=maskoff` 并运行 `node --test --test-name-pattern='maskoff 63-stage campaign'` 可用同一脚本对照。这些试验不读写普通战役存档。
+
+两种数值均使用相同的战斗机制：普通命中不再附带击退，取消踢冰，冰块原地坠落和碎裂；长老不结冰，累积寒气会触发霜爆，冰坠命中有独立冰裂提示。
 
 
 ### 截图与手动验收
