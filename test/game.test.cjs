@@ -739,6 +739,36 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   assert.equal(game.visible('upBtn'), false);
 });
 
+test('claiming frost completion widens the vein, adds a branch, and increases chill slow', () => {
+  const game = loadGame(42);
+  const { player } = game.G;
+  player.weapons.frost = 11;
+  player.br.small.frost = 'ice_abyss';
+  player.br.big.frost = 'ice_world';
+  const stats = () => Array.from(game.evalGame('[veinWidth(), veinBranchCount(11), iceColdPerLayer()]'));
+  assert.deepEqual(stats(), [26, 3, 0.20]);
+  game.openLevelUp();
+  const index = game.cards().findIndex(card => card.id === 'br_ice_full');
+  assert.notEqual(index, -1);
+  game.pickCard(index);
+  assert.deepEqual(stats(), [34, 4, 0.28]);
+});
+
+test('claiming frost dao raises the ice-block limit by four', () => {
+  const game = loadGame(42);
+  const { player } = game.G;
+  player.weapons.frost = 14;
+  player.br.small.frost = 'ice_abyss';
+  player.br.big.frost = 'ice_world';
+  player.br.full.frost = 'ice_full';
+  const before = game.evalGame('iceCap()');
+  game.openLevelUp();
+  const index = game.cards().findIndex(card => card.id === 'br_ice_dao');
+  assert.notEqual(index, -1);
+  game.pickCard(index);
+  assert.equal(game.evalGame('iceCap()'), before + 4);
+});
+
 test('each sect uses a different encounter plan and marks the affected space', () => {
   const game = loadGame(42);
   const { G } = game;

@@ -3687,9 +3687,9 @@ function updateFu(st, dt){
 }
 
 /* ============ v0.28 冰派：寒气 · 冻块撞飞 ============ */
-function iceCap(){ return 7 + (dB('frost') === 'ice_dao' ? 3 : 0); }
+function iceCap(){ return 7 + (dB('frost') === 'ice_dao' ? 4 : 0); }
 function iceThresh(){ return sB('frost') === 'ice_abyss' ? 2 : 3; }
-function iceColdPerLayer(){ return sB('frost') === 'ice_full' ? 0.28 : 0.20; }
+function iceColdPerLayer(){ return fB('frost') === 'ice_full' ? 0.28 : 0.20; }
 function frostDmgNow(){
   const p = G.player;
   const lv = (p && p.weapons && p.weapons.frost) || 1;
@@ -3954,10 +3954,10 @@ function updateIceBlocks(dt){
 }
 
 /* ============ v0.30 冰脉：会拐弯、会分叉的普攻 ============ */
-function veinWidth(){ return sB('frost') === 'ice_full' ? 34 : 26; }
+function veinWidth(){ return fB('frost') === 'ice_full' ? 34 : 26; }
 function veinBranchCount(lv){
   let n = lv >= 12 ? 4 : (lv >= 8 ? 3 : (lv >= 4 ? 2 : 1));
-  if(sB('frost') === 'ice_full') n += 1;
+  if(fB('frost') === 'ice_full') n += 1;
   return n;
 }
 /* 冷却：一级 0.85 秒，十四级 0.38 秒，道果再降两成 */
@@ -4501,7 +4501,7 @@ function syncUpBtn(){
 /* 突破查询：小成 / 大成 / 混修 当前已选状态 */
 function sB(w){ return (G.player && G.player.br && G.player.br.small[w]) || ''; }
 function bB(w){ return (G.player && G.player.br && G.player.br.big[w]) || ''; }
-
+function fB(w){ return G.player?.br?.full?.[w] || ''; }
 function dB(w){ return (G.player && G.player.br && G.player.br.dao && G.player.br.dao[w]) || ''; }
 function daoF(w){ return (G.player && G.player.br && G.player.br.dao && G.player.br.dao[w]) ? 0.65 : 1; }
 
