@@ -1357,7 +1357,7 @@ const PASSIVES = [
   { id:'move',   name:'轻身术',   max:6, desc:'身法 +10%', apply:function(){ G.mods.move *= 1.10; } },
   { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +25 并回复 25',
     apply:function(){ G.player.maxHp += 25; G.player.hp = Math.min(G.player.maxHp, G.player.hp + 25); } },
-  { id:'lifesteal', name:'血食', max:5, desc:'每次击杀回气血 0.02%（满级 0.1%）', apply:function(){ G.mods.lifesteal += 0.0002; } },
+  { id:'lifesteal', name:'血食', max:5, desc:'每次击杀回气血 0.02 点，满级 0.1 点', apply:function(){ G.mods.lifesteal += 0.02; } },
   { id:'xp',     name:'悟性',     max:5, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
   { id:'regen',  name:'回春诀',   max:6, desc:'每秒回气血 0.7', apply:function(){ G.mods.regen += 0.7; } },
   { id:'armor',  name:'护体罡气', max:6, desc:'受伤 -12%', apply:function(){ G.mods.armor *= 0.88; } },
@@ -4458,7 +4458,7 @@ function killZombie(z, idx){
   G.gems.push({ x:z.x, y:z.y, v:z.xp, t:visualRandom() * 6 });
   /* 血食：击杀回血 */
   if(G.mods.lifesteal > 0 && G.player && G.state === 'playing'){
-    G.player.hp = Math.min(G.player.maxHp, G.player.hp + G.player.maxHp * G.mods.lifesteal);
+    G.player.hp = Math.min(G.player.maxHp, G.player.hp + G.mods.lifesteal);
   }
   /* 突破：焚雷——被烧死的敌人再引一道雷 */
   if(false && z.burn > 0 && G.zombies.length){
