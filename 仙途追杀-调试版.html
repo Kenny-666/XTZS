@@ -576,6 +576,7 @@
     <div class="p-tag gold" id="clrTag">第 1 关 · 已通过</div>
     <div class="h2">斩出重围</div>
     <div class="p-sub" id="clrSub">下一关：赤霄谷 追杀</div>
+    <div class="p-sub" id="clrBossTime"></div>
     <div class="stats">
       <div class="stat"><b id="clrScore">0</b><span>积分</span></div>
       <div class="stat"><b id="clrLevel">1</b><span>修为</span></div>
@@ -789,6 +790,7 @@ const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : l
 const trialMode = pageOptions.get('trial');
 const legacyDirector = pageOptions.get('director') === 'legacy';
 const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
+const encounterTrial = pageOptions.get('encounters') === 'pilot';
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
@@ -1227,7 +1229,9 @@ function updateHazards(dt){
     p.burnTick -= dt;
     if(p.burnTick <= 0){
       p.burnTick = 0.55;
-      p.hp -= 3 * G.mods.armor;
+      const lost = 3 * G.mods.armor;
+      if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
+      p.hp -= lost;
       G.hitFlash = Math.max(G.hitFlash, 0.3);
       addParticles(p.x, p.y - 4, 5, '#FF9A4D', 96, 2.6);
       if(p.hp <= 0){ p.hp = 0; die(); return; }
@@ -1491,7 +1495,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements;
+  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial;
 }
 function readCheckpoint(){
   if(!checkpointEnabled()) return null;
@@ -1563,6 +1567,8 @@ function startStage(){
   G.stallT = 0; G.waveT = 8; G.stageTime = 0; G.runT = (G.runT || 0); G.sealOn = false; G.sealT = 0;
   /* v0.32：每关斩杀进度归零，不做跨关带入 */
   G.stageKills = 0;
+  G.encounterUsed = false;
+  if(encounterTrial && st === 2) chests.push({ x:G.altarX, y:G.altarY + 176, taken:false });
   G.stageReport = { firstUpgrade:null, bossSpawn:null, bossActivated:null, bossFirstHit:null, bossDefeated:null, trigger:null, damageTaken:0 };
   G.noDmgT = 0; G.bossHpMark = undefined; G.bossIdleT = 0;
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
@@ -3264,7 +3270,33 @@ function update(dt){
   syncHud(dt);
 }
 
+function updatePilotEncounter(){
+  if(!encounterTrial || G.encounterUsed || G.bossSpawned || G.stageTime < 18) return;
+  if(G.stage !== 1 && G.stage !== 2) return;
+  const p = G.player;
+  if(G.stage === 1){
+    const lane = Math.atan2(G.altarY - p.y, G.altarX - p.x);
+    let spawned = 0;
+    for(let i = 0; i < 12; i++){
+      const angle = lane + (i + 2) * Math.PI / 8;
+      const x = p.x + 420 * Math.cos(angle), y = p.y + 420 * Math.sin(angle);
+      if(makeZ('walker', x, y, { idle:true })) spawned++;
+    }
+    if(!spawned) return;
+    banner('剑阵留有缺口 · 可向中央穿行');
+  } else {
+    const angle = Math.atan2(p.y - G.altarY, p.x - G.altarX);
+    for(const area of GameRules.bossAreas('fireLine', p.x, p.y, angle, 1)){
+      if(isWallAt(area.x, area.y)) continue;
+      G.warns.push({ ...area, t:0, delay:1.6, dmg:12, color:'#FF9A4D' });
+    }
+    banner('火线预警 · 向两侧撤开，中央南侧有丹药');
+  }
+  G.encounterUsed = true;
+}
+
 function updateSpawning(dt){
+  updatePilotEncounter();
   /* --- 刷怪：按秒数爬坡，越往后越密 --- */
   const tsec = G.stageTime;
   const runT = G.runT || 0;
@@ -4944,6 +4976,9 @@ function stageClear(){
   document.getElementById('clrScore').textContent = G.score;
   document.getElementById('clrLevel').textContent = p.level;
   document.getElementById('clrTime').textContent = Math.floor(G.stageTime) + 's';
+  const report = G.stageReport;
+  document.getElementById('clrBossTime').textContent = report?.bossActivated != null && report.bossDefeated != null
+    ? '长老战 ' + Math.round(report.bossDefeated - report.bossActivated) + ' 秒 · 本关承伤 ' + Math.round(report.damageTaken) : '';
   document.getElementById('btnStageAd').hidden = G.stageRewardTaken;
   saveCheckpoint(G.stage + 1);
   showOverlay('clearOv', 'btnNextStage');

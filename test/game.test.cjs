@@ -1037,6 +1037,39 @@ test('spaced boss reinforcements changes only the regular boss reinforcement int
   assert.equal(trial.G.zombies.length, base.G.zombies.length);
 });
 
+test('pilot encounters keep a sword lane open and warn before the fire line ignites', () => {
+  const pilot = loadGame(42, '?encounters=pilot');
+  const { G } = pilot;
+  Object.assign(G.player, { x:G.altarX - 100, y:G.altarY });
+  G.stageTime = 18;
+  pilot.evalGame('updatePilotEncounter()');
+  const wave = G.zombies.length;
+  assert.ok(wave > 0);
+  assert.ok(G.zombies.every(z => Math.abs(Math.atan2(z.y - G.player.y, z.x - G.player.x)) >= Math.PI / 4 - 1e-8));
+  pilot.evalGame('updatePilotEncounter()');
+  assert.equal(G.zombies.length, wave);
+  G.stage = 2;
+  pilot.startStage();
+  Object.assign(G.player, { x:G.altarX, y:G.altarY });
+  G.stageTime = 18;
+  pilot.evalGame('updatePilotEncounter()');
+  assert.ok(G.warns.length > 0);
+  assert.equal(G.hazards.some(h => h.life > 0), false);
+  const chest = pilot.evalGame('chests[0]');
+  assert.ok(chest);
+  assert.ok(pilot.evalGame('!circleHitsWall(chests[0].x, chests[0].y, G.player.r)'));
+  Object.assign(G.player, { x:chest.x, y:chest.y, hp:100 });
+  pilot.update(1 / 60);
+  assert.equal(chest.taken, true);
+  assert.equal(G.player.hp, 118);
+  G.stage = 3;
+  pilot.startStage();
+  G.stageTime = 18;
+  pilot.evalGame('updatePilotEncounter()');
+  assert.equal(G.warns.length, 0);
+  assert.equal(pilot.evalGame('chests.length'), 0);
+});
+
 test('five-school first-stage pacing samples', { skip: !process.env.XTZS_BALANCE_TRIAL }, () => {
   const priorities = { dmg:85, cd:80, armor:75, regen:70, move:60 };
   for(const mode of ['', '?reinforcements=spaced']) for(const seed of [42,43,44]) for(const weapon of ['sword','talisman','frost','thunder','qi']){
