@@ -167,7 +167,9 @@ node --test --test-name-pattern='default six-stage campaign'
 Remove-Item Env:\XTZS_FULL_CAMPAIGN
 ```
 
-该测试在默认难度用固定种子和脚本输入完成前六关并进入第七关，不修改中途战斗状态，不使用无敌、跳关或强制结算。它证明该构筑与路线可通关，不代替真人试玩或实体手机性能测试。
+该测试在默认难度用固定种子和脚本输入完成前六关并进入第七关，不修改中途战斗状态，不使用无敌、跳关或强制结算。若要检查完整战役，将环境变量设为 `XTZS_FULL_CAMPAIGN=all`，并使用 `node --test --test-name-pattern='default 63-stage campaign'`。这类测试只验证指定构筑与路线，不代替真人试玩或实体手机性能测试。全战役长测还检查每关击败全部长老后能在 120 模拟秒内撤离；法阵方向会沿可通行的通道引导。
+
+`?seed=42&latehp=gentle` 可对照第七关起的长老总气血增幅：试验为每关 ×1.08，默认仍为 ×1.13，不改配额、经验或怪物伤害。设置 `XTZS_FULL_CAMPAIGN=gentle` 并运行 `node --test --test-name-pattern='gentle 63-stage campaign'` 可复跑；试验不读写普通战役存档。
 
 
 ### 截图与手动验收

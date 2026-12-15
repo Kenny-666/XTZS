@@ -1174,14 +1174,72 @@ test('late roster sizes and quota tiers match the campaign boundaries', () => {
   }
 });
 
-test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
+test('freezing mist can turn a pursuer into sliding ice without moving a boss', () => {
   const game = loadGame(42);
+  game.G.stage = 54;
+  game.startStage();
+  game.spawnBoss();
+  const boss = game.G.boss;
+  boss.idle = false;
+  const before = [boss.x, boss.y];
+  game.evalGame(`
+    const boss = G.boss;
+    const mob = makeZ('walker', boss.x + 55, boss.y, {});
+    frostWaveBurst(boss.x - 25, boss.y, 1, true, 1, 160);
+    updateFrostWaves(0.31);
+  `);
+  assert.equal(Boolean(boss.frozen), false);
+  assert.deepEqual([boss.x, boss.y], before);
+  assert.ok(game.G.iceBlocks.some(blk => !blk.z.boss));
+  assert.ok(game.G.iceBlocks.every(blk => !blk.z.boss));
+});
+
+test('the stage 55 withdrawal guide leads around the wall to the altar', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  G.stage = 55;
+  game.startStage();
+  Object.assign(G.player, { x:1393.4, y:382.77 });
+  G.exitOn = true;
+  for(let frame = 0; frame < 1800 && G.state === 'playing'; frame++){
+    const target = game.evalGame('exitWaypoint()');
+    const dx = target.x - G.player.x, dy = target.y - G.player.y;
+    const length = Math.hypot(dx, dy) || 1;
+    Object.assign(game.joy, { on:true, dx:dx / length, dy:dy / length });
+    game.advanceSimulation(1/60);
+  }
+  assert.equal(G.state, 'clear');
+});
+
+test('gentle late-stage trial changes only the post-six boss HP curve', () => {
+  const normal = loadGame(42);
+  const gentle = loadGame(42, '?latehp=gentle');
+  for(const stage of [6, 7, 63]){
+    normal.G.stage = gentle.G.stage = stage;
+    const a = normal.evalGame('bossTotalHp()'), b = gentle.evalGame('bossTotalHp()');
+    if(stage === 6) assert.equal(a,b);
+    else assert.ok(b < a);
+    assert.equal(normal.evalGame('currentStageGoal().quota'), gentle.evalGame('currentStageGoal().quota'));
+  }
+});
+
+const campaignMode = process.env.XTZS_FULL_CAMPAIGN;
+const extendedCampaign = campaignMode === 'all' || campaignMode === 'gentle';
+const lateCampaignTrial = campaignMode === 'gentle';
+test(extendedCampaign ? (lateCampaignTrial ? 'gentle 63-stage campaign with natural combat' : 'default 63-stage campaign with natural combat') : 'default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
+  const game = loadGame(42, lateCampaignTrial ? '?latehp=gentle' : '');
   const g = game.G;
   const clears = [];
+  const lastStage = extendedCampaign ? game.CFG.stageCount : 6;
+  const maxFrames = 60 * (extendedCampaign ? 36000 : 2400);
   const priorities = { sword:90, dmg:85, cd:80, armor:75, regen:70, move:60 };
-  for (let frame = 0; frame < 60 * 2400 && g.stage <= 6 && g.state !== 'dead'; frame++) {
+  for (let frame = 0; frame < maxFrames && g.stage <= lastStage && g.state !== 'dead' && g.state !== 'win'; frame++) {
     if (g.state === 'clear') {
+      const report = game.getStageReport();
+      if(extendedCampaign) assert.ok(g.stageTime - report.bossDefeated <= 120,
+        `stage ${g.stage}: extraction took ${Math.round(g.stageTime - report.bossDefeated)} seconds`);
       clears.push([g.stage, Math.round(g.stageTime), g.player.level]);
+      if(extendedCampaign && g.stage % 5 === 0) console.log('Cleared stage', g.stage, 'in', Math.round(g.stageTime), 'seconds');
       game.click('btnStageAd');
       if (g.state === 'levelup') game.pickCard(0);
       game.click('btnNextStage');
@@ -1189,8 +1247,8 @@ test('default six-stage campaign with natural combat', { skip: !process.env.XTZS
     }
 
     const p = g.player, boss = g.boss;
-    const cx = boss && !boss.idle ? boss.x : g.altarX;
-    const cy = boss && !boss.idle ? boss.y : g.altarY;
+    const target = g.exitOn ? game.evalGame('exitWaypoint()') : boss && !boss.idle ? boss : { x:g.altarX, y:g.altarY };
+    const cx = target.x, cy = target.y;
     const x = cx - p.x, y = cy - p.y;
     let dx = x, dy = y;
     if (!g.exitOn) {
@@ -1220,9 +1278,9 @@ test('default six-stage campaign with natural combat', { skip: !process.env.XTZS
       if (ranks.length) game.pickCard(ranks.indexOf(Math.max(...ranks)));
     }
   }
-  const result = { clears, state:g.state, stage:g.stage, seconds:Math.round(g.stageTime), hp:Math.round(g.player.hp) };
-  assert.equal(g.stage, 7, JSON.stringify(result));
-  assert.equal(g.state, 'playing', JSON.stringify(result));
-  assert.deepEqual(clears.map(([stage]) => stage), [1, 2, 3, 4, 5, 6]);
+  const result = { clears, state:g.state, stage:g.stage, seconds:Math.round(g.stageTime), hp:Math.round(g.player.hp), exit:g.exitOn, at:[g.player.x,g.player.y], altar:[g.altarX,g.altarY], bosses:g.bosses.map(b=>[b.name,Math.round(b.hp),b.x,b.y,b.idle]), report:game.getStageReport() };
+  assert.equal(g.stage, extendedCampaign ? lastStage : lastStage + 1, JSON.stringify(result));
+  assert.equal(g.state, extendedCampaign ? 'win' : 'playing', JSON.stringify(result));
+  assert.deepEqual(clears.map(([stage]) => stage), Array.from({ length:lastStage }, (_, i) => i + 1));
   console.log('Campaign (stage, seconds, level):', JSON.stringify(clears));
 });
