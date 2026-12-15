@@ -535,6 +535,72 @@ test('qi aura ticks inside its radius without spending a cooldown outside it', (
   assert.equal(boss.hp, after);
 });
 
+test('each of four boss finishers awards once and allows extraction in all six stages', () => {
+  const finishers = {
+    direct: 'damageZombie(G.boss, 2, 0, 0)',
+    burn: 'G.boss.burn = 1; G.boss.burnDmg = 120; update(1/60)',
+    fire: "G.zones.push({ x:G.boss.x, y:G.boss.y, r:20, kind:'fire', t:0, ttl:1, tick:0, dmg:2 }); updateZones(1/60)",
+    chain: "castChain({ ...WDEF.thunder.stats(1), lv:1 })",
+  };
+  for (const [name, finish] of Object.entries(finishers)) {
+    for (let stage = 1; stage <= 6; stage++) {
+      const game = loadGame(42), { G } = game;
+      const label = name + ', stage ' + stage;
+      G.stage = stage;
+      game.startStage();
+      game.evalGame("makeZ('walker', G.altarX + 90, G.altarY, {}); spawnBoss(); makeZ('walker', G.altarX + 110, G.altarY, {}); G.boss.idle = false; G.bossSpawned = true; G.boss.hp = 1; G.player.x = G.boss.x; G.player.y = G.boss.y");
+      const boss = G.boss;
+      game.evalGame(finish);
+      assert.equal(G.boss, null, label);
+      assert.equal(G.score, 300, label);
+      assert.equal(G.pendingLevels, 1, label);
+      assert.equal(G.exitOn, true, label);
+      game.G.finishedBoss = boss;
+      game.evalGame('killBoss(G.finishedBoss)');
+      assert.equal(G.score, 300, label + ': repeated notification');
+      Object.assign(G.player, { x:G.altarX, y:G.altarY });
+      for(let i = 0; i < 60; i++) game.update(1 / 60);
+      assert.equal(G.state, 'clear', label);
+    }
+  }
+});
+
+test('extraction does not spawn reinforcements and clears pending hostile attacks', () => {
+  const game = loadGame();
+  const { G } = game;
+  game.spawnBoss();
+  G.bossSpawned = true;
+  game.evalGame("G.ebull.push({}); G.warns.push({}); horde(4, '合围'); killBoss(G.boss)");
+  G.spawnT = 0;
+  for (let i = 0; i < 90; i++) game.update(1 / 60);
+  assert.equal(G.state, 'playing');
+  assert.equal(G.exitOn, true);
+  assert.equal(G.zombies.length, 0);
+  assert.equal(G.ebull.length, 0);
+  assert.equal(G.warns.length, 0);
+  assert.equal(G.hordeQueue.length, 0);
+});
+
+test('boss frost slow wears off on the simulation clock', () => {
+  const game = loadGame();
+  game.spawnBoss();
+  const boss = game.G.boss;
+  boss.slow = 1.8;
+  for(let i = 0; i < 120; i++) game.update(1/60);
+  assert.equal(boss.slow, 0);
+});
+
+test('claiming the eight-layer sword breakthrough announces 大成', () => {
+  const game = loadGame();
+  const { player } = game.G;
+  player.weapons.sword = 8;
+  player.br.small.sword = 'sw_trace';
+  game.openLevelUp();
+  game.pickCard(game.cards().findIndex(card => card.kind === 'break'));
+  assert.equal(player.br.big.sword, 'sw_all');
+  assert.equal(game.evalGame("document.getElementById('banner').textContent"), '飞剑 大成');
+});
+
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
   const game = loadGame(42);
   const g = game.G;

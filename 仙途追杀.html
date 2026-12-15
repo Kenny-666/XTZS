@@ -2498,7 +2498,7 @@ function update(dt){
   }
   /* v0.19：不再有横向封锁，长老未死时只靠「法阵不开」拦人 */
 
-  updateHazards(dt);
+  if(!G.exitOn) updateHazards(dt);
   updateZones(dt);
   updateBreakFx(dt);
 
@@ -2705,7 +2705,12 @@ function update(dt){
   for(let i = G.zombies.length - 1; i >= 0; i--){
     const z = G.zombies[i];
     if(z.dead){ G.zombies.splice(i, 1); continue; }
-    if(z.boss){ updateBoss(z, dt); continue; }
+    if(z.boss){
+      updateBoss(z, dt);
+      if(G.state !== 'playing') return;
+      if(z.dead) break;
+      continue;
+    }
     if(p.x - z.x > 2600 || z.x - p.x > 1700){ G.zombies.splice(i, 1); continue; }
 
     if(z.burn > 0){
@@ -2813,6 +2818,58 @@ function update(dt){
     Sfx.level();
   }
 
+  if(!G.exitOn) updateSpawning(dt);
+
+  /* --- 特效 --- */
+  for(let i = G.particles.length - 1; i >= 0; i--){
+    const pa = G.particles[i];
+    pa.x += pa.vx * dt; pa.y += pa.vy * dt;
+    pa.vx *= 0.94; pa.vy *= 0.94;
+    pa.life -= dt;
+    if(pa.life <= 0) G.particles.splice(i, 1);
+  }
+  for(let i = G.bolts.length - 1; i >= 0; i--){
+    G.bolts[i].ttl -= dt;
+    if(G.bolts[i].ttl <= 0) G.bolts.splice(i, 1);
+  }
+  for(let i = G.novae.length - 1; i >= 0; i--){
+    const n = G.novae[i];
+    n.t += dt;
+    if(n.t > 0.4) G.novae.splice(i, 1);
+  }
+  for(let i = G.impacts.length - 1; i >= 0; i--){
+    const im = G.impacts[i];
+    im.t += dt;
+    if(im.t >= im.ttl) G.impacts.splice(i, 1);
+  }
+  /* 回春诀：脚下飘起绿色灵气 */
+  if(G.mods.regen > 0 && visualRandom() < dt * 9){
+    G.particles.push({ x:p.x + ri(-16, 16, visualRandom), y:p.y + ri(-2, 14, visualRandom), vx:0, vy:-38,
+      life:0.5, max:0.5, color:'#86EFAC', r:2.2 });
+    if(G.particles.length > 460) G.particles.splice(0, G.particles.length - 460);
+  }
+
+  /* --- 相机 --- */
+  const maxCamX = Math.max(0, W - vw / scale);
+  const maxCamY = Math.max(0, H - vh / scale);
+  const tx = Math.max(0, Math.min(maxCamX, p.x - vw / scale * CAM_FRAC));
+  const ty = Math.max(0, Math.min(maxCamY, p.y - vh / (2 * scale)));
+  G.cam.x += (tx - G.cam.x) * Math.min(1, dt * 7);
+  G.cam.y += (ty - G.cam.y) * Math.min(1, dt * 7);
+
+  /* --- 过关 --- */
+  /* --- 过关：长老死后中央法阵变出口，站上去 0.8 秒过关 --- */
+  if(G.state === 'playing' && G.exitOn && !(G.boss && !G.boss.dead)){
+    if(dist2(p.x, p.y, G.altarX, G.altarY) < 72 * 72){
+      G.exitStay = (G.exitStay || 0) + dt;
+      if(G.exitStay > 0.8) stageClear();
+    } else G.exitStay = 0;
+  }
+
+  syncHud(dt);
+}
+
+function updateSpawning(dt){
   /* --- 刷怪：按秒数爬坡，越往后越密 --- */
   const tsec = G.stageTime;
   const runT = G.runT || 0;
@@ -2868,54 +2925,6 @@ function update(dt){
   if(!G.bossSpawned && tsec > 60 && !G.hordeDone['a']){ G.hordeDone['a'] = true; horde(26, G.sect.name + ' 追兵合围'); }
   if(!G.bossSpawned && tsec > 110 && !G.hordeDone['b']){ G.hordeDone['b'] = true; horde(38, G.sect.name + ' 合围'); }
   if(!G.bossSpawned && tsec > 155 && !G.hordeDone['c']){ G.hordeDone['c'] = true; horde(50, '血月将至'); }
-
-  /* --- 特效 --- */
-  for(let i = G.particles.length - 1; i >= 0; i--){
-    const pa = G.particles[i];
-    pa.x += pa.vx * dt; pa.y += pa.vy * dt;
-    pa.vx *= 0.94; pa.vy *= 0.94;
-    pa.life -= dt;
-    if(pa.life <= 0) G.particles.splice(i, 1);
-  }
-  for(let i = G.bolts.length - 1; i >= 0; i--){
-    G.bolts[i].ttl -= dt;
-    if(G.bolts[i].ttl <= 0) G.bolts.splice(i, 1);
-  }
-  for(let i = G.novae.length - 1; i >= 0; i--){
-    const n = G.novae[i];
-    n.t += dt;
-    if(n.t > 0.4) G.novae.splice(i, 1);
-  }
-  for(let i = G.impacts.length - 1; i >= 0; i--){
-    const im = G.impacts[i];
-    im.t += dt;
-    if(im.t >= im.ttl) G.impacts.splice(i, 1);
-  }
-  /* 回春诀：脚下飘起绿色灵气 */
-  if(G.mods.regen > 0 && visualRandom() < dt * 9){
-    G.particles.push({ x:p.x + ri(-16, 16, visualRandom), y:p.y + ri(-2, 14, visualRandom), vx:0, vy:-38,
-      life:0.5, max:0.5, color:'#86EFAC', r:2.2 });
-    if(G.particles.length > 460) G.particles.splice(0, G.particles.length - 460);
-  }
-
-  /* --- 相机 --- */
-  const maxCamX = Math.max(0, W - vw / scale);
-  const maxCamY = Math.max(0, H - vh / scale);
-  const tx = Math.max(0, Math.min(maxCamX, p.x - vw / scale * CAM_FRAC));
-  const ty = Math.max(0, Math.min(maxCamY, p.y - vh / (2 * scale)));
-  G.cam.x += (tx - G.cam.x) * Math.min(1, dt * 7);
-  G.cam.y += (ty - G.cam.y) * Math.min(1, dt * 7);
-
-  /* --- 过关 --- */
-  /* --- 过关：长老死后中央法阵变出口，站上去 0.8 秒过关 --- */
-  if(G.state === 'playing' && G.exitOn && !(G.boss && !G.boss.dead)){
-    if(dist2(p.x, p.y, G.altarX, G.altarY) < 72 * 72){
-      G.exitStay = (G.exitStay || 0) + dt;
-      if(G.exitStay > 0.8) stageClear();
-    } else G.exitStay = 0;
-  }
-
-  syncHud(dt);
 }
 
 function hurtPlayer(dmg){
@@ -2935,6 +2944,7 @@ function hurtPlayer(dmg){
 /* ================= 长老 ================= */
 function updateBoss(z, dt){
   const p = G.player;
+  z.slow = Math.max(0, z.slow - dt);
   z.hitT = Math.max(0, z.hitT - dt);
   z.burn = Math.max(0, z.burn - dt);
   z.ampT = Math.max(0, (z.ampT || 0) - dt);
@@ -3033,6 +3043,7 @@ function bossCast(z, cast){
 }
 
 function killBoss(z){
+  if(z.dead || G.boss !== z) return;
   z.dead = true;
   const idx = G.zombies.indexOf(z);
   if(idx >= 0) G.zombies.splice(idx, 1);
@@ -3043,6 +3054,7 @@ function killBoss(z){
   }
   G.boss = null;
   G.gateOn = false;
+  G.ebull.length = 0; G.warns.length = 0; G.hordeQueue.length = 0;
   G.kills++;
   G.score += 300;
   addParticles(z.x, z.y, 50, G.sect.accent, 300, 4);
@@ -3327,6 +3339,7 @@ function pushDmgText(x, y, val, crit, boss){
 }
 
 function damageZombie(z, dmg, kx, ky, col){
+  if(z.dead) return;
   const m = G.mods;
   G.noDmgT = 0;   /* 只要打中过任何一只，硬兜底计时就归零 */
   let crit = false;
@@ -3583,7 +3596,8 @@ function applyTierFx(w, tier){
     else if(w === 'qi'){ local.dmg *= 1.60; local.cd *= 0.85; m.novar += 0.40; m.armor *= 0.85; }
     else if(w === 'sword'){ local.dmg *= 1.45; local.cd *= 0.85; m.swpierce += 2; }
   }
-  banner(WDEF[w].name + (tier === 3 ? ' 圆满' : ' 道果'));
+  const tierName = { 2:'大成', 3:'圆满', 4:'道果' }[tier];
+  if(tierName) banner(WDEF[w].name + ' ' + tierName);
 }
 
 /* 起手门派 */
@@ -3800,7 +3814,7 @@ function checkFinal(){
     if(p.weapons[id] < MAX_LV || p.br.final[id]) continue;
     p.br.final[id] = 1;
     G.mods.dmg *= 1.25; G.mods.cd *= 0.85;
-    banner(WDEF[id].name + ' 道果已成 · 伤害 +25% · 出招 -15%');
+    banner(WDEF[id].name + ' 满层奖励 · 全局伤害 +25% · 出招 -15%');
     addParticles(p.x, p.y, 26, WDEF[id].color, 280, 4);
   }
 }
