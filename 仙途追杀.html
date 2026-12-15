@@ -1709,6 +1709,26 @@ function nearestZombie(x, y, range, exclude){
   return best;
 }
 
+/* 扇形搜敌：符纸各按自己的方位找目标，避免所有符纸挤同一只 */
+function nearestInArc(px, py, ang0, range, arcRad, exclude){
+  let best = null, bestScore = Infinity;
+  const r2 = range * range;
+  for(let i = 0; i < G.zombies.length; i++){
+    const z = G.zombies[i];
+    if(!z || z.dead || z.idle) continue;
+    if(exclude && exclude.indexOf(z.id) >= 0) continue;
+    const d2 = dist2(px, py, z.x, z.y);
+    if(d2 > r2) continue;
+    let da = Math.atan2(z.y - py, z.x - px) - ang0;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    if(Math.abs(da) > arcRad) continue;
+    /* 近的优先，偏离方位的扣分 */
+    const score = Math.sqrt(d2) * (1 + Math.abs(da) * 0.9);
+    if(score < bestScore){ bestScore = score; best = z; }
+  }
+  return best;
+}
+
 /* 飞剑追踪：一次只锁一个目标，目标死掉或跑远才换 */
 function pickHomingTarget(b){
   if(b.tgtId != null){
@@ -3460,6 +3480,7 @@ function updateFu(st, dt){
   while(p.fu.length < n) p.fu.push({ a:0, cd:0.18 + 0.10 * p.fu.length, flash:0 });
   if(p.fu.length > n) p.fu.length = n;
   p.fuT = (p.fuT || 0) + dt;
+  if(G.fuTaken) G.fuTaken.length = 0;
   const cdMax = fuCd(st);
   const spd = st.spd;
   for(let i = 0; i < p.fu.length; i++){
@@ -3467,10 +3488,16 @@ function updateFu(st, dt){
     if(f.flash > 0) f.flash = Math.max(0, f.flash - dt * 3.5);
     f.cd -= dt;
     if(f.cd > 0) continue;
-    const tgt = nearestZombie(p.x, p.y, 430, null);
-    if(!tgt){ f.cd = 0; continue; }
     const ang = p.fuT * 0.9 + (Math.PI * 2 / p.fu.length) * i;
     const ox = p.x + Math.cos(ang) * 44, oy = p.y + Math.sin(ang) * 26 - 14;
+    /* 先在自己方位的扇形里找，再退回全局最近，避免几张符同时飞一个点 */
+    const taken = G.fuTaken || (G.fuTaken = []);
+    let tgt = nearestInArc(ox, oy, ang, 430, 0.95, taken)
+           || nearestZombie(p.x, p.y, 430, taken)
+           || nearestInArc(ox, oy, ang, 430, 0.95, null)
+           || nearestZombie(p.x, p.y, 430, null);
+    if(!tgt){ f.cd = 0; continue; }
+    if(taken.indexOf(tgt.id) < 0) taken.push(tgt.id);
     const a = Math.atan2(tgt.y - oy, tgt.x - ox);
     G.bullets.push({
       x:ox, y:oy, px:ox, py:oy, fresh:1,
