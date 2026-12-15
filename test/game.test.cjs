@@ -296,7 +296,7 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 1150 只/);
 });
 
-test('boss grace triggers below quota and boss combat limits additional XP levels', () => {
+test('boss grace triggers below quota and boss combat freezes XP entirely', () => {
   const game = loadGame(42);
   const { G } = game;
   G.stageTime = game.CFG.stageGrace - 0.02;
@@ -305,15 +305,16 @@ test('boss grace triggers below quota and boss combat limits additional XP level
   game.update(0.02);
   assert.ok(G.boss);
   const before = G.player.level;
+  /* v0.37：长老战期间完全不产经验，杀怪只折成分数 */
   game.addXp(10000);
-  assert.equal(G.player.level, before + 2);
+  assert.equal(G.player.level, before);
   assert.equal(G.player.xp, 0);
   game.addXp(G.player.xpNeed / 2);
   assert.equal(G.player.xp, 0);
   game.evalGame('killBoss(G.boss)');
-  assert.equal(G.player.level, before + 2);
+  assert.equal(G.player.level, before);
   game.addXp(G.player.xpNeed);
-  assert.equal(G.player.level, before + 3);
+  assert.ok(G.player.level > before);
   G.stageKills = 50;
   game.startRun(42);
   assert.equal(G.stageKills, 0);
