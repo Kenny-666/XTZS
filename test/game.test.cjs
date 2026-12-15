@@ -59,7 +59,7 @@ function element(className = '') {
   };
 }
 
-function loadGame(seed = 12345, search = '') {
+function loadGame(seed = 12345, search = '', storage, start = true) {
   const nodes = new Map();
   for (const [tag] of markup.matchAll(/<[a-z][^<>]*\bid="[^"]+"[^<>]*>/gi)) {
     const [, id] = tag.match(/\sid="([^"]+)"/);
@@ -76,6 +76,7 @@ function loadGame(seed = 12345, search = '') {
   };
   const context = vm.createContext({
     Math: math,
+    localStorage: storage,
     URLSearchParams,
     performance,
     location: { search },
@@ -102,7 +103,7 @@ function loadGame(seed = 12345, search = '') {
   for (const script of inlineScripts) script.runInContext(context);
 
   const dev = context.__dev;
-  dev.startRun(seed);
+  if(start) dev.startRun(seed);
   return {
     ...dev,
     setHidden(value) { context.document.hidden = value; visibilityChange(); },
@@ -666,6 +667,39 @@ test('late enemy weights keep all eligible types selectable and unified capacity
   game.evalGame('for(let i=0; i<10; i++) spawnWaveAhead(50)');
   assert.equal(game.G.zombies.length, game.evalGame('stageEnemyCap()'));
   assert.equal(game.evalGame('G.zombies.some(z=>circleHitsWall(z.x,z.y,z.r))'), false);
+});
+
+test('reload after claiming a stage reward restores the next stage and the same card stream', () => {
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value), removeItem:key => cells.delete(key) };
+  const game = loadGame(42, '', storage);
+  game.G.pendingLevels = 2;
+  game.G.score = 250;
+  game.stageClear();
+  game.click('btnStageAd');
+  game.chooseSkill();
+  game.click('btnNextStage');
+  const resumed = loadGame(42, '', storage, false);
+  assert.equal(resumed.visible('btnContinueRun'), true);
+  resumed.click('btnContinueRun');
+  assert.equal(resumed.G.stage, 2);
+  assert.equal(resumed.G.stageTime, 0);
+  assert.equal(resumed.G.pendingLevels, 2);
+  assert.equal(resumed.G.score, 250);
+  assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
+  game.openUpgrade(); resumed.openUpgrade();
+  assert.deepEqual(Array.from(resumed.cards(), c => c.id), Array.from(game.cards(), c => c.id));
+  assert.equal(loadGame(42, '?trial=guided', storage, false).visible('btnContinueRun'), false);
+});
+
+test('unavailable or corrupted checkpoint storage does not block a run', () => {
+  const storage = { getItem:() => '{broken', setItem:() => { throw Error('unavailable'); } };
+  const game = loadGame(42, '', storage);
+  assert.equal(game.visible('btnContinueRun'), false);
+  game.stageClear();
+  game.click('btnNextStage');
+  assert.equal(game.G.stage, 2);
+  assert.equal(game.G.state, 'playing');
 });
 
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {

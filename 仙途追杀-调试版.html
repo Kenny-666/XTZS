@@ -471,6 +471,7 @@
         开始逃亡
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
+      <button type="button" class="btn secondary" id="btnContinueRun" hidden>继续上局</button>
       <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
       <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
     </div>
@@ -1348,12 +1349,11 @@ const G = {
   stallT:0, lastPX:0, waveT:12, hallCY:ROWS >> 1
 };
 
-function resetMods(){
-  G.mods = { dmg:1, cd:1, schools:{}, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
+const checkpointModDefaults = { dmg:1, cd:1, schools:{}, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
     lifesteal:0, chain:0, electrify:0, boltpool:0, burnmul:0, boom:0, burntime:0,
     frostslow:0, frostamp:0, iceground:0, novar:0, qislow:0, novaheal:0,
     crit:0, back:0, swordextra:0, swordmul:1, swhome:0, swpierce:0, swinf:0 };
-}
+function resetMods(){ G.mods = { ...checkpointModDefaults, schools:{} }; }
 
 /* ================= 开局 / 关卡 ================= */
 function startWeapons(){
@@ -1384,13 +1384,71 @@ function xpNeedOf(lv){
 function startRun(seed){
   simRemainder = 0;
   G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
-  cardRandom = GameRules.randomStream(G.seed, 'cards');
+  G.cardDraws = 0;
+  initCardRandom();
   resetMods();
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
   G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = [];
   dirReset();
   G.zones = []; G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
   G.player = newPlayer();
+  startStage();
+}
+
+const CHECKPOINT_KEY = 'xtzs-campaign-v1';
+function initCardRandom(){
+  const random = GameRules.randomStream(G.seed, 'cards');
+  for(let i = 0; i < G.cardDraws; i++) random();
+  cardRandom = function(){ G.cardDraws++; return random(); };
+}
+function checkpointEnabled(){
+  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director');
+}
+function readCheckpoint(){
+  if(!checkpointEnabled()) return null;
+  try{
+    const data = JSON.parse(localStorage.getItem(CHECKPOINT_KEY));
+    const positive = value => Number.isFinite(value) && value >= 0;
+    if(!data || data.version !== 1 || !Number.isInteger(data.stage) || data.stage < 2 || data.stage > CFG.stageCount ||
+      typeof data.seed !== 'string' || !Object.hasOwn(WDEF, data.pickWeapon) || !Number.isInteger(data.cardDraws) || data.cardDraws < 0 || data.cardDraws > 100000 ||
+      !data.player || !positive(data.player.hp) || !positive(data.player.maxHp) || data.player.hp <= 0 || data.player.hp > data.player.maxHp ||
+      !data.player.weapons || !Object.entries(data.player.weapons).every(([id, level]) => Object.hasOwn(WDEF,id) && Number.isInteger(level) && level > 0 && level <= MAX_LV) ||
+      !Object.keys(data.player.weapons).length || !data.player.br || !['small','big','full','dao','final'].every(key => data.player.br[key] && typeof data.player.br[key] === 'object') ||
+      !['level','xp','xpNeed'].every(key => positive(data.player[key])) || data.player.level < 1 || data.player.xpNeed <= 0 ||
+      !['time','runT','kills','score','pendingLevels','revivesUsed'].every(key => positive(data[key])) ||
+      !data.mods?.schools || !data.upgradesTaken || !Array.isArray(data.lastPicks)) return null;
+    const numericMap = value => value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(Number.isFinite);
+    const { schools, ...mods } = data.mods;
+    if(!numericMap(mods) || !Object.keys(checkpointModDefaults).every(key => key === 'schools' || Number.isFinite(mods[key])) ||
+      !Object.entries(schools).every(([id, mod]) => Object.hasOwn(WDEF,id) && mod && positive(mod.dmg) && positive(mod.cd)) ||
+      !numericMap(data.player.cds) || !numericMap(data.upgradesTaken) || !data.lastPicks.every(id => typeof id === 'string')) return null;
+    return data;
+  }catch(err){ return null; }
+}
+function saveCheckpoint(stage){
+  if(stage > CFG.stageCount || !checkpointEnabled()) return;
+  const { seed, pickWeapon, cardDraws, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
+  const { hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } = G.player;
+  try{
+    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, seed, pickWeapon:pickWeapon || 'sword', cardDraws,
+      time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks,
+      player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } }));
+  }catch(err){ banner('浏览器无法保存进度 · 本局可继续'); }
+}
+function clearCheckpoint(){
+  if(!checkpointEnabled()) return;
+  try{ localStorage.removeItem(CHECKPOINT_KEY); }catch(err){}
+}
+function resumeCheckpoint(){
+  if(G.state !== 'menu') return;
+  const saved = readCheckpoint();
+  if(!saved){ document.getElementById('btnContinueRun').hidden = true; return; }
+  const { player, version, ...run } = saved;
+  Object.assign(G, run);
+  initCardRandom();
+  G.player = Object.assign(newPlayer(), player);
+  simRemainder = 0;
+  dirReset();
   startStage();
 }
 
@@ -3936,7 +3994,7 @@ function finishLevelUp(free, continueBatch = true){
   G.state = reward ? 'clear' : 'playing';
   syncHud();
   maybeOpenLevelUp();
-  if(reward) showOverlay('clearOv', 'btnNextStage');
+  if(reward){ saveCheckpoint(G.stage + 1); showOverlay('clearOv', 'btnNextStage'); }
   else {
     document.getElementById('btnPause').hidden = false;
     (G.pendingLevels > 0 ? document.getElementById('upBtn') : cv).focus({ preventScroll:true });
@@ -3970,6 +4028,7 @@ function openPathPick(){
 function pickPath(key){
   if(G.state !== 'pick') return;
   G.pickWeapon = key;
+  clearCheckpoint();
   startRun(pageOptions.get('seed'));
 }
 
@@ -3999,6 +4058,7 @@ function stageClear(){
   document.getElementById('clrLevel').textContent = p.level;
   document.getElementById('clrTime').textContent = Math.floor(G.stageTime) + 's';
   document.getElementById('btnStageAd').hidden = G.stageRewardTaken;
+  saveCheckpoint(G.stage + 1);
   showOverlay('clearOv', 'btnNextStage');
 }
 
@@ -4024,6 +4084,7 @@ function die(){
 }
 
 function win(){
+  clearCheckpoint();
   G.state = 'win';
   document.getElementById('winScore').textContent = G.score;
   document.getElementById('winKill').textContent = G.kills;
@@ -5816,6 +5877,7 @@ document.getElementById('btnStart').addEventListener('click', function(){
   if('ontouchstart' in window || navigator.maxTouchPoints > 0) goFullscreen();
   openPathPick();
 });
+document.getElementById('btnContinueRun').addEventListener('click', resumeCheckpoint);
 document.getElementById('btnSound').addEventListener('click', function(){
   const on = Sfx.toggle();
   this.textContent = '音效：' + (on ? '开' : '关');
@@ -6331,6 +6393,7 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   };
 })();
 
+document.getElementById('btnContinueRun').hidden = !readCheckpoint();
 </script>
 </body>
 </html>
