@@ -2862,7 +2862,7 @@ function update(dt){
     if(!target){ p.cds[id] = 0; continue; }
     /* v0.30：冰派不再发射冰弹，改为从脚下裂出冰脉 */
     if(id === 'frost'){
-      p.cds[id] = schoolInterval('frost', veinCool());
+      p.cds[id] = schoolInterval('frost', veinCool(st));
       castFrostVein(st);
       continue;
     }
@@ -3960,13 +3960,8 @@ function veinBranchCount(lv){
   if(fB('frost') === 'ice_full') n += 1;
   return n;
 }
-/* 冷却：一级 0.85 秒，十四级 0.38 秒，道果再降两成 */
-function veinCool(){
-  const p = G.player;
-  const lv = (p && p.weapons && p.weapons.frost) || 1;
-  let c = Math.max(0.38, 0.85 - 0.035 * (lv - 1));
-  if(dB('frost') === 'ice_dao') c *= 0.8;
-  return c;
+function veinCool(st){
+  return st.cd * (dB('frost') === 'ice_dao' ? 0.8 : 1);
 }
 /* 在前方 150 度扇形里挑一个敌人，把角度朝它偏最多 18 度 */
 function veinSteer(x, y, ang, radius){
@@ -4044,9 +4039,10 @@ function veinStrike(v, seg){
   while(seg.marked < seg.nodes.length){
     const a = seg.nodes[seg.marked - 1], b = seg.nodes[seg.marked];
     const lim = v.wid;
-    for(let j = 0; j < G.zombies.length; j++){
-      const o = G.zombies[j];
-      if(!o || o.dead || o.idle) continue;
+    // 命中触发的连锁死亡会缩短敌人列表，不能用实时下标遍历。
+    const targets = G.zombies.slice();
+    for(const o of targets){
+      if(o.dead || (o.boss ? o.defeated : o.idle)) continue;
       if(v.hit[o.id]) continue;
       const r2 = lim + o.r;
       if(segDist2(a.x, a.y, b.x, b.y, o.x, o.y) > r2 * r2) continue;
@@ -4061,16 +4057,6 @@ function veinStrike(v, seg){
       coldAdd(o, v.chill);
       damageZombie(o, v.dmg, b.x - a.x, b.y - a.y, '#BFEAFF');
       if(fxCount('shard') < 90 && visualRandom() < 0.45) FX.shard(o.x, o.y, 2, '#DCF4FF');
-    }
-    /* 长老不走 zombies 列表，单独判一次 */
-    const bz = G.boss;
-    if(bz && !bz.dead && !bz.defeated && !v.hit.boss){
-      const l2 = lim + (bz.r || 30);
-      if(segDist2(a.x, a.y, b.x, b.y, bz.x, bz.y) <= l2 * l2){
-        v.hit.boss = 1;
-        damageZombie(bz, v.dmg, b.x - a.x, b.y - a.y, '#BFEAFF');
-        if(fxCount('shard') < 90) FX.shard(bz.x, bz.y, 3, '#DCF4FF');
-      }
     }
     seg.marked++;
   }
@@ -4584,14 +4570,14 @@ function describeWeaponChange(id, before, after){
   const values = level => {
     const st = WDEF[id].stats(level);
     return {
-      damage: (id === 'qi' || id === 'thunder' ? st.dmg : projectileDamage(id, st)) * schoolDamage(id),
-      interval: id === 'qi' ? qiAuraTick(st) : schoolInterval(id, st.cd),
+      damage: (id === 'talisman' ? fuDmg(st) : projectileDamage(id, st)) * schoolDamage(id),
+      interval: id === 'qi' ? qiAuraTick(st) : schoolInterval(id, id === 'frost' ? veinCool(st) : id === 'talisman' ? fuCd(st) : st.cd),
       radius: id === 'qi' ? qiAuraR(st) : 0
     };
   };
   const now = values(after), prev = before ? values(before) : null;
   const change = (key, format) => (prev ? format(prev[key]) + ' → ' : '') + format(now[key]);
-  const label = { sword:'单剑直伤', talisman:'符弹直伤', frost:'冰弹直伤', thunder:'首跳伤害', qi:'外阵单跳' }[id];
+  const label = { sword:'单剑直伤', talisman:'符弹直伤', frost:'冰脉单次命中', thunder:'首跳伤害', qi:'外阵单跳' }[id];
   const number = n => String(Math.round(n * 10) / 10);
   return label + ' ' + change('damage', number) + ' · 间隔 ' + change('interval', n => n.toFixed(2)) + ' 秒' +
     (id === 'qi' ? ' · 半径 ' + change('radius', Math.round) : '');

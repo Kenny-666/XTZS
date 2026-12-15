@@ -739,6 +739,47 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   assert.equal(game.visible('upBtn'), false);
 });
 
+test('one frost vein hits each enemy and the boss only once across overlapping segments', () => {
+  const game = loadGame(42);
+  game.evalGame(`
+    spawnBoss();
+    G.boss.idle = false;
+    const x = G.boss.x, y = G.boss.y;
+    const mob = makeZ('tank', x + 20, y, {});
+    const before = [G.boss.hp, mob.hp];
+    const vein = { wid:26, hit:{}, chill:1, dmg:5 };
+    const nodes = [{ x:x - 40, y }, { x:x + 40, y }];
+    veinStrike(vein, { nodes });
+    veinStrike(vein, { nodes });
+    G.veinDamage = [before[0] - G.boss.hp, before[1] - mob.hp];
+  `);
+  assert.deepEqual(Array.from(game.G.veinDamage), [5, 5]);
+});
+
+test('frost vein keeps checking surviving targets after a fire chain removes enemies', () => {
+  const game = loadGame(42);
+  game.evalGame(`
+    G.player.br.big.talisman = 'fu_sun';
+    const x = G.altarX, y = G.altarY;
+    const first = makeZ('walker', x - 150, y, {});
+    const nearby = makeZ('walker', x - 130, y, {});
+    const survivor = makeZ('tank', x + 100, y, {});
+    Object.assign(first, { hp:1, burn:1, burnDmg:120 });
+    const before = survivor.hp;
+    veinStrike({ wid:26, hit:{}, chill:1, dmg:5 }, { nodes:[{ x:x - 180, y }, { x:x + 125, y }] });
+    G.chainResult = [first.dead, nearby.dead, before - survivor.hp];
+  `);
+  assert.deepEqual(Array.from(game.G.chainResult), [true, true, 5]);
+  assert.equal(game.G.kills, 2);
+});
+
+test('upgrade preview reflects ice vein dao and fire seal fast-burn modifiers', () => {
+  const game = loadGame(42);
+  game.evalGame("G.player.br.dao.frost = 'ice_dao'; G.player.br.small.talisman = 'fu_burnfast'");
+  assert.match(game.evalGame("describeWeaponChange('frost', 13, 14)"), /冰脉单次命中.*间隔 0\.34 → 0\.32 秒/);
+  assert.match(game.evalGame("describeWeaponChange('talisman', 7, 8)"), /伤 20\.4 → 21\.9.*间隔 0\.58 → 0\.55 秒/);
+});
+
 test('claiming frost completion widens the vein, adds a branch, and increases chill slow', () => {
   const game = loadGame(42);
   const { player } = game.G;
