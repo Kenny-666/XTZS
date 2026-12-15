@@ -2366,7 +2366,8 @@ function update(dt){
     st.lv = lv;
     p.cds[id] = (p.cds[id] || 0) - dt;
     if(p.cds[id] > 0) continue;
-    const target = nearestZombie(p.x, p.y, id === 'thunder' ? st.range : 310, null);
+    const range = id === 'thunder' ? st.range : id === 'qi' ? novaRadius(st) : 310;
+    const target = nearestZombie(p.x, p.y, range, null);
     if(!target){ p.cds[id] = 0; continue; }
     p.cds[id] = st.cd * G.mods.cd * (G.mods.schools[id]?.cd || 1);
     if(id === 'thunder') castChain(st);
@@ -3002,13 +3003,16 @@ function castChain(st){
   Sfx.hit();
 }
 
+function novaRadius(st){
+  const focus = sB('qi') === 'qi_focus' ? 0.75 : 1;
+  const body = bB('qi') === 'qi_body' ? 1.8 : 1;
+  return st.radius * (1 + G.mods.novar) * focus * body;
+}
 function castNova(st){
   const p = G.player;
   let hitAny = false;
-  let R = st.radius * (1 + G.mods.novar);
-  let nd = st.dmg;
-  if(sB('qi') === 'qi_focus'){ R *= 0.75; nd *= 1.7; }
-  if(bB('qi') === 'qi_body') R *= 1.8;
+  const R = novaRadius(st);
+  const nd = st.dmg * (sB('qi') === 'qi_focus' ? 1.7 : 1);
   let healed = 0;
   for(let i = G.zombies.length - 1; i >= 0; i--){
     const z = G.zombies[i];

@@ -516,3 +516,20 @@ test('frame profiling exposes separate timing metrics and omits background sampl
   assert.equal(profile.drawSubmitMs.p95, 10);
   assert.ok(profile.frameMs.p95 < 34);
 });
+
+
+test('qi waits until a target is in the actual nova radius before spending its cooldown', () => {
+  const game = loadGame(42);
+  game.evalGame("G.pickWeapon = 'qi'; startRun(42); spawnBoss(); G.boss.idle = false");
+  const { G } = game;
+  const boss = G.boss;
+  G.player.x = boss.x - 200;
+  G.player.y = boss.y;
+  game.update(1 / 60);
+  assert.equal(G.player.cds.qi, 0);
+  const hp = boss.hp;
+  G.player.x = boss.x - 85;
+  game.update(1 / 60);
+  assert.ok(G.player.cds.qi > 0);
+  assert.ok(boss.hp < hp);
+});
