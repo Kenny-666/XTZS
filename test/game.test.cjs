@@ -88,6 +88,7 @@ function loadGame(seed = 12345, search = '', storage, start = true) {
         return [...nodes.values()].filter(({ classList }) =>
           classList.contains('overlay') && !classList.contains('hidden'));
       },
+      head: element(),
       body: { appendChild: (child) => nodes.set(child.id, child) },
       addEventListener(type, fn) { if (type === 'visibilitychange') visibilityChange = fn; },
     },
@@ -135,6 +136,36 @@ function loadGame(seed = 12345, search = '', storage, start = true) {
     },
   };
 }
+
+test('3D preview loads only on request and keeps the run playable if the bundle fails', () => {
+  const classic = loadGame(42);
+  const preview = loadGame(42, '?renderer=3d');
+  assert.equal(classic.evalGame('document.head.children.length'), 0);
+  assert.equal(preview.evalGame('document.head.children[0].src'), './dist/preview3d.js');
+  assert.doesNotThrow(() => preview.evalGame(`
+    document.head.children[0].onerror();
+    drawFloorTiles = drawWallTiles = drawProps = function(){};
+    draw();
+  `));
+  assert.match(preview.evalGame("document.getElementById('preview3dStatus').textContent"), /当前为 2D/);
+  assert.equal(preview.getPreview3DStats(), null);
+  assert.equal(preview.evalGame('checkpointEnabled()'), false);
+  classic.advanceSimulation(1 / 60);
+  preview.advanceSimulation(1 / 60);
+  assert.equal(preview.G.stageTime, classic.G.stageTime);
+});
+
+test('the 3D showcase preserves the seeded map and props and opens at a paused elder encounter', () => {
+  const standard = loadGame(10, '?seed=42&auto=1', undefined, false);
+  const showcase = loadGame(99, '?seed=42&auto=1&renderer=3d&showcase=elder', undefined, false);
+  assert.deepEqual(Array.from(showcase.grid()), Array.from(standard.grid()));
+  assert.equal(JSON.stringify(showcase.props()), JSON.stringify(standard.props()));
+  assert.equal(showcase.G.state, 'manualPause');
+  assert.equal(showcase.G.bossSpawned, true);
+  assert.ok(showcase.G.boss);
+  showcase.click('btnResume');
+  assert.equal(showcase.G.state, 'playing');
+});
 
 test('stageClear only settles while playing and heals once per stage', () => {
   const game = loadGame();
@@ -769,7 +800,7 @@ test('unavailable or corrupted checkpoint storage does not block a run', () => {
 });
 
 test('a free breakthrough is offered with zero upgrades and does not grant a paid upgrade', () => {
-  const game = loadGame(4);
+  const game = loadGame(2);
   game.G.player.weapons.sword = 4;
   game.G.pendingLevels = 1;
   game.openUpgrade();

@@ -17,6 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Build optional 3D preview
+        run: |
+          npm ci
+          npm run build:3d
       - name: Verify generated offline HTML
         run: node _mkdev.js --check
       - name: Run game regressions and full campaign
