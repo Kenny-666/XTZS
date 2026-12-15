@@ -31,7 +31,7 @@ window.createXTZSPreview = function createXTZSPreview(stage, overlay, status) {
         if(!view.render(frame)) return false;
         if(canvas.hidden){
           canvas.hidden = false;
-          status.textContent = '3D 预览';
+          status.textContent = '3D 美术测试';
         }
         const width = frame.view.width + 'px', height = frame.view.height + 'px';
         if(canvas.style.width !== width) canvas.style.width = width;

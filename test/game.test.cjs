@@ -155,6 +155,18 @@ test('3D preview loads only on request and keeps the run playable if the bundle 
   assert.equal(preview.G.stageTime, classic.G.stageTime);
 });
 
+test('the 3D showcase preserves the seeded map and props and opens at a paused elder encounter', () => {
+  const standard = loadGame(10, '?seed=42&auto=1', undefined, false);
+  const showcase = loadGame(99, '?seed=42&auto=1&renderer=3d&showcase=elder', undefined, false);
+  assert.deepEqual(Array.from(showcase.grid()), Array.from(standard.grid()));
+  assert.equal(JSON.stringify(showcase.props()), JSON.stringify(standard.props()));
+  assert.equal(showcase.G.state, 'manualPause');
+  assert.equal(showcase.G.bossSpawned, true);
+  assert.ok(showcase.G.boss);
+  showcase.click('btnResume');
+  assert.equal(showcase.G.state, 'playing');
+});
+
 test('stageClear only settles while playing and heals once per stage', () => {
   const game = loadGame();
   const { G, CFG } = game;
@@ -787,7 +799,7 @@ test('unavailable or corrupted checkpoint storage does not block a run', () => {
 });
 
 test('a free breakthrough is offered with zero upgrades and does not grant a paid upgrade', () => {
-  const game = loadGame(4);
+  const game = loadGame(2);
   game.G.player.weapons.sword = 4;
   game.G.pendingLevels = 1;
   game.openUpgrade();
