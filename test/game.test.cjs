@@ -415,7 +415,7 @@ test('guided first-stage sample reaches the altar and awards only once using fix
   assert.equal(game.visible('btnStageAd'), false);
 });
 
-test('seeded six-stage campaign settles through each boss, altar and reward, then wins and restarts', () => {
+test('seeded opening campaign settles through stage six and advances to the mixed encounter', () => {
   const game = loadGame(42, '?seed=42');
   const { G } = game;
   const startingWeapons = { ...G.player.weapons };
@@ -485,16 +485,12 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     assert.equal(G.pendingLevels, pendingBeforeReward, `${label}: reward preserves queued upgrades`);
 
     game.click('btnNextStage');
-    assert.equal(game.visible('winOv'), stage === 6, label);
+    assert.equal(game.visible('winOv'), false, label);
   }
 
-  assert.equal(G.state, 'win');
-  assert.equal(G.stage, 6);
-  assert.equal(game.visible('clearOv'), false);
-  game.click('btnWinAgain');
-  assert.equal(G.state, 'pick');
-  assert.equal(game.visible('pathOv'), true);
-  assert.equal(game.visible('winOv'), false);
+  assert.equal(G.state, 'playing');
+  assert.equal(G.stage, 7);
+  game.evalGame('openPathPick()');
   game.click('pathCards', game.PATHS.findIndex(({ key }) => key === 'sword'));
   assert.equal(G.state, 'playing');
   assert.equal(G.stage, 1);
@@ -1132,12 +1128,58 @@ test('five-school first-stage pacing samples', { skip: !process.env.XTZS_BALANCE
   }
 });
 
+test('v0.33 mixed encounter applies separate skills and opens extraction only after the last boss', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  G.stage = 7;
+  game.startStage();
+  assert.equal(game.evalGame('currentStageGoal().quota'), 1100);
+  G.stageKills = 1100;
+  game.update(1/60);
+  const [first, second] = G.bosses;
+  assert.equal(G.bosses.length, 2);
+  Object.assign(G.player, { x:G.altarX, y:G.altarY });
+  game.update(1/60);
+  assert.ok(G.bosses.every(boss => !boss.idle));
+  game.evalGame('G.bosses.forEach(prepareBossCast)');
+  assert.deepEqual(Array.from(G.bosses, boss => boss.cast.kind), ['swordLanes', 'fireLine']);
+  Object.assign(first, { x:G.altarX, y:G.altarY });
+  Object.assign(second, { x:G.altarX + 20, y:G.altarY });
+  const hp = [first.hp,second.hp];
+  const damage = game.evalGame('frostImpactNow() * 2.2');
+  game.evalGame('iceSlam({ x:G.altarX, y:G.altarY })');
+  for(const [i, boss] of [first,second].entries()) assert.ok(Math.abs(hp[i] - boss.hp - damage) < 1e-8);
+  game.killBoss(second);
+  assert.equal(G.boss, first);
+  assert.equal(G.exitOn, false);
+  assert.equal(game.getStageReport().bossDefeated, null);
+  assert.equal(G.pendingLevels, 1);
+  game.killBoss(second);
+  assert.equal(G.pendingLevels, 1);
+  game.killBoss(first);
+  assert.equal(G.exitOn, true);
+  assert.ok(game.getStageReport().bossDefeated >= game.getStageReport().bossActivated);
+  assert.equal(G.pendingLevels, 2);
+});
+
+test('late roster sizes and quota tiers match the campaign boundaries', () => {
+  const game = loadGame(42);
+  for(const [stage, count, quota] of [[7,2,1100],[22,3,950],[42,4,800],[57,5,650],[63,6,500]]){
+    game.G.stage = stage;
+    game.startStage();
+    game.G.bossSpawned = true;
+    game.spawnBoss();
+    assert.equal(game.G.bosses.length, count);
+    assert.equal(game.evalGame('currentStageGoal().quota'), quota);
+  }
+});
+
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
   const game = loadGame(42);
   const g = game.G;
   const clears = [];
   const priorities = { sword:90, dmg:85, cd:80, armor:75, regen:70, move:60 };
-  for (let frame = 0; frame < 60 * 2400 && g.state !== 'win' && g.state !== 'dead'; frame++) {
+  for (let frame = 0; frame < 60 * 2400 && g.stage <= 6 && g.state !== 'dead'; frame++) {
     if (g.state === 'clear') {
       clears.push([g.stage, Math.round(g.stageTime), g.player.level]);
       game.click('btnStageAd');
@@ -1179,7 +1221,8 @@ test('default six-stage campaign with natural combat', { skip: !process.env.XTZS
     }
   }
   const result = { clears, state:g.state, stage:g.stage, seconds:Math.round(g.stageTime), hp:Math.round(g.player.hp) };
-  assert.equal(g.state, 'win', JSON.stringify(result));
+  assert.equal(g.stage, 7, JSON.stringify(result));
+  assert.equal(g.state, 'playing', JSON.stringify(result));
   assert.deepEqual(clears.map(([stage]) => stage), [1, 2, 3, 4, 5, 6]);
   console.log('Campaign (stage, seconds, level):', JSON.stringify(clears));
 });

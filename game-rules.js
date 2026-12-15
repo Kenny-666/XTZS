@@ -75,10 +75,9 @@ const GameRules = (() => {
 
   function stageGoal(config, stage, trial) {
     const timed = stage === 1 && (trial === 'short' || trial === 'guided');
-    return {
-      quota: timed ? null : Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1)),
-      seconds: timed ? 105 : config.stageGrace,
-    };
+    const quota = stage <= 6 ? Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1))
+      : stage <= 21 ? 1100 : stage <= 41 ? 950 : stage <= 56 ? 800 : stage <= 62 ? 650 : 500;
+    return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }
 
   return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal };
