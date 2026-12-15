@@ -200,34 +200,33 @@ const dev = `
     const p = G.player;
     p.weapons[id] = (p.weapons[id] || 0) + 1;
     if(!p.focus || !p.weapons[p.focus]) p.focus = id;
-    if(p.sub === id) p.sub = null;
     syncHud(); refreshWp(); refreshMix(); refresh();
     banner(WFULL[id] + ' → ' + p.weapons[id] + ' 层');
   }
 
-  function cycleSub(){
+  function resetWp(){
     const p = G.player;
     const order = ['thunder','talisman','frost','qi','sword'];
-    const cur = p.sub ? order.indexOf(p.sub) : -1;
-    const nxt = (cur + 1) % (order.length + 1);
-    if(nxt === order.length){ p.sub = null; banner('副门：无'); }
-    else {
-      const id = order[nxt];
-      p.sub = id;
-      if(!p.weapons[id]) p.weapons[id] = 1;
-      if(p.focus === id){
-        p.focus = order.filter(function(x){ return x !== id && p.weapons[x]; })[0] || order.filter(function(x){ return x !== id; })[0];
-        if(!p.weapons[p.focus]) p.weapons[p.focus] = 1;
-      }
-      banner('副门：' + WFULL[id]);
+    const keep = p.focus || 'sword';
+    for(const id of order){ if(id !== keep) delete p.weapons[id]; }
+    p.weapons[keep] = 1;
+    banner('功法重置：只剩 ' + WFULL[keep]);
+    syncHud(); refreshWp(); refreshMix(); refresh();
+  }
+
+  function allWpPlus(n){
+    const p = G.player;
+    for(const id of ['thunder','talisman','frost','qi','sword']){
+      if(!p.weapons[id] && n <= 0) continue;
+      p.weapons[id] = Math.min(99, (p.weapons[id] || 0) + n);
     }
+    banner('全门 +' + n + ' 层');
     syncHud(); refreshWp(); refreshMix(); refresh();
   }
 
   function clearBreak(){
     const p = G.player;
-    p.br = { small:{}, big:{}, full:{}, dao:{}, mix:[], mixdao:[], final:{}, gui:0, mixState:'', choiceSkip:0 };
-    p.dao = 0;
+    p.br = { small:{}, big:{}, full:{}, dao:{}, final:{} };
     syncHud(); refreshMix(); refresh();
     banner('突破记录已清空');
   }
@@ -249,9 +248,9 @@ const dev = `
 
   /* ---------- 预设 ---------- */
   const pb = $('dvPreset');
-  mkBtn(pb, '第 5 关<br>起手 7 级', 'pre', function(){ preset(5, 7); });
-  mkBtn(pb, '第 10 关<br>起手 15 级', 'pre', function(){ preset(10, 15); });
-  mkBtn(pb, '第 15 关<br>起手 22 级', 'pre', function(){ preset(15, 22); });
+  mkBtn(pb, '第 2 关<br>起手 7 级', 'pre', function(){ preset(2, 7); });
+  mkBtn(pb, '第 4 关<br>起手 15 级', 'pre', function(){ preset(4, 15); });
+  mkBtn(pb, '第 6 关<br>起手 22 级', 'pre', function(){ preset(6, 22); });
 
   /* ---------- 关卡格 ---------- */
   const sg = $('dvStages');
@@ -271,7 +270,7 @@ const dev = `
   const lvBox = $('dvLv');
   mkBtn(lvBox, '升 1 级<br>自己选', 'pre', function(){ levelManual(1); });
   mkBtn(lvBox, '升 3 级<br>自己选', 'pre', function(){ levelManual(3); });
-  mkBtn(lvBox, '重抽<br>当前三张', '', function(){ reroll(); });
+  mkBtn(lvBox, '重抽<br>当前卡', '', function(){ reroll(); });
   mkBtn(lvBox, '关掉<br>弹窗', '', function(){ closePick(); });
 
   /* ---------- 功法层数组 ---------- */
@@ -288,21 +287,21 @@ const dev = `
       const l = p.weapons[id] || 0;
       b.innerHTML = WNAME[id] + ' ' + l + ' 层';
       b.classList.toggle('cur', p.focus === id);
-      b.classList.toggle('act', p.sub === id);
       b.style.opacity = l ? '1' : '.55';
     });
   }
 
   /* ---------- 混修组 ---------- */
   const mixBox = $('dvMix');
-  const subBtn = mkBtn(mixBox, '副门：无', '', function(){ cycleSub(); });
+  const subBtn = mkBtn(mixBox, '功法重置', '', function(){ resetWp(); });
+  mkBtn(mixBox, '全门 +3 层', '', function(){ allWpPlus(3); });
   mkBtn(mixBox, '清突破<br>记录', '', function(){ clearBreak(); });
   mkBtn(mixBox, '立刻<br>触发突破', 'pre', function(){ forceBreak(); });
   function refreshMix(){
-    const p = G.player || { sub:null, br:{} };
-    const br = p.br || {};
-    const st = br.mixState === 'mix' ? '双修' : (br.gui ? '归宗' : '未定');
-    subBtn.innerHTML = '副门：' + (p.sub ? WNAME[p.sub] : '无') + '<br><span style="font-size:10px;color:#8b98a8">' + st + '</span>';
+    const p = G.player || { weapons:{} };
+    let n = 0, mx = 0;
+    for(const id in p.weapons){ if(p.weapons[id]){ n++; mx = Math.max(mx, p.weapons[id]); } }
+    subBtn.innerHTML = '已修 ' + n + ' 门<br><span style="font-size:10px;color:#8b98a8">最高 ' + mx + ' 层</span>';
   }
 
   /* ---------- 工具 ---------- */
@@ -379,7 +378,7 @@ const dev = `
     god: function(v){ D.god = !!v; window.__GOD = D.god; },
     panel: openPanel,
     levelManual: levelManual, reroll: reroll, closePick: closePick,
-    addWp: addWp, cycleSub: cycleSub, clearBreak: clearBreak, forceBreak: forceBreak
+    addWp: addWp, resetWp: resetWp, allWpPlus: allWpPlus, clearBreak: clearBreak, forceBreak: forceBreak
   };
 })();
 `;

@@ -97,6 +97,12 @@
 
   /* 三选一卡片：边框=稀有度，图标底盘=主动/被动 */
   .cards{display:flex;justify-content:center;gap:22px;margin-top:24px;}
+  .cards.four{gap:14px;margin-top:18px;}
+  .cards.four .card{width:178px;height:286px;padding:18px 12px 34px;}
+  .cards.four .badge{width:78px;height:78px;flex:0 0 78px;}
+  .cards.four .badge svg{width:48px;height:48px;}
+  .cards.four .card .c-name{font-size:16px;margin-top:10px;}
+  .cards.four .card .c-desc{font-size:11px;line-height:1.55;margin-top:7px;}
   .card{position:relative;width:220px;height:300px;border-radius:16px;padding:24px 16px 40px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;text-align:center;
     transition:transform .1s;overflow:hidden;}
@@ -623,7 +629,7 @@ const CFG = {
   maxEnemies: 320,
   spawnBase: 0.72, spawnMin: 0.30, spawnProgCut: 0.85,
   spdProgBoost: 0.13, hpProgBoost: 0.30, hpStageBoost: 0.16, sealAt: 0.88,
-  bossBaseHp: 15000, bossHpPerStage: 1500, bossDmg: 48,
+  bossBaseHp: 12000, bossHpMul: 1.95, bossDmg: 48, fxQ: 1,   /* v0.20.6：关1 1.2 万 → 关6 约 34 万，长老战 20 秒上下 */
   /* 操作：纯手动，推哪走哪，松手就停（不做自动推进） */
   joyMax: 62,                    // 摇杆最大半径（像素）
   joyDead: 0.12                  // 摇杆死区
@@ -688,9 +694,9 @@ const SECTS = [
 ];
 function sectOf(stage){ return SECTS[Math.floor((stage - 1) / CFG.sectEvery) % SECTS.length]; }
 function isBossStage(stage){ return stage % CFG.bossEvery === 0; }
-function bossTier(stage){ return 1 + Math.floor((stage - 1) / CFG.bossEvery) * 0.20; }
+function bossTier(stage){ return 1; }   /* v0.20.5：血量已按关线性递增，不再叠档位 */
 /* 难度系数：关卡与时间双轨取大值（时间压力，学雨中冒险） */
-function stageHpK(){ return 0.85 + 0.154 * ((G.stage || 1) - 1); }
+function stageHpK(){ return 0.85 + 0.42 * ((G.stage || 1) - 1); }   /* v0.20.6：关6 = 2.95 */
 function diffK(){
   const stageK = 1 + 0.06 * ((G.stage || 1) - 1);
   const t = G.stageTime || 0;
@@ -1178,12 +1184,12 @@ const PASSIVES = [
     apply:function(){ G.mods.knock += 0.15; } },
   { id:'novaheal',  school:'qi',       name:'罡体', max:3, desc:'冲击每命中回气血 0.25',
     apply:function(){ G.mods.novaheal += 0.25; } },
-  { id:'crit',      school:'sword',    name:'剑心', max:3, desc:'暴击率 +6%（暴击 ×1.8）',
-    apply:function(){ G.mods.crit += 0.06; } },
-  { id:'back',      school:'sword',    name:'追魂', max:3, desc:'飞剑折返 +1 次',
-    apply:function(){ G.mods.back += 1; } },
+  { id:'swhome',    school:'sword',    name:'缠魂', max:3, desc:'追踪转向 +20%、锁敌 +50 像素',
+    apply:function(){ G.mods.swhome += 1; } },
   { id:'swordextra',school:'sword',    name:'剑域', max:3, desc:'飞剑 +1 把，伤害 -8%',
-    apply:function(){ G.mods.swordextra += 1; G.mods.swordmul *= 0.92; } }
+    apply:function(){ G.mods.swordextra += 1; G.mods.swordmul *= 0.92; } },
+  { id:'swpierce',  school:'sword',    name:'锐意', max:3, desc:'飞剑穿透 +1 层',
+    apply:function(){ G.mods.swpierce += 1; } }
 ];
 
 /* ================= 突破表（5 层小成 / 8 层大成） ================= */
@@ -1226,49 +1232,21 @@ const BREAK = {
   },
   sword: {
     small:[
-      { id:'sw_rain', name:'剑雨', desc:'每次 +2 剑，扇形更大' },
-      { id:'sw_return', name:'回锋', desc:'飞剑飞到尽头折返一次' }
+      { id:'sw_split', name:'分光', desc:'命中分裂副剑：55% 伤害、自带追踪，每剑最多 2 次' },
+      { id:'sw_trace', name:'剑痕', desc:'飞剑经过处留剑气残痕，踩到持续受伤' }
     ],
-    big:{ id:'sw_all', name:'万剑归宗', desc:'每 4 秒 12 剑环射' },
-    full:{ id:'sw_full', name:'一念千剑', desc:'每次 +1 剑、穿透 +2，本门伤害 +40%' },
-    dao:{ id:'sw_dao', name:'剑破虚空', desc:'本门伤害 +60%、出招 −15%，每次再 +2 剑、穿透 +4，环射间隔 −35%' }
+    big:{ id:'sw_all', name:'御剑周天', desc:'每 4 秒 12 剑环身射出，绕一圈从外侧扫回' },
+    full:{ id:'sw_full', name:'剑心通明', desc:'追踪不再有转向额度上限，转向 +60%、锁敌 600 像素' },
+    dao:{ id:'sw_dao', name:'万剑朝宗', desc:'击杀时从尸体爆出一把追踪飞剑' }
   }
 };
 
-/* 混修：两门都到 4 层 */
-const MIX_BREAK = [
-  { id:'mx_th_fire', a:'thunder', b:'talisman', name:'焚雷', desc:'雷击带灼烧，烧死的再引一道雷' },
-  { id:'mx_th_ice',  a:'thunder', b:'frost',    name:'霜雷', desc:'雷击带减速，被减速的多挨一跳' },
-  { id:'mx_th_qi',   a:'thunder', b:'qi',       name:'雷罡震', desc:'每跳落点附带小冲击（35%）' },
-  { id:'mx_th_sw',   a:'thunder', b:'sword',    name:'雷剑', desc:'每次雷击同时射一轮飞剑' },
-  { id:'mx_fu_ice',  a:'talisman', b:'frost',   name:'冰火', desc:'符箓先冻再烧，灼烧 +50%' },
-  { id:'mx_fu_qi',   a:'talisman', b:'qi',      name:'炎爆', desc:'符箓命中点爆炸，半径 70' },
-  { id:'mx_fu_sw',   a:'talisman', b:'sword',   name:'焚剑', desc:'飞剑带灼烧，穿透 +3' },
-  { id:'mx_ice_qi',  a:'frost', b:'qi',         name:'寒罡', desc:'冲击带 2 秒减速，冰面翻倍' },
-  { id:'mx_ice_sw',  a:'frost', b:'sword',      name:'霜刃', desc:'飞剑沿途留下冰面' },
-  { id:'mx_qi_sw',   a:'qi', b:'sword',         name:'罡剑', desc:'飞剑每 5 次命中放一次小冲击' }
-];
-
-/* 混修大成：两门都到 10 层，小成效果再强化一档 */
-const MIX_DAO = [
-  { id:'mz_th_fire', a:'thunder', b:'talisman', name:'天火雷劫', desc:'灼烧翻倍，烧死的引爆半径更大' },
-  { id:'mz_th_ice',  a:'thunder', b:'frost',    name:'玄冰紫电', desc:'被减速的目标多挨两跳雷' },
-  { id:'mz_th_qi',   a:'thunder', b:'qi',       name:'九霄震雷', desc:'每跳落点冲击更大更痛' },
-  { id:'mz_th_sw',   a:'thunder', b:'sword',    name:'雷霆剑狱', desc:'雷击同时多射一轮飞剑' },
-  { id:'mz_fu_ice',  a:'talisman', b:'frost',   name:'冰火两重天', desc:'冰火易伤再提一档' },
-  { id:'mz_fu_qi',   a:'talisman', b:'qi',      name:'赤炎爆狱', desc:'爆炸半径与伤害大幅提升' },
-  { id:'mz_fu_sw',   a:'talisman', b:'sword',   name:'焚天剑阵', desc:'飞剑灼烧翻倍，穿透再 +3' },
-  { id:'mz_ice_qi',  a:'frost', b:'qi',         name:'玄冰罡壁', desc:'冲击减速更久，冰面更广' },
-  { id:'mz_ice_sw',  a:'frost', b:'sword',      name:'冰霜剑冢', desc:'飞剑留下的冰面更大更滑' },
-  { id:'mz_qi_sw',   a:'qi', b:'sword',         name:'罡风剑界', desc:'飞剑命中 3 次即放冲击' }
-];
-
 /* ================= 敌人基础 ================= */
 const EDEF = {
-  walker: { hp:12, spd:104, dmg:22, r:12, xp:0.7 },
-  runner: { hp:8, spd:118, dmg:13, r:10, xp:0.7 },
-  tank:   { hp:46, spd:91, dmg:42, r:18, xp:2.4 },
-  mage:   { hp:13, spd:96, dmg:17, r:12, xp:1.3 }
+  walker: { hp:10, spd:104, dmg:22, r:12, xp:0.7 },
+  runner: { hp:7, spd:118, dmg:13, r:10, xp:0.7 },
+  tank:   { hp:40, spd:91, dmg:42, r:18, xp:2.4 },
+  mage:   { hp:11, spd:96, dmg:17, r:12, xp:1.3 }
 };
 
 /* ================= 全局状态 ================= */
@@ -1277,7 +1255,7 @@ const G = {
   stage:1, sect:null, sectIdx:0,
   time:0, stageTime:0, kills:0, score:0, doubled:false, revivesUsed:0,
   player:null, zombies:[], bullets:[], ebull: [], gems:[], particles:[], bolts:[], novae:[], warns:[], blasts:[],
-  impacts: [],
+  impacts: [], fx:[], fxFlash:0, fxFlashC:'#FFFFFF', fxLines:0,
   decals:[], cam:{ x:0, y:0 }, boss:null, gateOn:false,
   spawnT:0, zid:1, shake:0, hitFlash:0,
   mods:null, hordeDone:{}, upgradesTaken:{}, pendingLevels:0, dir:null,
@@ -1289,7 +1267,7 @@ function resetMods(){
   G.mods = { dmg:1, cd:1, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
     lifesteal:0, chain:0, electrify:0, boltpool:0, burnmul:0, boom:0, burntime:0,
     frostslow:0, frostamp:0, iceground:0, novar:0, knock:0, novaheal:0,
-    crit:0, back:0, swordextra:0, swordmul:1 };
+    crit:0, back:0, swordextra:0, swordmul:1, swhome:0, swpierce:0, swinf:0 };
 }
 
 /* ================= 开局 / 关卡 ================= */
@@ -1307,7 +1285,7 @@ function newPlayer(){
     hp: CFG.playerMaxHp, maxHp: CFG.playerMaxHp, speed: CFG.playerSpeed,
     level: 1, xp: 0, xpNeed: Math.round(5 + 1 * 10),
     weapons: startWeapons(), cds: startCds(),
-    br: { small:{}, big:{}, full:{}, dao:{}, mix:[], mixdao:[], final:{}, gui:0, mixState:'', choiceSkip:0 },
+    br: { small:{}, big:{}, full:{}, dao:{}, final:{} },
     sub: null, dao: 0, focus: (G.pickWeapon || 'sword'),
     inv: 1.2, face: 1, regenAcc: 0,
     sdx: 0, sdy: 0, burnT: 0, chillT: 0, burnTick: 0
@@ -1315,7 +1293,7 @@ function newPlayer(){
 }
 function xpNeedOf(lv){
   /* v0.19.3：前期便宜、后期陡，让开局两级来得快、后段自然收敛 */
-  return Math.round(4 + 13 * Math.pow(lv, 1.22));
+  return Math.round(4 + 13 * Math.pow(lv, 1.30));
 }
 
 function startRun(){
@@ -1337,6 +1315,7 @@ function startStage(){
 
   G.zombies = []; G.bullets = []; G.ebull = []; G.gems = []; G.particles = [];
   G.bolts = []; G.novae = []; G.warns = []; G.blasts = []; G.decals = []; G.impacts = []; G.zones = [];
+G.fx = []; G.fxFlash = 0; G.fxLines = 0;
   G.spawnT = 0; G.zid = 1; G.shake = 0; G.hitFlash = 0;
   G.hitstop = 0; G.flashW = 0; G.combo = 0; G.comboT = 0; G.texts = []; G.trail = [];
   G.hordeDone = {}; G.gateOn = false; G.boss = null;
@@ -1369,7 +1348,7 @@ function hideAllOverlays(){
 
 function spawnBoss(){
   const s = G.sect;
-  const hp = (CFG.bossBaseHp + G.stage * CFG.bossHpPerStage) * bossTier(G.stage);
+  const hp = CFG.bossBaseHp * Math.pow(CFG.bossHpMul, (G.stage || 1) - 1) * bossTier(G.stage);
   const boss = {
     id: G.zid++, boss:true, type:'boss',
     x: G.altarX, y: G.altarY - 30, r: 34,
@@ -1466,6 +1445,494 @@ function nearestZombie(x, y, range, exclude){
   return best;
 }
 
+/* 飞剑追踪：一次只锁一个目标，目标死掉或跑远才换 */
+function pickHomingTarget(b){
+  if(b.tgtId != null){
+    for(let i = 0; i < G.zombies.length; i++){
+      const z = G.zombies[i];
+      if(z.id === b.tgtId){
+        const lr = 320 + 50 * G.mods.swhome + (G.mods.swinf ? 280 : 0);
+        if(!z.dead && !z.idle && dist2(b.x, b.y, z.x, z.y) < lr * lr) return z;
+        break;
+      }
+    }
+    b.tgtId = null;
+  }
+  const lockR = 320 + 50 * G.mods.swhome + (G.mods.swinf ? 280 : 0);
+  const t = nearestZombie(b.x, b.y, lockR, b.hit);
+  if(t) b.tgtId = t.id;
+  return t;
+}
+
+/* ============ v0.21 炫光特效层 FX ============
+   统一管理 8 种特效：环 ring / 火花 spark / 斩击 slash / 地裂 crack /
+   光柱 pillar / 符阵 rune / 余烬 ember / 碎冰 shard
+   总量封顶 240，超出丢最老的，手机端不会被特效拖住 */
+function fxAdd(o){
+  if(!G.fx) G.fx = [];
+  G.fx.push(o);
+  if(G.fx.length > 240) G.fx.splice(0, G.fx.length - 240);
+}
+function fxCount(kind){
+  if(!G.fx) return 0;
+  let n = 0;
+  for(let i = 0; i < G.fx.length; i++) if(G.fx[i].k === kind) n++;
+  return n;
+}
+const FX = {
+  ring(x, y, r, c, o){
+    o = o || {};
+    /* 环是最容易视觉过载的一类：同屏超过 8 个就不再追加 */
+    if(G.fx){
+      let ringN = 0;
+      for(let i = 0; i < G.fx.length; i++) if(G.fx[i].k === 'ring') ringN++;
+      if(ringN >= 8 && !o.force) return;
+    }
+    fxAdd({ k:'ring', x:x, y:y, r:r, c:c || '#FFFFFF', t:0, ttl:o.ttl || 0.42, w:o.w || 1, fill:o.fill !== false });
+  },
+  spark(x, y, n, c, spd, size, life){
+    const cnt = Math.max(1, Math.round(n * (CFG.fxQ || 1)));
+    for(let i = 0; i < cnt; i++){
+      const a = Math.random() * Math.PI * 2, sp = (spd || 200) * (0.35 + Math.random() * 0.9);
+      fxAdd({ k:'spark', x:x, y:y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp, c:c || '#FFFFFF',
+        t:0, ttl:(life || 0.5) * (0.7 + Math.random() * 0.6), r:(size || 2.4) * (0.7 + Math.random() * 0.7) });
+    }
+  },
+  /* 斩击：一道带弧度的白刃 + 元素色外辉 */
+  slash(x, y, ang, len, c, o){
+    o = o || {};
+    fxAdd({ k:'slash', x:x, y:y, a:ang, L:len || 46, c:c || '#FFFFFF', t:0,
+      ttl:o.ttl || 0.24, bend:(Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.55), w:o.w || 1 });
+  },
+  /* 地裂：从落点向外几条折线，短暂留在地上 */
+  crack(x, y, r, c, n){
+    const cnt = n || 6, arms = [];
+    for(let i = 0; i < cnt; i++){
+      const a = (Math.PI * 2 / cnt) * i + Math.random() * 0.5;
+      const pts = [{ x:0, y:0 }];
+      let px = 0, py = 0, aa = a;
+      const seg = 2 + ((Math.random() * 2) | 0);
+      for(let j = 1; j <= seg; j++){
+        const d = (r / seg) * (0.55 + Math.random() * 0.45);
+        aa += (Math.random() - 0.5) * 1.0;
+        px += Math.cos(aa) * d; py += Math.sin(aa) * d;
+        pts.push({ x:px, y:py });
+      }
+      arms.push(pts);
+    }
+    fxAdd({ k:'crack', x:x, y:y, arms:arms, c:c || '#C4B5FD', t:0, ttl:1.05 });
+  },
+  /* 光柱：自下而上的窄光带 */
+  pillar(x, y, h, c, w, o){
+    o = o || {};
+    fxAdd({ k:'pillar', x:x, y:y, h:h || 220, c:c || '#FFFFFF', w:w || 18, t:0, ttl:o.ttl || 0.55 });
+  },
+  /* 符阵：旋转的多边形法阵，用于突破 / 大招 */
+  rune(x, y, r, c, ttl, n){
+    fxAdd({ k:'rune', x:x, y:y, r:r || 90, c:c || '#FDE68A', t:0, ttl:ttl || 1.1,
+      n:n || 6, spin:(Math.random() < 0.5 ? 1 : -1) });
+  },
+  /* 余烬：向上飘并左右摆动的火星 */
+  ember(x, y, n, c){
+    const cnt = Math.max(1, Math.round(n * (CFG.fxQ || 1)));
+    for(let i = 0; i < cnt; i++){
+      fxAdd({ k:'ember', x:x + (Math.random() - 0.5) * 22, y:y + (Math.random() - 0.5) * 14,
+        vx:(Math.random() - 0.5) * 46, vy:-40 - Math.random() * 70, c:c || '#FFB067', t:0,
+        ttl:0.5 + Math.random() * 0.7, r:1.4 + Math.random() * 1.8, ph:Math.random() * 6.28 });
+    }
+  },
+  /* 碎冰：菱形晶片旋转飞出 */
+  shard(x, y, n, c){
+    const cnt = Math.max(1, Math.round(n * (CFG.fxQ || 1)));
+    for(let i = 0; i < cnt; i++){
+      const a = Math.random() * Math.PI * 2, sp = 90 + Math.random() * 190;
+      fxAdd({ k:'shard', x:x, y:y, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp,
+        c:c || '#DCF4FF', t:0, ttl:0.42 + Math.random() * 0.4,
+        r:2.2 + Math.random() * 3.4, rot:Math.random() * 6.28, vr:(Math.random() - 0.5) * 14 });
+    }
+  },
+  /* 八卦阵：贴地的法阵 —— 太极 + 八组卦爻 + 双层环，起手由内向外展开 */
+  bagua(x, y, r, c, c2, o){
+    o = o || {};
+    if(fxCount('bagua') >= 3) return;
+    fxAdd({ k:'bagua', x:x, y:y, r:Math.min(r || 160, 470), c:c || '#6FE3C8', c2:c2 || '#FDE68A',
+      t:0, ttl:o.ttl || 0.7, dir:(Math.random() < 0.5 ? 1 : -1), big:!!o.big });
+  },
+  /* 冲击波：边缘不规则、带透视椭圆，扩张时才有「空气被撕开」的感觉 */
+  shock(x, y, r, c, o){
+    o = o || {};
+    const n = 20, pts = [];
+    for(let i = 0; i < n; i++) pts.push(0.84 + Math.random() * 0.3);
+    fxAdd({ k:'shock', x:x, y:y, r:r || 120, c:c || '#FFFFFF', pts:pts, t:0,
+      ttl:o.ttl || 0.44, w:o.w || 1 });
+  },
+  /* 火舌：从落点向外炸开的三角火片 */
+  flame(x, y, n, r, c){
+    if(fxCount('flame') >= 10) return;
+    const cnt = Math.max(3, Math.round((n || 9) * (CFG.fxQ || 1)));
+    const seeds = [];
+    for(let i = 0; i < cnt; i++) seeds.push({ a: Math.random() * Math.PI * 2, s: 0.6 + Math.random() * 0.7 });
+    fxAdd({ k:'flame', x:x, y:y, r:r || 34, c:c || '#FB923C', seeds:seeds, t:0, ttl:0.34 });
+  },
+  /* 冰棱：原地绽开的尖锐冰晶 */
+  ice(x, y, n, r, c){
+    if(fxCount('ice') >= 10) return;
+    const cnt = Math.max(3, Math.round((n || 7) * (CFG.fxQ || 1)));
+    const seeds = [];
+    for(let i = 0; i < cnt; i++) seeds.push({ a: Math.random() * Math.PI * 2, s: 0.6 + Math.random() * 0.8 });
+    fxAdd({ k:'ice', x:x, y:y, r:r || 26, c:c || '#A5E8FF', seeds:seeds, t:0, ttl:0.4 });
+  },
+  /* 剑气：横向拉长的白色光条，御剑命中用 */
+  streak(x, y, ang, len, c, o){
+    o = o || {};
+    if(fxCount('streak') >= 14) return;
+    fxAdd({ k:'streak', x:x, y:y, a:ang, L:len || 60, c:c || '#FFFFFF', t:0, ttl:o.ttl || 0.2, w:o.w || 1 });
+  },
+  /* 打包：环 + 火花 + 屏幕元素闪 + 微震，一次给足手感 */
+  burst(x, y, c, pow, o){
+    pow = pow || 1;
+    o = o || {};
+    if(pow > 0.85) this.ring(x, y, 20 * pow + 10, c, { ttl:0.3 + 0.1 * pow, w:0.6 + 0.4 * pow });
+    this.spark(x, y, Math.round(4 + 10 * pow), c, 160 + 140 * pow, 1.8 + 1.1 * pow, 0.36 + 0.2 * pow);
+    if(!o.quiet){
+      G.fxFlashC = c; G.fxFlash = Math.max(G.fxFlash || 0, 0.10 + 0.16 * pow);
+      G.shake = Math.max(G.shake, 1.4 + 2.6 * pow);
+    }
+  }
+};
+
+/* 特效更新：纯数据运算，不放绘制里 */
+function updateFx(dt){
+  if(G.fxFlash > 0) G.fxFlash = Math.max(0, G.fxFlash - dt * 3.2);
+  if(G.fxLines > 0) G.fxLines = Math.max(0, G.fxLines - dt * 4.4);
+  if(!G.fx || !G.fx.length) return;
+  for(let i = G.fx.length - 1; i >= 0; i--){
+    const f = G.fx[i];
+    f.t += dt;
+    if(f.t >= f.ttl){ G.fx.splice(i, 1); continue; }
+    if(f.k === 'spark'){
+      f.x += f.vx * dt; f.y += f.vy * dt;
+      f.vx *= 1 - 3.6 * dt; f.vy = f.vy * (1 - 3.6 * dt) + 24 * dt;
+    } else if(f.k === 'ember'){
+      f.x += (f.vx + Math.sin(f.t * 9 + f.ph) * 26) * dt;
+      f.y += f.vy * dt; f.vy += 26 * dt;
+    } else if(f.k === 'shard'){
+      f.x += f.vx * dt; f.y += f.vy * dt;
+      f.vx *= 1 - 2.4 * dt; f.vy = f.vy * (1 - 2.4 * dt) + 120 * dt;
+      f.rot += f.vr * dt;
+    }
+  }
+}
+
+/* 地面层：裂纹、法阵底座（画在追兵脚下之前） */
+function drawFxFloor(){
+  if(!G.fx) return;
+  for(let i = 0; i < G.fx.length; i++){
+    const f = G.fx[i];
+    if(f.k !== 'crack' && f.k !== 'rune' && f.k !== 'bagua') continue;
+    const a = 1 - f.t / f.ttl;
+    if(f.k === 'crack'){
+      ctx.lineCap = 'round';
+      for(let pass = 0; pass < 2; pass++){
+        ctx.strokeStyle = pass ? hexA(f.c, a * 0.26) : 'rgba(6,8,14,' + (a * 0.5) + ')';
+        ctx.lineWidth = pass ? 1.1 : 2.8;
+        for(let j = 0; j < f.arms.length; j++){
+          const arm = f.arms[j];
+          ctx.beginPath();
+          ctx.moveTo(f.x + arm[0].x, f.y + arm[0].y);
+          for(let m = 1; m < arm.length; m++) ctx.lineTo(f.x + arm[m].x, f.y + arm[m].y);
+          ctx.stroke();
+        }
+      }
+    } else if(f.k === 'rune'){
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(1, 0.52);
+      ctx.rotate(f.t * 2.2 * f.spin);
+      ctx.strokeStyle = hexA(f.c, a * 0.75);
+      ctx.lineWidth = 2.4;
+      const grow = Math.min(1, f.t * 5);
+      for(let ring = 0; ring < 2; ring++){
+        const rr = f.r * grow * (ring ? 0.66 : 1);
+        ctx.beginPath();
+        for(let k = 0; k <= f.n; k++){
+          const ang = (Math.PI * 2 / f.n) * k;
+          const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
+          if(k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = hexA(f.c, a * 0.35);
+      ctx.lineWidth = 1.4;
+      for(let k = 0; k < f.n; k++){
+        const ang = (Math.PI * 2 / f.n) * k;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(ang) * f.r * grow, Math.sin(ang) * f.r * grow);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if(f.k === 'bagua'){
+      const grow = Math.min(1, f.t * 5);
+      const R = f.r * grow;
+      const bpr = f.t / f.ttl;
+      const fade = 1 - bpr;
+      const spin = f.t * 0.85 * f.dir;
+      const sp = f.big ? 1.35 : 1;
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.scale(1, 0.6);
+      ctx.lineCap = 'square';
+      /* 底面微光：让阵从地面上「浮」起来 */
+      ctx.fillStyle = hexA(f.c, 0.09 * fade);
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+      /* 双层法环 */
+      ctx.strokeStyle = hexA(f.c, 0.8 * fade);
+      ctx.lineWidth = 4.6 * sp;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = hexA(f.c2, 0.55 * fade);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.965, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = hexA(f.c, 0.4 * fade);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.5, 0, Math.PI * 2); ctx.stroke();
+      /* 外圈刻度：24 道短线，法阵的「量角器」感 */
+      ctx.strokeStyle = hexA(f.c2, 0.45 * fade);
+      ctx.lineWidth = 1.2;
+      for(let t = 0; t < 24; t++){
+        const ta = spin * 0.4 + (Math.PI * 2 / 24) * t;
+        const r1 = R * 0.905, r2 = R * (t % 3 === 0 ? 0.865 : 0.888);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(ta) * r1, Math.sin(ta) * r1);
+        ctx.lineTo(Math.cos(ta) * r2, Math.sin(ta) * r2);
+        ctx.stroke();
+      }
+      /* 八组三爻卦象 */
+      const pats = [[1,1,1],[0,0,0],[1,0,0],[0,1,1],[0,1,0],[1,0,1],[0,0,1],[1,1,0]];
+      const br = R * 0.78, hw = Math.min(R * 0.125, 46), gy = Math.min(R * 0.042, 16);
+      const lw = Math.min(Math.max(2.6, R * 0.032), 12);
+      for(let i = 0; i < 8; i++){
+        const pulse = 0.78 + 0.22 * Math.sin(f.t * 7 + i * 1.3);
+        ctx.save();
+        ctx.rotate(spin + (Math.PI * 2 / 8) * i + Math.PI);
+        ctx.translate(0, -br);
+        const pat = pats[i];
+        for(let k = 0; k < 3; k++){
+          const yy = (k - 1) * gy * 2;
+          const seg = (x1, x2) => {
+            /* 外发光 */
+            ctx.strokeStyle = hexA(f.c2, 0.16 * pulse * fade);
+            ctx.lineWidth = lw * 3.2;
+            ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke();
+            /* 实线 */
+            ctx.strokeStyle = hexA(f.c2 === '#FDE68A' ? '#FFE9A3' : f.c2, pulse * fade);
+            ctx.lineWidth = lw;
+            ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x2, yy); ctx.stroke();
+          };
+          if(pat[k]) seg(-hw, hw);
+          else { seg(-hw, -hw * 0.24); seg(hw * 0.24, hw); }
+        }
+        ctx.restore();
+      }
+      /* 太极双鱼 */
+      const tr = R * 0.33;
+      if(tr > 2){
+        ctx.save();
+        ctx.rotate(-spin * 1.5);
+        ctx.fillStyle = 'rgba(10,22,26,' + (0.5 * fade) + ')';
+        ctx.beginPath(); ctx.arc(0, 0, tr, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hexA('#FFF3C9', 0.92 * fade);
+        ctx.beginPath(); ctx.arc(0, 0, tr, -Math.PI / 2, Math.PI / 2); ctx.fill();
+        ctx.fillStyle = hexA('#0F3B36', 0.92 * fade);
+        ctx.beginPath(); ctx.arc(0, 0, tr, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+        ctx.fillStyle = hexA('#0F3B36', 0.92 * fade);
+        ctx.beginPath(); ctx.arc(0, -tr * 0.5, tr * 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = hexA('#FFF3C9', 0.95 * fade);
+        ctx.beginPath(); ctx.arc(0, tr * 0.5, tr * 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(6,12,18,' + (0.7 * fade) + ')';
+        ctx.beginPath(); ctx.arc(0, -tr * 0.5, tr * 0.15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(6,12,18,' + (0.7 * fade) + ')';
+        ctx.beginPath(); ctx.arc(0, tr * 0.5, tr * 0.15, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = hexA(f.c2, 0.55 * fade);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(0, 0, tr, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.lineCap = 'round';
+      ctx.restore();
+    }
+  }
+}
+
+/* 前景层：环、火花、斩击、光柱、余烬、碎冰 */
+function drawFx(){
+  if(!G.fx) return;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for(let i = 0; i < G.fx.length; i++){
+    const f = G.fx[i];
+    const pr = f.t / f.ttl, a = 1 - pr;
+    if(f.k === 'spark'){
+      ctx.globalAlpha = a * 0.32;
+      ctx.fillStyle = f.c;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.8, 0, Math.PI * 2); ctx.fill();
+    } else if(f.k === 'ring'){
+      const R = f.r * (0.42 + pr * 0.92);
+      const lw = Math.max(0.4, (10 * a + 2) * f.w);
+      if(f.fill){
+        ctx.globalAlpha = a * 0.085;
+        ctx.fillStyle = f.c;
+        ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = a * 0.42;
+      ctx.strokeStyle = f.c; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = a * 0.62;
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = Math.max(0.5, lw * 0.2);
+      ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, Math.PI * 2); ctx.stroke();
+    } else if(f.k === 'slash'){
+      const L = f.L * (0.55 + pr * 0.7);
+      ctx.save();
+      ctx.translate(f.x, f.y);
+      ctx.rotate(f.a);
+      ctx.globalAlpha = a * 0.75;
+      ctx.strokeStyle = f.c;
+      ctx.lineWidth = 7 * a * f.w + 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-L * 0.5, -L * 0.16);
+      ctx.quadraticCurveTo(0, L * f.bend, L * 0.5, L * 0.16);
+      ctx.stroke();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.4 * a * f.w + 0.6;
+      ctx.beginPath();
+      ctx.moveTo(-L * 0.5, -L * 0.16);
+      ctx.quadraticCurveTo(0, L * f.bend, L * 0.5, L * 0.16);
+      ctx.stroke();
+      ctx.restore();
+    } else if(f.k === 'pillar'){
+      /* 自下而上「长」出来，外层宽而淡、内芯窄而亮 */
+      const grow = Math.min(1, f.t * 7);
+      const hh = f.h * grow;
+      const y1 = f.y - hh;
+      const wOut = f.w * 2.2 * (0.7 + 0.5 * (1 - pr));
+      const wIn = f.w * 0.5;
+      const gOut = ctx.createLinearGradient(0, f.y, 0, y1);
+      gOut.addColorStop(0, hexA(f.c, a * 0.5));
+      gOut.addColorStop(0.55, hexA(f.c, a * 0.2));
+      gOut.addColorStop(1, hexA(f.c, 0));
+      ctx.fillStyle = gOut;
+      ctx.fillRect(f.x - wOut * 0.5, y1, wOut, hh);
+      const gIn = ctx.createLinearGradient(0, f.y, 0, y1);
+      gIn.addColorStop(0, hexA('#FFFFFF', a * 0.85));
+      gIn.addColorStop(0.6, hexA('#FFFFFF', a * 0.3));
+      gIn.addColorStop(1, hexA('#FFFFFF', 0));
+      ctx.fillStyle = gIn;
+      ctx.fillRect(f.x - wIn * 0.5, y1, wIn, hh);
+      ctx.fillStyle = hexA('#FFFFFF', a * 0.55);
+      ctx.beginPath(); ctx.arc(f.x, y1, f.w * 0.3 * a + 0.6, 0, Math.PI * 2); ctx.fill();
+    } else if(f.k === 'shock'){
+      const gg = Math.pow(pr, 0.5);
+      const R = f.r * (0.2 + gg);
+      const path = () => {
+        ctx.beginPath();
+        for(let j = 0; j < f.pts.length; j++){
+          const ang = (Math.PI * 2 / f.pts.length) * j;
+          const rj = R * f.pts[j];
+          const px = f.x + Math.cos(ang) * rj, py = f.y + Math.sin(ang) * rj * 0.62;
+          if(j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      };
+      /* 宽晕 → 主体 → 白锋：同一圈画三遍，出「发光气浪」而不是双环轮胎 */
+      ctx.globalAlpha = a * 0.10;
+      ctx.strokeStyle = f.c; ctx.lineWidth = 30 * f.w * a + 2;
+      path(); ctx.stroke();
+      ctx.globalAlpha = a * 0.34;
+      ctx.lineWidth = 6 * f.w * a + 1.2;
+      path(); ctx.stroke();
+      ctx.globalAlpha = a * 0.5;
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.4;
+      path(); ctx.stroke();
+    } else if(f.k === 'flame'){
+      const puff = Math.sin(Math.min(1, pr * 1.7) * Math.PI * 0.5);
+      for(let j = 0; j < f.seeds.length; j++){
+        const sd = f.seeds[j];
+        const len = f.r * (0.55 + 0.9 * sd.s) * puff;
+        const wid = f.r * 0.32 * sd.s * (1 - pr * 0.75) + 0.4;
+        const ca = Math.cos(sd.a), sa = Math.sin(sd.a), nx = -sa, ny = ca;
+        const bx = f.x + ca * f.r * 0.16, by = f.y + sa * f.r * 0.16;
+        const tx = f.x + ca * len, ty = f.y + sa * len;
+        ctx.globalAlpha = a * 0.92;
+        const g = ctx.createLinearGradient(bx, by, tx, ty);
+        g.addColorStop(0, hexA('#FFFFFF', 0.95));
+        g.addColorStop(0.4, hexA(f.c, 0.85));
+        g.addColorStop(1, hexA(f.c, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(bx + nx * wid, by + ny * wid);
+        ctx.quadraticCurveTo(bx + ca * len * 0.55 + nx * wid * 1.2, by + sa * len * 0.55 + ny * wid * 1.2, tx, ty);
+        ctx.quadraticCurveTo(bx + ca * len * 0.55 - nx * wid * 1.2, by + sa * len * 0.55 - ny * wid * 1.2, bx - nx * wid, by - ny * wid);
+        ctx.closePath(); ctx.fill();
+      }
+    } else if(f.k === 'ice'){
+      const puff = Math.sin(Math.min(1, pr * 1.5) * Math.PI * 0.5);
+      for(let j = 0; j < f.seeds.length; j++){
+        const sd = f.seeds[j];
+        const len = f.r * (0.6 + 0.95 * sd.s) * puff;
+        const wid = f.r * 0.15 * sd.s * (1 - pr * 0.7) + 0.5;
+        const ca = Math.cos(sd.a), sa = Math.sin(sd.a), nx = -sa, ny = ca;
+        ctx.globalAlpha = a * 0.85;
+        const g = ctx.createLinearGradient(f.x, f.y, f.x + ca * len, f.y + sa * len);
+        g.addColorStop(0, hexA('#FFFFFF', 0.72));
+        g.addColorStop(0.5, hexA(f.c, 0.85));
+        g.addColorStop(1, hexA('#3FB6F0', 0.35));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(f.x + nx * wid, f.y + ny * wid);
+        ctx.lineTo(f.x + ca * len, f.y + sa * len);
+        ctx.lineTo(f.x - nx * wid, f.y - ny * wid);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = a * 0.5;
+      ctx.fillStyle = '#CFF4FF';
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.18 * (1 - pr) + 1, 0, Math.PI * 2); ctx.fill();
+    } else if(f.k === 'streak'){
+      const L = f.L * (0.6 + pr * 0.65);
+      ctx.save();
+      ctx.translate(f.x, f.y); ctx.rotate(f.a);
+      ctx.globalAlpha = a * 0.9;
+      const g = ctx.createLinearGradient(-L * 0.5, 0, L * 0.5, 0);
+      g.addColorStop(0, hexA(f.c, 0));
+      g.addColorStop(0.5, 'rgba(255,255,255,0.95)');
+      g.addColorStop(1, hexA(f.c, 0));
+      ctx.fillStyle = g;
+      const hh = (4.6 * a + 1.2) * (f.w || 1);
+      ctx.fillRect(-L * 0.5, -hh * 0.5, L, hh);
+      ctx.restore();
+    } else if(f.k === 'ember'){
+      ctx.globalAlpha = a * 0.9;
+      ctx.fillStyle = f.c;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.4 + a * 0.8), 0, Math.PI * 2); ctx.fill();
+    } else if(f.k === 'shard'){
+      ctx.save();
+      ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = hexA(f.c, 0.9);
+      ctx.beginPath();
+      ctx.moveTo(0, -f.r * 1.6); ctx.lineTo(f.r * 0.62, 0);
+      ctx.lineTo(0, f.r * 1.6); ctx.lineTo(-f.r * 0.62, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,' + (a * 0.9) + ')';
+      ctx.lineWidth = 0.9; ctx.stroke();
+      ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 function addParticles(x, y, n, color, spd, size){
   for(let i = 0; i < n; i++){
     const a = Math.random() * Math.PI * 2, s = spd * (0.4 + Math.random() * 0.8);
@@ -1514,13 +1981,13 @@ function makeZ(type, x, y, opts){
   const dk = diffK();
   const lvK = 1 + 0.12 * Math.max(0, ((G.player && G.player.level) || 1) - 1);
   const earlyK = (G.stage || 1) === 1 ? 0.78 : (G.stage || 1) === 2 ? 0.85 : 1;
-  const hpMul = (1 + prog * 0.12) * stageHpK();
+  const hpMul = (1 + prog * 0.22) * stageHpK();   /* v0.20.6：关内也跟着时间变厚 */
   const col = type === 'tank' ? s.dark : (type === 'runner' || type === 'mage' ? s.accent : s.color);
   const z = {
     id: G.zid++, type:type, x:x, y:y, r:d.r,
     hp: d.hp * hpMul, maxHp: d.hp * hpMul,
     spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + Math.random() * 0.12),
-    dmg: d.dmg * (1 + 0.12 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
+    dmg: d.dmg * (1 + 0.20 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
     color: col, dark: s.dark,
     atkCd: 0, shootCd: 1 + Math.random(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
     idle: !!opts.idle, dead: false, born: 0, wob: Math.random() * Math.PI * 2,
@@ -1700,6 +2167,7 @@ function bossWatch(dt){
 }
 
 function update(dt){
+  updateFx(dt);
   dirTick(dt);
   bossWatch(dt);
   if(G.state !== 'playing') return;
@@ -1791,9 +2259,41 @@ function update(dt){
     const b = G.bullets[i];
     if(b.fresh){ b.fresh = 0; } else { b.px = b.x; b.py = b.y; }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+    /* 飞剑追踪：朝锁定目标以 5.5 rad/s 转向，累计不超过 200° */
+    if(b.home > 0 && b.turnLeft > 0){
+      const t = pickHomingTarget(b);
+      if(t){
+        const cur = Math.atan2(b.vy, b.vx);
+        const want = Math.atan2(t.y - b.y, t.x - b.x);
+        let diff = want - cur;
+        while(diff > Math.PI) diff -= Math.PI * 2;
+        while(diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = b.home * dt;
+        let use = Math.max(-maxTurn, Math.min(maxTurn, diff));
+        const room = b.turnLeft;
+        if(Math.abs(use) > room * 1.0) use = Math.sign(use) * room;
+        b.turnLeft -= Math.abs(use);
+        if(Math.abs(use) > 0.0006){
+          const sp = Math.hypot(b.vx, b.vy);
+          const na = cur + use;
+          b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp;
+          b.curving = Math.min(0.3, b.curving + Math.abs(use) * 0.9);
+        }
+      }
+    }
+    if(b.curving > 0) b.curving = Math.max(0, b.curving - dt * 1.2);
+    /* 小成·剑痕：飞剑经过处留剑气残痕 */
+    if(b.kind === 'sword' && sB('sword') === 'sw_trace' && G.zones){
+      b.traceT = (b.traceT || 0) - dt;
+      if(b.traceT <= 0 && G.zones.length < 18){
+        b.traceT = 0.13;
+        G.zones.push({ x:b.x, y:b.y, r:17, kind:'strace', a:Math.atan2(b.vy, b.vx), t:0, ttl:1.2, tick:0.4, dmg:b.dmg * 0.18 });
+      }
+    }
     /* 拖尾采样 */
     if(!b.tr) b.tr = [];
-    if(!b.tr.length || Math.hypot(b.x - b.tr[0].x, b.y - b.tr[0].y) > 8){
+    const trGap = b.curving > 0.02 ? 4 : 8;
+    if(!b.tr.length || Math.hypot(b.x - b.tr[0].x, b.y - b.tr[0].y) > trGap){
       b.tr.unshift({ x:b.x, y:b.y });
       if(b.tr.length > (b.trMax || 8)) b.tr.pop();
     }
@@ -1819,13 +2319,13 @@ function update(dt){
         moveEntity(z, b.vx / kd * 5, b.vy / kd * 5, z.r);
         if(b.burn){
           z.burn = Math.max(z.burn, 2 + G.mods.burntime);
-          z.burnDmg = Math.max(z.burnDmg, b.burn * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (mxBig('mx_fu_ice') ? 2.2 : (mB('mx_fu_ice') ? 1.5 : 1)));
+          z.burnDmg = Math.max(z.burnDmg, b.burn * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (false ? 2.2 : (false ? 1.5 : 1)));
         }
         /* 突破：符法熔地 / 炎爆 / 冰系霜散 / 剑系霜刃 / 罡剑 */
         if(b.kind === 'talisman' && sB('talisman') === 'fu_melt' && G.zones && G.zones.length < 12){
           G.zones.push({ x:z.x, y:z.y, r:52, kind:'fire', t:0, ttl:3, tick:0.4, dmg:b.dmg * 0.25 });
         }
-        if(b.kind === 'talisman' && mB('mx_fu_qi')){ const fx = mxBig('mx_fu_qi'); reactAoE(b.x, b.y, fx ? 110 : 70, b.dmg * (fx ? 0.9 : 0.6), '#FF9A4D'); }
+        if(b.kind === 'talisman' && false){ const fx = false; reactAoE(b.x, b.y, fx ? 110 : 70, b.dmg * (fx ? 0.9 : 0.6), '#FF9A4D'); }
         if(b.kind === 'frost' && sB('frost') === 'ice_spread'){
           let n = 0;
           for(let q = 0; q < G.zombies.length && n < 2; q++){
@@ -1835,12 +2335,30 @@ function update(dt){
             o.slow = Math.max(o.slow || 0, 1.6); n++;
           }
         }
-        if(b.kind === 'sword' && mB('mx_ice_sw') && G.zones && G.zones.length < 12){
+        /* 小成·分光：命中后分裂一把副剑 */
+        if(b.kind === 'sword' && !b.sub && sB('sword') === 'sw_split' && (b.splits || 0) < 2){
+          b.splits = (b.splits || 0) + 1;
+          const stg = nearestZombie(b.x, b.y, 380, b.hit);
+          if(stg){
+            const sa = Math.atan2(stg.y - b.y, stg.x - b.x);
+            G.bullets.push({
+              x:b.x, y:b.y, px:b.x, py:b.y, fresh:1,
+              vx:Math.cos(sa) * 840, vy:Math.sin(sa) * 840,
+              dmg:b.dmg * 0.55, r:3.4, color:'#DCFFFF',
+              pierce:1 + G.mods.pierce, hit:[], life:0.85, lv:b.lv, trMax:10,
+              home:5.5 * (1 + 0.20 * G.mods.swhome) * (G.mods.swinf ? 1.6 : 1),
+              turnLeft:(G.mods.swinf ? Math.PI * 99 : Math.PI * 1.1), tgtId:stg.id, curving:0.1,
+              burn:b.burn || 0, slow:0, kind:'sword', sub:1, splits:2
+            });
+            FX.slash(b.x, b.y, sa, 34, '#DCFFFF', { ttl:0.16 });
+          }
+        }
+        if(b.kind === 'sword' && false && G.zones && G.zones.length < 12){
           G.zones.push({ x:z.x, y:z.y, r:40, kind:'ice', t:0, ttl:2, tick:0.4, dmg:0, slow:0.5 });
         }
-        if(b.kind === 'sword' && mB('mx_qi_sw')){
+        if(b.kind === 'sword' && false){
           G.swHit = (G.swHit || 0) + 1;
-          { const fx = mxBig('mx_qi_sw'); if(G.swHit % (fx ? 3 : 5) === 0) reactAoE(z.x, z.y, fx ? 90 : 70, (fx ? 45 : 30) * G.mods.dmg, '#F0A6FF'); }
+          { const fx = false; if(G.swHit % (fx ? 3 : 5) === 0) reactAoE(z.x, z.y, fx ? 90 : 70, (fx ? 45 : 30) * G.mods.dmg, '#F0A6FF'); }
         }
         if(b.slow){
           z.slow = Math.max(z.slow, b.slow);
@@ -1848,12 +2366,26 @@ function update(dt){
             G.zones.push({ x:z.x, y:z.y, r:26 * (1 + G.mods.iceground), kind:'ice', t:0, ttl:2.2, tick:0.4, dmg:0, slow:0.5 });
           }
         }
-        addParticles(b.x, b.y, 4, b.color, 110, 2);
-        if(b.hit.length > b.pierce){
-          if(sB('sword') === 'sw_return' && !b.rev){
-            b.rev = 1; b.vx = -b.vx * 1.1; b.vy = -b.vy * 1.1; b.hit = []; b.life = Math.max(b.life, 0.5);
-          } else removed = true;
+        /* v0.21：命中按流派给不同特效 */
+        if(b.kind === 'talisman'){
+          FX.burst(b.x, b.y, '#FF8A4C', 0.5 + 0.05 * (b.lv || 1));
+          FX.flame(b.x, b.y, 8, 24 + 3 * (b.lv || 1), '#FF7A2E');
+          FX.ember(b.x, b.y, 4 + (b.lv || 1), '#FFB067');
+          if((b.lv || 1) >= 5 && Math.random() < 0.35) FX.crack(b.x, b.y, 32, '#FF9A4D', 5);
+        } else if(b.kind === 'frost'){
+          FX.burst(b.x, b.y, '#BFEAFF', 0.42, { quiet:true });
+          FX.ice(b.x, b.y, 7, 22 + 2 * (b.lv || 1), '#7FE0FF');
+          FX.shard(b.x, b.y, 5 + (b.lv || 1), '#DCF4FF');
+          G.fxFlashC = '#BFEAFF'; G.fxFlash = Math.max(G.fxFlash, 0.06 + 0.02 * (b.lv || 1));
+        } else {
+          const ba = Math.atan2(b.vy, b.vx);
+          FX.slash(b.x, b.y, ba, 46 + 4 * (b.lv || 1), '#DCFFFF', { ttl:0.2 });
+          FX.streak(b.x, b.y, ba, 64 + 5 * (b.lv || 1), '#EAFBFF', { ttl:0.18 });
+          FX.burst(b.x, b.y, '#9FE8FF', 0.32, { quiet:true });
         }
+        addParticles(b.x, b.y, 4, b.color, 110, 2);
+        if(b.tgtId != null) b.tgtId = null;
+        if(b.hit.length > b.pierce) removed = true;
         break;
       }
     }
@@ -2009,7 +2541,9 @@ function update(dt){
   /* --- 刷怪：按秒数爬坡，越往后越密 --- */
   const tsec = G.stageTime;
   const runT = G.runT || 0;
-  const grace = runT < 8 ? 1.6 : runT < 18 ? 1.15 : 1;
+  /* v0.20.6：宽限期按「本关内时间」重置，越往后的关开局越紧 */
+  const gSpan = Math.max(5, 16 - 2 * ((G.stage || 1) - 1));
+  const grace = tsec < gSpan ? 1.9 : tsec < gSpan * 2 ? 1.35 : 1;
   const dk = diffK();
   const over = Math.max(0, dk - 1.3);
   /* 导演：看「场上这些血你几秒能清完」。太轻松就加压，打不动就减压，上下限卡死 */
@@ -2027,7 +2561,7 @@ function update(dt){
   /* 刷怪间隔：0 秒 1.30 → 30 秒 1.00 → 60 秒 0.80 → 90 秒 0.62 → 120 秒 0.48 → 150 秒 0.38 → 180 秒 0.30 */
   const sBase = Math.max(0.16, 1.06 - runT * 0.0026);
   /* 长老阶段：小兵不断，但同屏封 36、节奏放缓，别把玩家彻底堵死 */
-  const capZ = G.bossSpawned ? 120 : Math.min(200, 60 + Math.floor(runT / 4));
+  const capZ = G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(tsec * 0.45));
   let rate = Math.max(CFG.spawnMin * 0.55, sBase * grace / (1 + over * 0.55) / pressure);
   if(G.bossSpawned) rate = 0.54;
   G.spawnT -= dt;
@@ -2037,7 +2571,7 @@ function update(dt){
     const gap = capZ - G.zombies.length;
     let burst = Math.max(1, Math.min(16, Math.ceil(gap / 4)));
     if(G.bossSpawned) burst = Math.max(1, Math.min(5, burst));
-    if(runT < 12) burst = 1;
+    if(tsec < 6) burst = 1;
     for(let k = 0; k < burst; k++){
       const zk = spawnZombie();
       if(!zk) break;
@@ -2223,6 +2757,13 @@ function killBoss(z){
   G.novae.push({ x:z.x, y:z.y, r:260, t:0, c:'#FFFFFF' });
   G.flashW = 1; G.hitstop = 0.12;
   G.shake = 20;
+  /* v0.21：长老伏诛全屏演出 */
+  FX.rune(z.x, z.y, 230, '#FDE68A', 1.7, 8);
+  for(let r = 0; r < 6; r++) FX.pillar(z.x + (r - 2.5) * 42, z.y, 300 + r * 18, G.sect.accent, 16);
+  FX.spark(z.x, z.y, 42, '#FFFFFF', 380, 4, 0.7);
+  FX.crack(z.x, z.y, 150, '#FDE68A', 10);
+  FX.ring(z.x, z.y, 300, '#FFFFFF', { ttl:0.85, w:1.8 });
+  G.fxFlashC = '#FFF3C4'; G.fxFlash = 0.72; G.fxLines = 1;
   for(let i = 0; i < 3; i++) addParticles(z.x, z.y, 10, '#FFFFFF', 200 + i * 80, 3);
   const p = G.player;
   p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.4);
@@ -2240,19 +2781,28 @@ function fireBullets(id, st, target){
   const base = Math.atan2(target.y - p.y, target.x - p.x);
   let count = (st.count || 1) + (id === 'sword' ? G.mods.swordextra : 0);
   if(id === 'talisman' && sB('talisman') === 'fu_triple') count = Math.max(count, 3);
-  if(id === 'sword' && sB('sword') === 'sw_rain') count += 2;
-  const wide = (id === 'sword' && sB('sword') === 'sw_rain') ? 0.34 : 0.16;
+  const wide = 0.16;
+  const splitUsed = [];
   for(let i = 0; i < count; i++){
     const off = count === 1 ? 0 : (i - (count - 1) / 2) * 0.16;
     const a = base + (count === 1 ? 0 : (i - (count - 1) / 2) * wide) + (Math.random() - 0.5) * (st.spread || 0);
+    /* 剑雨：每把剑分头锁不同目标 */
+    let startTgt = null;
+    if(id === 'sword' && count > 1){
+      const t = nearestZombie(p.x, p.y, 620, splitUsed);
+      if(t){ splitUsed.push(t.id); startTgt = t.id; }
+    }
     G.bullets.push({
       x: p.x + Math.cos(a) * (p.r * 0.5), y: p.y + Math.sin(a) * (p.r * 0.5), px: p.x, py: p.y, fresh: 1,
       vx: Math.cos(a) * st.spd, vy: Math.sin(a) * st.spd,
-      dmg: st.dmg * (id === 'sword' ? G.mods.swordmul : 1), r: st.r || 4, color: st.color || '#B7F5FF',
-      pierce: (st.pierce || 0) + G.mods.pierce + (id === 'sword' ? G.mods.back : 0), hit: [], life: st.life || 1.1,
+      dmg: st.dmg * (id === 'sword' ? G.mods.swordmul * 0.88 : 1), r: st.r || 4, color: st.color || '#B7F5FF',
+      pierce: (st.pierce || 0) + G.mods.pierce + (id === 'sword' ? G.mods.swpierce : 0), hit: [], life: st.life || 1.1,
       lv: st.lv || 1, trMax: 8 + 2 * (st.lv || 1),
-      burn: (st.burn || 0) + ((id === 'sword' && mB('mx_fu_sw')) ? (mxBig('mx_fu_sw') ? 12 : 7) : 0),
-      slow: st.slow || (id === 'talisman' && mB('mx_fu_ice') ? (mxBig('mx_fu_ice') ? 3 : 2) : 0) || 0, kind: id
+      home: (id === 'sword' ? 5.5 * (1 + 0.20 * G.mods.swhome) * (G.mods.swinf ? 1.6 : 1) : 0),
+      turnLeft: id === 'sword' ? (G.mods.swinf ? Math.PI * 99 : Math.PI * 1.1) : 0,
+      tgtId: startTgt, curving: 0,
+      burn: (st.burn || 0) + ((id === 'sword' && false) ? (false ? 12 : 7) : 0),
+      slow: st.slow || (id === 'talisman' && false ? (false ? 3 : 2) : 0) || 0, kind: id
     });
   }
   Sfx.shoot();
@@ -2282,10 +2832,12 @@ function castChain(st){
     /* 小成·落雷 */
     if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * G.mods.dmg, '#C4B5FD');
     /* 混修·焚雷 / 霜雷 / 雷罡震 */
-    if(mB('mx_th_fire')){ z.burn = Math.max(z.burn, 2 + G.mods.burntime); z.burnDmg = Math.max(z.burnDmg, st.dmg * (mxBig('mx_th_fire') ? 0.45 : 0.25) * (1 + G.mods.burnmul)); }
-    if(mB('mx_th_ice')) z.slow = Math.max(z.slow || 0, mxBig('mx_th_ice') ? 3 : 2);
-    if(mB('mx_th_qi')){ const fx = mxBig('mx_th_qi'); reactAoE(z.x, z.y, fx ? 70 : 45, st.dmg * (fx ? 0.55 : 0.35) * G.mods.dmg, '#E9DCFF'); }
+    if(false){ z.burn = Math.max(z.burn, 2 + G.mods.burntime); z.burnDmg = Math.max(z.burnDmg, st.dmg * (false ? 0.45 : 0.25) * (1 + G.mods.burnmul)); }
+    if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
+    if(false){ const fx = false; reactAoE(z.x, z.y, fx ? 70 : 45, st.dmg * (fx ? 0.55 : 0.35) * G.mods.dmg, '#E9DCFF'); }
     addParticles(z.x, z.y, 5 + Math.round(12 * k), '#C4B5FD', 130 + 90 * k, 2 + 0.9 * k);
+    FX.burst(z.x, z.y, '#C4B5FD', 0.45 + 0.5 * k);
+    if(i === 0) FX.pillar(z.x, z.y, 210 + 90 * k, '#EEE7FF', 12 + 10 * k);
     G.impacts.push({ x:z.x, y:z.y - z.r * 0.3, c:'#E9DCFF', r:1.3 + 1.2 * k, t:0, ttl:0.22 });
     /* 高等级：落点炸开一圈电域（只给前 1~2 个落点，避免叠成一片） */
     if(k > 0.34 && i < (k > 0.6 ? 2 : 1) && G.novae.length < 6) G.novae.push({ x:z.x, y:z.y, r:28 + 24 * k, t:0, c:'#C4B5FD' });
@@ -2297,13 +2849,19 @@ function castChain(st){
     G.zones.push({ x:last.x, y:last.y, r:46, kind:'bolt', t:0, ttl:1.0 + G.mods.boltpool,
       tick:0.4, dmg:st.dmg * 0.35 });
   }
-  if(mB('mx_th_sw') && G.player.weapons.sword){
+  if(false && G.player.weapons.sword){
     const tg = nearestZombie(p.x, p.y, 460, []);
     if(tg) fireBullets('sword', WDEF.sword.stats(G.player.weapons.sword), tg);
   }
   if(pts.length > 1){
     G.bolts.push({ pts: pts, ttl: 0.2 + 0.1 * k, t: 0, k: k, hits: hits.slice(0, 1 + Math.round(2 * k)) });
     G.shake = Math.max(G.shake, 2 + 5 * k);
+    /* v0.21：整条链亮一次全屏，链够长就砸出地裂 */
+    G.fxFlashC = '#C4B5FD';
+    G.fxFlash = Math.max(G.fxFlash, 0.16 + 0.26 * k);
+    G.fxLines = Math.max(G.fxLines, 0.4 + 0.6 * k);
+    FX.ring(p.x, p.y, 40 + 22 * k, '#E9DCFF', { ttl:0.34, w:0.9, fill:false });
+    if(pts.length > 3) FX.crack(pts[pts.length - 1].x, pts[pts.length - 1].y, 40 + 34 * k, '#C4B5FD', 7);
   }
   Sfx.hit();
 }
@@ -2320,8 +2878,8 @@ function castNova(st){
     const z = G.zombies[i];
     if(!z || z.dead || z.idle) continue;   /* 连锁击杀会缩短数组，索引可能越界 */
     if(dist2(p.x, p.y, z.x, z.y) < R * R){
-      damageZombie(z, nd * G.mods.dmg, z.x - p.x, z.y - p.y, '#F0A6FF');
-      if(mB('mx_ice_qi')) z.slow = Math.max(z.slow || 0, mxBig('mx_ice_qi') ? 3 : 2);
+      damageZombie(z, nd * G.mods.dmg, z.x - p.x, z.y - p.y, '#8FF0D8');
+      if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
       if(bB('qi') === 'qi_body') z.stun = Math.max(z.stun || 0, 0.25);
       if(G.mods.knock > 0){
         const dd = Math.hypot(z.x - p.x, z.y - p.y) || 1;
@@ -2332,15 +2890,37 @@ function castNova(st){
     }
   }
   if(healed > 0) p.hp = Math.min(p.maxHp, p.hp + G.mods.novaheal * healed * (bB('qi') === 'qi_body' ? 3 : 1));
-  if(mB('mx_ice_qi') && G.zones && G.zones.length < 12){
+  if(false && G.zones && G.zones.length < 12){
     G.zones.push({ x:p.x, y:p.y, r:R * 0.8, kind:'ice', t:0, ttl:2.4, tick:0.5, dmg:0, slow:0.5 });
   }
   if(sB('qi') === 'qi_chain' && G.booms && G.booms.length < 6){
     G.booms.push({ x:p.x, y:p.y, r:R * 0.55, dmg:nd * 0.6, t:0.35 });
   }
-  G.novae.push({ x: p.x, y: p.y, r: R, t: 0, k: (st.lv || 1) });
-  addParticles(p.x, p.y, 16, '#F0A6FF', 270, 2.6);
-  G.shake = Math.max(G.shake, 5);
+  const qiBig = bB('qi') === 'qi_body';
+  G.novae.push({ x: p.x, y: p.y, r: R, t: 0, k: (st.lv || 1), c:'#6FE3C8' });
+  addParticles(p.x, p.y, 16, '#6FE3C8', 270, 2.6);
+  /* v0.22：罡气以八卦阵为底，青玉阵起手 → 气浪炸开 */
+  FX.bagua(p.x, p.y, R * 1.1, '#6FE3C8', '#FDE68A', { ttl:0.66 });
+  FX.shock(p.x, p.y, R * 1.02, '#6FE3C8', { ttl:0.46, w:1 });
+  FX.ring(p.x, p.y, R * 0.52, '#B7FFF0', { ttl:0.26, w:0.35, fill:false });
+  FX.crack(p.x, p.y, R * 0.72, '#6FE3C8', 8);
+  FX.spark(p.x, p.y, 22, '#8FF0D8', 360, 3, 0.55);
+  for(let dv = 0; dv < 7; dv++)
+    FX.slash(p.x, p.y, (Math.PI * 2 / 7) * dv + Math.random() * 0.6, R * (0.4 + Math.random() * 0.3), '#C8FFF0', { ttl:0.24, w:0.8 });
+  /* 大成·金身不坏：叠一层暖金阵爆 */
+  if(qiBig){
+    FX.bagua(p.x, p.y, R * 0.86, '#FDE68A', '#FFF6D8', { ttl:0.75, big:true });
+    FX.shock(p.x, p.y, R * 1.14, '#FDE68A', { ttl:0.5, w:1.3 });
+    for(let dv = 0; dv < 6; dv++)
+      FX.streak(p.x + Math.cos(dv * Math.PI / 3) * R * 0.72, p.y + Math.sin(dv * Math.PI / 3) * R * 0.72,
+        dv * Math.PI / 3, R * 0.34, '#FDE68A', { ttl:0.24, w:0.6 });
+    FX.spark(p.x, p.y, 26, '#FDE68A', 380, 3, 0.6);
+    FX.flame(p.x, p.y, 8, R * 0.34, '#FDE68A');
+  }
+  G.fxFlashC = qiBig ? '#FDE68A' : '#6FE3C8';
+  G.fxFlash = Math.max(G.fxFlash, qiBig ? 0.55 : 0.36);
+  G.fxLines = 1;
+  G.shake = Math.max(G.shake, qiBig ? 9 : 5);
   if(hitAny) Sfx.hit();
 }
 
@@ -2367,7 +2947,18 @@ function updateBreakFx(dt){
         if(z.dead || z.idle) continue;
         z.slow = Math.max(z.slow || 0, 1.2); z.stun = Math.max(z.stun || 0, 1.2); n++;
       }
-      if(n){ banner('千里冰封 · 追兵尽冻'); G.hitFlash = Math.max(G.hitFlash, 0.35); addParticles(G.player.x, G.player.y, 30, '#BFEAFF', 420, 4); }
+      if(n){
+        banner('千里冰封 · 追兵尽冻');
+        G.hitFlash = Math.max(G.hitFlash, 0.35);
+        addParticles(G.player.x, G.player.y, 30, '#BFEAFF', 420, 4);
+        G.fxFlashC = '#BFEAFF'; G.fxFlash = Math.max(G.fxFlash, 0.62); G.fxLines = 1;
+        FX.rune(G.player.x, G.player.y, 250, '#BFEAFF', 1.5, 6);
+        FX.ring(G.player.x, G.player.y, 540, '#BFEAFF', { ttl:1.15, w:1.7 });
+        for(let q = 0; q < 26; q++){
+          const aa = Math.random() * 6.283, dd = 80 + Math.random() * 420;
+          FX.shard(G.player.x + Math.cos(aa) * dd, G.player.y + Math.sin(aa) * dd, 3, '#DCF4FF');
+        }
+      }
     }
   }
   /* 大成·万剑归宗 */
@@ -2382,9 +2973,13 @@ function updateBreakFx(dt){
           x: p.x + Math.cos(a) * (p.r * 0.5), y: p.y + Math.sin(a) * (p.r * 0.5), px: p.x, py: p.y, fresh: 1,
           vx: Math.cos(a) * st.spd, vy: Math.sin(a) * st.spd,
           dmg: st.dmg * 0.9 * G.mods.dmg, r: st.r, color: '#B7F5FF',
-          pierce: st.pierce + G.mods.pierce, hit: [], life: 1.1, burn: 0, slow: 0, kind: 'sword'
+          pierce: st.pierce + G.mods.pierce, hit: [], life: 1.1, burn: 0, slow: 0, kind: 'sword',
+          home: 5.5 * (1 + 0.20 * G.mods.swhome), turnLeft: Math.PI / 3, tgtId: null, curving: 0
         });
       }
+      FX.rune(p.x, p.y, 150, '#B7F5FF', 0.85, 6);
+      for(let i2 = 0; i2 < 12; i2++) FX.slash(p.x, p.y, (Math.PI * 2 / 12) * i2, 128, '#E0FBFF', { ttl:0.34 });
+      G.fxFlashC = '#B7F5FF'; G.fxFlash = Math.max(G.fxFlash, 0.3); G.fxLines = 0.8;
       G.shake = Math.max(G.shake, 6); Sfx.shoot();
     }
   }
@@ -2399,16 +2994,16 @@ function updateZones(dt){
       zn.tick = 0.4;
       for(let j = G.zombies.length - 1; j >= 0; j--){
         const z = G.zombies[j];
-        if(z.dead) continue;
+        if(!z || z.dead) continue;   /* 长老伏诛会一次性清空小兵，数组可能已缩短 */
         if(dist2(zn.x, zn.y, z.x, z.y) > zn.r * zn.r) continue;
-        if(zn.dmg > 0) damageZombie(z, zn.dmg * G.mods.dmg, 0, 0, zn.kind === 'bolt' ? '#C4B5FD' : zn.kind === 'fire' ? '#FF9A4D' : '#CFE9FF');
+        if(zn.dmg > 0) damageZombie(z, zn.dmg * G.mods.dmg, 0, 0, zn.kind === 'bolt' ? '#C4B5FD' : zn.kind === 'fire' ? '#FF9A4D' : zn.kind === 'strace' ? '#B7F5FF' : '#CFE9FF');
         if(zn.kind === 'ice' && z.slow !== undefined) z.slow = Math.max(z.slow, zn.slow);
         if(zn.kind === 'fire'){ z.burn = Math.max(z.burn, 2); z.burnDmg = Math.max(z.burnDmg, 6); }
       }
     }
     if(zn.t >= zn.ttl) G.zones.splice(i, 1);
   }
-  if(G.zones.length > 12) G.zones.splice(0, G.zones.length - 12);
+  if(G.zones.length > 24) G.zones.splice(0, G.zones.length - 24);
 }
 
 function pushDmgText(x, y, val, crit, boss){
@@ -2436,6 +3031,7 @@ function damageZombie(z, dmg, kx, ky, col){
     dmg *= 1.8; col = '#FFF3C4';
     G.hitstop = Math.max(G.hitstop, 0.012);
     G.impacts.push({ x:z.x, y:z.y - z.r * 0.4, c:'#FFF3C4', r:1.8, t:0, ttl:0.2 });
+    FX.slash(z.x, z.y - z.r * 0.3, Math.random() * 6.283, 44 + z.r, '#FFF3C4', { ttl:0.2 });
   }
   if(z.ampT > 0) dmg *= 1.2;
   if(m.frostamp > 0 && z.slow > 0) dmg *= 1 + m.frostamp;
@@ -2468,6 +3064,26 @@ function damageZombie(z, dmg, kx, ky, col){
 }
 
 function killZombie(z, idx){
+  /* 道果·万剑朝宗：击杀从尸体爆出一把追踪飞剑（55ms 节流） */
+  if(G.player && G.player.br && G.player.br.dao && G.player.br.dao.sword && G.state === 'playing'){
+    const nowT = performance.now();
+    if(!G.daoLast || nowT - G.daoLast > 55){
+      G.daoLast = nowT;
+      const dt2 = nearestZombie(z.x, z.y, 420, [z.id]);
+      if(dt2 && G.player.weapons && G.player.weapons.sword){
+        const st2 = WDEF.sword.stats(G.player.weapons.sword);
+        const ba = Math.atan2(dt2.y - z.y, dt2.x - z.x);
+        G.bullets.push({
+          x:z.x, y:z.y, px:z.x, py:z.y, fresh:1,
+          vx:Math.cos(ba) * 820, vy:Math.sin(ba) * 820,
+          dmg:st2.dmg * 0.6 * G.mods.swordmul * 0.88, r:3.4, color:'#DCFFFF',
+          pierce:0, hit:[], life:0.8, lv:1, trMax:8,
+          home:5.5 * (1 + 0.20 * G.mods.swhome), turnLeft:Math.PI * 1.1, tgtId:dt2.id, curving:0,
+          burn:0, slow:0, kind:'sword', sub:1
+        });
+      }
+    }
+  }
   z.dead = true;
   G.zombies.splice(idx, 1);
   G.kills++;
@@ -2476,6 +3092,8 @@ function killZombie(z, idx){
   addParticles(z.x, z.y, 10 + Math.round(z.r * 0.4), z.color, 170, 3);
   addParticles(z.x, z.y, 4, '#FFFFFF', 230, 2.2);
   G.impacts.push({ x:z.x, y:z.y - z.r * 0.2, c:'#FFFFFF', r:0.9 + z.r * 0.06, t:0, ttl:0.18 });
+  if(Math.random() < 0.35) FX.ring(z.x, z.y, 10 + z.r * 0.7, z.color || '#FFFFFF', { ttl:0.26, w:0.55 });
+  FX.spark(z.x, z.y, 5 + Math.round(z.r * 0.18), z.color || '#FFFFFF', 170, 2.1, 0.38);
   if(G.novae.length < 24) G.novae.push({ x:z.x, y:z.y, r:16 + z.r * 1.1, t:0, c:z.color });
   G.shake = Math.max(G.shake, z.r > 15 ? 3.2 : 1.4);
   /* 连杀 */
@@ -2500,9 +3118,9 @@ function killZombie(z, idx){
     G.player.hp = Math.min(G.player.maxHp, G.player.hp + G.mods.lifesteal);
   }
   /* 突破：焚雷——被烧死的敌人再引一道雷 */
-  if(mB('mx_th_fire') && z.burn > 0 && G.zombies.length){
+  if(false && z.burn > 0 && G.zombies.length){
     const t = nearestZombie(z.x, z.y, 280, []);
-    if(t){ damageZombie(t, (mxBig('mx_th_fire') ? 40 : 26) * G.mods.dmg, 0, 0, '#C4B5FD'); G.bolts.push({ pts:[{x:z.x,y:z.y},{x:t.x,y:t.y}], ttl:0.18, t:0, k:0.6, hits:[] }); }
+    if(t){ damageZombie(t, (false ? 40 : 26) * G.mods.dmg, 0, 0, '#C4B5FD'); G.bolts.push({ pts:[{x:z.x,y:z.y},{x:t.x,y:t.y}], ttl:0.18, t:0, k:0.6, hits:[] }); }
   }
   /* 突破：赤阳焚天——烧死的引爆点燃周围 */
   if(bB('talisman') === 'fu_sun' && z.burn > 0){
@@ -2639,21 +3257,7 @@ function focusKey(){
 /* 突破查询：小成 / 大成 / 混修 当前已选状态 */
 function sB(w){ return (G.player && G.player.br && G.player.br.small[w]) || ''; }
 function bB(w){ return (G.player && G.player.br && G.player.br.big[w]) || ''; }
-function mB(id){ return !!(G.player && G.player.br && G.player.br.mix.indexOf(id) >= 0); }
 
-/* 混修大成：同一对门派的小成效果再强化一档 */
-function mxBig(mxId){
-  const p = G.player;
-  if(!p || !p.br || !p.br.mixdao || !p.br.mixdao.length) return false;
-  const m = MIX_BREAK.filter(function(x){ return x.id === mxId; })[0];
-  if(!m) return false;
-  return p.br.mixdao.some(function(id){
-    const d = MIX_DAO.filter(function(x){ return x.id === id; })[0];
-    return !!(d && ((d.a === m.a && d.b === m.b) || (d.a === m.b && d.b === m.a)));
-  });
-}
-
-/* 道果：大成的召唤间隔缩到 65% */
 function daoF(w){ return (G.player && G.player.br && G.player.br.dao && G.player.br.dao[w]) ? 0.65 : 1; }
 
 /* 圆满（11 层）与道果（14 层）的数值落地：只动已有字段，不新增机制 */
@@ -2664,66 +3268,33 @@ function applyTierFx(w, tier){
     else if(w === 'talisman'){ m.dmg *= 1.40; m.burnmul += 0.60; m.burntime += 1.5; }
     else if(w === 'frost'){ m.dmg *= 1.40; m.frostslow += 0.12; }
     else if(w === 'qi'){ m.dmg *= 1.40; m.novar += 0.35; m.knock += 0.50; }
-    else if(w === 'sword'){ m.dmg *= 1.40; m.swordextra += 1; m.pierce += 2; }
+    else if(w === 'sword'){ m.dmg *= 1.25; m.swinf = 1; }
   } else if(tier === 4){
     if(w === 'thunder'){ m.dmg *= 1.45; m.cd *= 0.85; m.chain += 7; }
     else if(w === 'talisman'){ m.dmg *= 1.60; m.cd *= 0.85; m.burnmul += 0.50; }
     else if(w === 'frost'){ m.dmg *= 1.60; m.cd *= 0.85; m.frostslow += 0.10; }
     else if(w === 'qi'){ m.dmg *= 1.60; m.cd *= 0.85; m.novar += 0.40; m.armor *= 0.85; }
-    else if(w === 'sword'){ m.dmg *= 1.60; m.cd *= 0.85; m.swordextra += 2; m.pierce += 4; }
+    else if(w === 'sword'){ m.dmg *= 1.45; m.cd *= 0.85; m.pierce += 2; }
   }
   banner(WDEF[w].name + (tier === 3 ? ' 圆满' : ' 道果'));
 }
 
-/* 主修门派 */
+/* 起手门派 */
 function focusKey(){
   const p = G.player;
   if(!p) return 'sword';
-  if(p.focus && p.focus !== p.sub && p.weapons[p.focus]) return p.focus;
-  for(const id in p.weapons){ if(id !== p.sub) return id; }
-  return p.sub || p.focus || 'sword';
+  if(p.focus && p.weapons[p.focus]) return p.focus;
+  for(const id in p.weapons) return id;
+  return p.focus || 'sword';
 }
 
-/* 开第二门 */
-function openSub(id){
+/* 新修一门（v0.25：不再有副门概念，五门平权） */
+function addWeapon(id){
   const p = G.player;
-  if(!WDEF[id] || p.sub) return;
-  p.sub = id;
+  if(!WDEF[id] || p.weapons[id]) return;
   p.weapons[id] = 1; p.cds[id] = 0;
-  banner('开辟副脉 · ' + WDEF[id].name);
+  banner('新修 · ' + WDEF[id].name);
   addParticles(p.x, p.y, 24, WDEF[id].color, 260, 4);
-}
-
-/* 归宗：副门熔回主门，开启道韵 */
-function doGui(){
-  const p = G.player, sub = p.sub, fk = focusKey();
-  if(!sub) return;
-  delete p.weapons[sub]; delete p.cds[sub];
-  p.sub = null; p.br.gui = 1; p.br.mixState = 'gui';
-  const nl = Math.min(MAX_LV, (p.weapons[fk] || 0) + 2);
-  p.weapons[fk] = nl;
-  banner('归宗 · ' + WDEF[fk].name + ' 直入 ' + nl + ' 层');
-  G.flashW = 0.5;
-  addParticles(p.x, p.y, 30, WDEF[fk].color, 300, 5);
-}
-
-/* 主副两门对应的混修组合 */
-function mixPair(){
-  const p = G.player, fk = focusKey();
-  if(!p.sub) return null;
-  for(let i = 0; i < MIX_BREAK.length; i++){
-    const m = MIX_BREAK[i];
-    if((m.a === fk && m.b === p.sub) || (m.a === p.sub && m.b === fk)) return m;
-  }
-  return null;
-}
-function mixDaoOf(m){
-  if(!m) return null;
-  for(let i = 0; i < MIX_DAO.length; i++){
-    const d = MIX_DAO[i];
-    if((d.a === m.a && d.b === m.b) || (d.a === m.b && d.b === m.a)) return d;
-  }
-  return null;
 }
 
 /* 是否有待领的突破 */
@@ -2741,17 +3312,6 @@ function pendingBreak(){
   }
   for(const id in p.weapons){
     if(p.weapons[id] >= 14 && !p.br.dao[id] && BREAK[id] && BREAK[id].dao) return { type:'dao', w:id };
-  }
-  /* 副门 4 层：双修抉择（归宗 / 双修），选了才继续 */
-  if(p.sub && !p.br.mixState && (p.weapons[p.sub] || 0) >= 4 && p.level >= (p.br.choiceSkip || 0)) return { type:'choice', w:p.sub };
-  /* 混修：两门各 7 层小成、各 10 层大成 */
-  if(p.br.mixState === 'mix'){
-    const pair = mixPair();
-    if(pair){
-      const a = p.weapons[pair.a] || 0, b = p.weapons[pair.b] || 0;
-      if(a >= 7 && b >= 7 && p.br.mix.indexOf(pair.id) < 0) return { type:'mix', m:pair };
-      if(a >= 10 && b >= 10 && (p.br.mixdao || []).indexOf(pair.id) < 0) return { type:'mixdao', m:pair };
-    }
   }
   return null;
 }
@@ -2773,50 +3333,37 @@ function buildPool(){
   const p = G.player;
   const cards = [];
   const fk = focusKey();
+  const ALL = ['thunder', 'talisman', 'frost', 'qi', 'sword'];
   for(const id in p.weapons){
     const lv = p.weapons[id];
-    const cap = (id === p.sub) ? CFG.subMax : MAX_LV;
-    if(lv >= cap) continue;
+    if(lv >= MAX_LV) continue;
     cards.push({
-      kind:'up', id:'up_' + id, ref:id, w:Math.round(130 * (1 + 1.0 * lv)),
+      kind:'up', id:'up_' + id, ref:id, w: 130 + (id === fk ? 20 : 0),
       tag:'精进 · ' + WDEF[id].tag,
       name:WDEF[id].name + ' ' + (lv + 1) + ' 层',
       desc:WDEF[id].desc(lv + 1),
-      lv:lv + '/' + cap,
+      lv:lv + '/' + MAX_LV,
       apply:(function(wid){ return function(){ p.weapons[wid] = p.weapons[wid] + 1; }; })(id)
     });
   }
-  /* 副门只能通过「开辟副脉」进入：未开脉、未归宗时，池子里不再随机出别门功法 */
-  if(!p.sub && !p.br.gui && (p.weapons[fk] || 0) >= 4){
-    const cand = ['sword','talisman','frost','thunder','qi'].filter(function(x){ return x !== fk && !p.weapons[x]; });
-    for(let i = cand.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = cand[i]; cand[i] = cand[j]; cand[j] = t; }
-    cand.slice(0, 2).forEach(function(id){
-      cards.push({
-        kind:'open', id:'open_' + id, ref:id, w:200,
-        tag:'开辟副脉',
-        name:'开辟副脉 · ' + WDEF[id].name,
-        desc:'开第二门：' + WDEF[id].name + ' 入 1 层，此后主副两门同修',
-        lv:'双修',
-        apply:function(){ openSub(id); }
-      });
-    });
-  }
-  /* 归宗之后：主门满 14 层，本门卡转成道韵 */
-  if(p.br.gui && (p.weapons[fk] || 0) >= MAX_LV && (p.dao || 0) < 10){
+  /* 未修的门派直接以入门卡进池：不再需要开脉，权重比在修的低一点 */
+  for(let i = 0; i < ALL.length; i++){
+    const id = ALL[i];
+    if(p.weapons[id]) continue;
     cards.push({
-      kind:'dao', id:'dao_up', ref:fk, w:180,
-      tag:'道韵',
-      name:'道韵 ' + ((p.dao || 0) + 1) + ' 层',
-      desc:'归宗余韵，本门伤害 +3%（累计 +' + ((p.dao || 0) + 1) * 3 + '%）',
-      lv:(p.dao || 0) + '/10',
-      apply:function(){ p.dao = (p.dao || 0) + 1; G.mods.dmg *= 1.03; }
+      kind:'new', id:'new_' + id, ref:id, w: 130,
+      tag:'新功法 · ' + WDEF[id].tag,
+      name:WDEF[id].name + ' 1 层',
+      desc:'新修一门 · ' + WDEF[id].name + ' 入 1 层，之后可独立升到 14 层',
+      lv:'0/' + MAX_LV,
+      apply:(function(wid){ return function(){ addWeapon(wid); }; })(id)
     });
   }
   for(let i = 0; i < PASSIVES.length; i++){
     const pa = PASSIVES[i];
     const taken = G.upgradesTaken[pa.id] || 0;
     if(taken >= pa.max) continue;
-    if(pa.school && (G.player.weapons[pa.school] || 0) < 2) continue;
+    if(pa.school && (p.weapons[pa.school] || 0) < 2) continue;
     cards.push({
       kind:'pas', id:'p_' + pa.id, ref:pa.id, w:(pa.school ? 75 : 95),
       tag:'被动',
@@ -2850,29 +3397,7 @@ function openLevelUp(){
   const last = G.lastPicks || [];
   const fresh = pool.filter(function(c){ return c.kind !== 'pas' || last.indexOf(c.id) < 0; });
   const src = fresh.length >= 3 ? fresh : pool;
-  /* 里程碑保底：本门 4 层、7 层时下一次必出本门卡，保证能摸到 5 层小成 / 8 层大成 */
-  for(const wid in G.player.weapons){
-    const wl = G.player.weapons[wid];
-    if(wl !== 4 && wl !== 7 && wl !== 10 && wl !== 13) continue;
-    const mc = pool.filter(function(c){ return c.id === 'up_' + wid; })[0];
-    if(mc && pendingCards.length === 0){ pendingCards.push(mc); used[mc.id] = true; }
-  }
-  /* 开脉保底：本门到 4 层后，每次升级必给一张开脉卡，不做成随机事件 */
-  if(!G.player.sub && !G.player.br.gui && (G.player.weapons[focusKey()] || 0) >= 4){
-    const hasOpen = pendingCards.some(function(c){ return c.kind === 'open'; });
-    if(!hasOpen){
-      const oc = pool.filter(function(c){ return c.kind === 'open' && !used[c.id]; })[0];
-      if(oc){ used[oc.id] = true; pendingCards.push(oc); }
-    }
-  }
-  /* 道韵保底：归宗且本门满层后，每次升级必给一张道韵卡，让单修后期仍有牌点 */
-  if(G.player.br.gui && (G.player.weapons[focusKey()] || 0) >= MAX_LV && (G.player.dao || 0) < 10){
-    if(!pendingCards.some(function(c){ return c.kind === 'dao'; })){
-      const dc = pool.filter(function(c){ return c.kind === 'dao' && !used[c.id]; })[0];
-      if(dc){ used[dc.id] = true; pendingCards.push(dc); }
-    }
-  }
-  for(let i = pendingCards.length; i < 3 && src.length; i++){
+  for(let i = pendingCards.length; i < 4 && src.length; i++){
     let total = 0;
     for(let j = 0; j < src.length; j++) if(!used[src[j].id]) total += src[j].w;
     if(total <= 0) break;
@@ -2896,7 +3421,7 @@ function openLevelUp(){
       let tw = 0; for(let j = 0; j < skills.length; j++) tw += skills[j].w;
       let rr = Math.random() * tw, sp = skills[0];
       for(let j = 0; j < skills.length; j++){ rr -= skills[j].w; if(rr <= 0){ sp = skills[j]; break; } }
-      if(pendingCards.length >= 3){ used[pendingCards[2].id] = false; pendingCards[2] = sp; }
+      if(pendingCards.length >= 4){ used[pendingCards[3].id] = false; pendingCards[3] = sp; }
       else pendingCards.push(sp);
       used[sp.id] = true;
     }
@@ -2912,6 +3437,16 @@ function openBreakPick(bk){
   Sfx.level();
   const p = G.player;
   pendingCards = [];
+  /* v0.21：突破演出——角色脚下升起本门法阵与光柱 */
+  if(p){
+    const WC = { thunder:'#C4B5FD', talisman:'#FF8A4C', frost:'#BFEAFF', qi:'#F0A6FF', sword:'#B7F5FF' };
+    const wc = WC[bk.w] || '#FDE68A';
+    FX.rune(p.x, p.y, 150, wc, 2.4, bk.w === 'sword' ? 4 : 6);
+    FX.pillar(p.x, p.y, 340, wc, 26, { ttl:1.3 });
+    FX.spark(p.x, p.y, 26, wc, 240, 3, 0.9);
+    G.fxFlashC = wc; G.fxFlash = 0.4; G.fxLines = 1;
+    G.shake = Math.max(G.shake, 8);
+  }
   if(bk.type === 'small'){
     const w = bk.w, def = WDEF[w];
     document.getElementById('lvTag').textContent = '小成 · ' + (p.weapons[w]) + ' 层';
@@ -2948,47 +3483,22 @@ function openBreakPick(bk){
         applyTierFx(w, tier === 'full' ? 3 : 4);
       }
     });
-  } else if(bk.type === 'choice'){
-    const sub = bk.w, fk = focusKey();
-    document.getElementById('lvTag').textContent = '双修抉择 · 副门 4 层';
-    document.getElementById('lvTitle').textContent = WDEF[fk].name + ' + ' + WDEF[sub].name;
-    document.getElementById('lvSub').textContent = '归宗回一门，或双双同修';
-    pendingCards.push({
-      kind:'break', id:'br_mix_yes', ref:sub, tag:'双修',
-      name:'双修', desc:'两门同修：各 7 层出混修小成，各 10 层出混修大成', lv:'选定即定',
-      apply:function(){ p.br.mixState = 'mix'; banner('双修 · 两门同修'); }
+  }
+  /* v0.25：突破面板也掺随机卡——可能是别的门派的功法、也可能是被动 */
+  const need = 3 - pendingCards.length;
+  if(need > 0){
+    const pool2 = buildPool().filter(function(c){
+      return !pendingCards.some(function(x){ return x.id === c.id; });
     });
-    pendingCards.push({
-      kind:'break', id:'br_gui', ref:sub, tag:'归宗',
-      name:'归宗 · 看广告', desc:'副门熔回本门：' + WDEF[fk].name + ' +2 层，并开启道韵（满 14 层后每张本门卡 +3% 伤害）', lv:'选定即定',
-      apply:function(){ doGui(); }
-    });
-    pendingCards.push({
-      kind:'skip', id:'br_later', ref:sub, tag:'稍后',
-      name:'稍后再定', desc:'关掉面板继续打，下次升级再问你', lv:'',
-      apply:function(){ p.br.choiceSkip = p.level + 1; }
-    });
-  } else if(bk.type === 'mix' || bk.type === 'mixdao'){
-    const m = bk.m, big = (bk.type === 'mixdao');
-    const art = big ? mixDaoOf(m) : null;
-    document.getElementById('lvTag').textContent = big ? '混修大成 · 两门各 10 层' : '混修小成 · 两门各 7 层';
-    document.getElementById('lvTitle').textContent = WDEF[m.a].name + ' + ' + WDEF[m.b].name;
-    document.getElementById('lvSub').textContent = '两门互通，取' + (big ? art.name : m.name) + '之名';
-    pendingCards.push({
-      kind:'break', id:'br_' + (big ? art.id : m.id), ref:m.a, tag:(big ? '混修大成' : '混修'),
-      name:(big ? art.name : m.name), desc:(big ? art.desc : m.desc), lv:(big ? '混修大成' : '混修小成'),
-      apply:function(){
-        if(big){ p.br.mixdao.push(m.id); G.mods.dmg *= 1.3; banner(art.name + ' · 两门共鸣'); }
-        else { p.br.mix.push(m.id); banner(m.name + ' · 混修小成'); }
-      }
-    });
-  } else {
-    const m = bk.m;
-    pendingCards.push({
-      kind:'break', id:'br_' + m.id, ref:m.a, tag:'混修',
-      name:m.name, desc:m.desc, lv:'混修',
-      apply:function(){ p.br.mix.push(m.id); }
-    });
+    for(let t = 0; t < need && pool2.length; t++){
+      let tot = 0;
+      for(let q = 0; q < pool2.length; q++) tot += pool2[q].w;
+      let rr = Math.random() * tot, pk = -1;
+      for(let q = 0; q < pool2.length; q++){ rr -= pool2[q].w; if(rr <= 0){ pk = q; break; } }
+      if(pk < 0) break;
+      pendingCards.push(pool2[pk]);
+      pool2.splice(pk, 1);
+    }
   }
   renderCards();
   document.getElementById('levelOv').classList.remove('hidden');
@@ -3015,7 +3525,7 @@ const ICON_OF = {
   burnmul:'ic-fu', boom:'ic-fu', burntime:'ic-fu',
   frostslow:'ic-ice', frostamp:'ic-ice', iceground:'ic-ice',
   novar:'ic-burst', knock:'ic-shield', novaheal:'ic-body',
-  crit:'ic-fly', back:'ic-fly', swordextra:'ic-fly'
+  swhome:'ic-fly', swpierce:'ic-pierce', swordextra:'ic-fly', crit:'ic-fly', back:'ic-fly'
 };
 const KIND_FOOT = { up:'已有功法 · 升级', new:'新功法', pas:'被动 · 可叠', break:'突破 · 选定即定',
   open:'开辟副脉 · 选定即定', dao:'道韵 · 可叠 10 层', skip:'稍后再定 · 不占次数' };
@@ -3023,6 +3533,8 @@ const KIND_FOOT = { up:'已有功法 · 升级', new:'新功法', pas:'被动 ·
 function renderCards(){
   const box = document.getElementById('cards');
   box.innerHTML = '';
+  if(pendingCards.length >= 4) box.classList.add('four');
+  else box.classList.remove('four');
   pendingCards.forEach(function(c){
     const el = document.createElement('div');
     el.className = 'card ' + ((c.kind === 'open' || c.kind === 'skip') ? 'break' : c.kind);
@@ -3045,10 +3557,7 @@ function renderCards(){
 function pickCard(c){
   const free = (c.kind === 'break' || c.kind === 'skip');
   const p = G.player;
-  const mixUp = (c.kind === 'up');
   c.apply();
-  /* 混修态：主副两门每升一层，互相点燃 +1.5% 伤害 */
-  if(mixUp && p.br.mixState === 'mix' && (c.ref === focusKey() || c.ref === p.sub)) G.mods.dmg *= 1.015;
   checkFinal();
   document.getElementById('levelOv').classList.add('hidden');
   G.state = 'playing';
@@ -3225,10 +3734,12 @@ function syncHud(dt){
   if(G.kills !== HUD_STATE.kills){ HUD_STATE.kills = G.kills; hudEl('killTxt').textContent = '斩杀 ' + G.kills; }
   const lvTxt = cultName(p.level) + ' · ' + p.level;
   if(lvTxt !== HUD_STATE.lv){ HUD_STATE.lv = lvTxt; hudEl('lvBadge').textContent = lvTxt; }
-  const fk2 = focusKey();
-  let mixTxt = '';
-  if(p.br && p.br.gui) mixTxt = '归宗 · 道韵 ' + (p.dao || 0) + '/10';
-  else if(p.sub && p.weapons[p.sub]) mixTxt = WDEF[fk2].name + ' ' + (p.weapons[fk2] || 0) + ' · ' + WDEF[p.sub].name + ' ' + p.weapons[p.sub];
+  const parts = [];
+  for(const wid in p.weapons){
+    if(!p.weapons[wid]) continue;
+    parts.push(WDEF[wid].name + (p.weapons[wid] >= MAX_LV ? '满' : ' ' + p.weapons[wid]));
+  }
+  const mixTxt = parts.join(' · ');
   if(mixTxt !== HUD_STATE.mix){ HUD_STATE.mix = mixTxt; hudEl('mixTxt').textContent = mixTxt; }
   const dk2 = diffK();
   const secs = Math.floor(G.stageTime || 0);
@@ -3507,6 +4018,52 @@ function drawEnemy(z, s){
     ctx.beginPath();
     ctx.ellipse(z.x, z.y + z.r * 0.8, z.r * 1.15, z.r * 0.4, 0, 0, Math.PI * 2);
     ctx.stroke();
+  }
+  /* v0.21：状态一眼能看出来 */
+  if(z.burn > 0){
+    for(let f = 0; f < 3; f++){
+      const ph = (G.time * 5.4 + f * 0.37 + (z.wob || 0)) % 1;
+      const fx0 = z.x + Math.sin(G.time * 8 + f * 2.2) * z.r * 0.55;
+      const fy0 = z.y + z.r * 0.55 - ph * (H * 0.55);
+      const sc = 1 - ph * 0.55;
+      ctx.globalAlpha = (1 - ph) * 0.85;
+      ctx.fillStyle = f === 0 ? '#FFE08A' : '#FF7A3C';
+      ctx.beginPath();
+      ctx.ellipse(fx0, fy0, z.r * 0.30 * sc, z.r * 0.46 * sc, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if(z.slow > 0){
+    ctx.globalAlpha = 0.20 + 0.07 * Math.sin(G.time * 6 + (z.wob || 0));
+    ctx.fillStyle = '#BFEAFF';
+    ctx.beginPath();
+    ctx.ellipse(z.x, z.y + z.r * 0.1, z.r * 1.08, z.r * 1.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(226,248,255,0.8)';
+    ctx.lineWidth = 1.6;
+    for(let g = 0; g < 3; g++){
+      const ga = -1.9 + g * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(z.x + Math.cos(ga) * z.r * 0.95, z.y - z.r * 0.9);
+      ctx.lineTo(z.x + Math.cos(ga) * z.r * 0.5, z.y + z.r * 0.85);
+      ctx.stroke();
+    }
+  }
+  if(z.ampT > 0){
+    ctx.strokeStyle = 'rgba(196,181,253,0.9)';
+    ctx.lineWidth = 1.4;
+    for(let e = 0; e < 2; e++){
+      let px = z.x + (Math.random() - 0.5) * z.r, py = z.y - z.r * 1.05;
+      ctx.beginPath(); ctx.moveTo(px, py);
+      for(let q = 0; q < 3; q++){
+        px += (Math.random() - 0.5) * z.r * 1.1;
+        py += z.r * 0.62;
+        ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
   }
 }
 
@@ -4081,6 +4638,9 @@ function draw(){
   /* 火坑 / 冰雾 */
   drawHazards();
 
+  /* 特效地面层：地裂、法阵底座 */
+  drawFxFloor();
+
   /* 血痕 */
   for(let i = 0; i < G.decals.length; i++){
     const d = G.decals[i];
@@ -4105,6 +4665,40 @@ function draw(){
         ctx.beginPath(); ctx.arc(zn.x, zn.y, zn.r, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = 'rgba(255,176,103,' + (0.55 * fade) + ')';
         ctx.lineWidth = 2; ctx.stroke();
+      } else if(zn.kind === 'strace'){
+        /* 剑气残痕：沿飞行方向的短划痕，两端渐隐 */
+        const aa = zn.a || 0;
+        const hl = zn.r * 1.0;
+        const ca = Math.cos(aa), sa2 = Math.sin(aa);
+        const nx = -sa2, ny = ca;
+        const tipX = zn.x + ca * hl * 0.35, tipY = zn.y + sa2 * hl * 0.35;
+        const g = ctx.createLinearGradient(zn.x - ca * hl * 0.65, zn.y - sa2 * hl * 0.65, tipX, tipY);
+        g.addColorStop(0, 'rgba(120,220,255,0)');
+        g.addColorStop(0.55, 'rgba(150,235,255,' + (0.30 * fade) + ')');
+        g.addColorStop(1, 'rgba(235,252,255,' + (0.48 * fade) + ')');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 3.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(zn.x - ca * hl * 0.65, zn.y - sa2 * hl * 0.65);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,' + (0.34 * fade) + ')';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(zn.x - ca * hl * 0.3, zn.y - sa2 * hl * 0.3);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        /* 两侧细芒 */
+        ctx.strokeStyle = 'rgba(160,240,255,' + (0.22 * fade) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(zn.x - ca * hl * 0.2 + nx * 5, zn.y - sa2 * hl * 0.2 + ny * 5);
+        ctx.lineTo(zn.x + ca * hl * 0.2 + nx * 9, zn.y + sa2 * hl * 0.2 + ny * 9);
+        ctx.moveTo(zn.x - ca * hl * 0.2 - nx * 5, zn.y - sa2 * hl * 0.2 - ny * 5);
+        ctx.lineTo(zn.x + ca * hl * 0.2 - nx * 9, zn.y + sa2 * hl * 0.2 - ny * 9);
+        ctx.stroke();
+        ctx.lineCap = 'butt';
       } else {
         ctx.fillStyle = 'rgba(191,234,255,' + (0.20 * fade) + ')';
         ctx.beginPath(); ctx.arc(zn.x, zn.y, zn.r, 0, Math.PI * 2); ctx.fill();
@@ -4257,20 +4851,15 @@ function draw(){
     const R = n.r * (0.55 + pr * 0.6);
     const nc = n.c || '#F0A6FF';
     const lw = Math.max(0.3, Math.min(1, n.r / 220));
-    ctx.fillStyle = hexA(nc, (1 - pr) * 0.15);
+    ctx.fillStyle = hexA(nc, (1 - pr) * 0.08);
     ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI * 2); ctx.fill();
     /* 三层环：外气浪 → 主体 → 白色锋边 */
     ctx.strokeStyle = hexA(nc, (1 - pr) * 0.5);
     ctx.lineWidth = (15 * (1 - pr) + 4) * lw;
     ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = hexA(nc, (1 - pr) * 0.95);
-    ctx.lineWidth = (6.5 * (1 - pr) + 2) * lw;
+    ctx.strokeStyle = hexA(nc, (1 - pr) * 0.72);
+    ctx.lineWidth = (4.2 * (1 - pr) + 1.4) * lw;
     ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI * 2); ctx.stroke();
-    if(n.k >= 6){
-      ctx.strokeStyle = hexA(nc, (1 - pr) * 0.55);
-      ctx.lineWidth = (9 * (1 - pr) + 2) * lw;
-      ctx.beginPath(); ctx.arc(n.x, n.y, R * 0.72, 0, Math.PI * 2); ctx.stroke();
-    }
     ctx.strokeStyle = 'rgba(255,255,255,' + ((1 - pr) * 0.8) + ')';
     ctx.lineWidth = (1.6 * (1 - pr) + 0.6) * lw;
     ctx.beginPath(); ctx.arc(n.x, n.y, R, 0, Math.PI * 2); ctx.stroke();
@@ -4391,6 +4980,8 @@ function draw(){
       ctx.moveTo(-2, -4.4); ctx.lineTo(-5, 0); ctx.lineTo(-2, 4.4);
       ctx.stroke();
     } else {
+      ctx.fillStyle = 'rgba(255,138,76,' + (0.10 + Math.sin(G.time * 18) * 0.035) + ')';
+      ctx.beginPath(); ctx.arc(-4, 0, 19, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = hexA(b.color, 0.22 + Math.sin(G.time * 20) * 0.05);
       ctx.beginPath(); ctx.ellipse(-5, 0, 13, 5.2, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = b.color;
@@ -4412,25 +5003,36 @@ function draw(){
     const k = bo.k || 0;
     const al = Math.min(1, bo.ttl / (0.2 + 0.1 * k));
     const p2 = new Path2D();
-    const segs = 5 + Math.round(4 * k);
-    const jit = 20 + 14 * k;
+    const p3 = new Path2D();
+    const segs = 8 + Math.round(6 * k);
+    const jit = 26 + 24 * k;
     for(let j = 0; j < bo.pts.length - 1; j++){
       const a1 = bo.pts[j], b1 = bo.pts[j + 1];
+      const sag = (8 + 10 * k) * (j % 2 ? 1 : -1);
       p2.moveTo(a1.x, a1.y);
+      p3.moveTo(a1.x + 3, a1.y + 2);
       for(let m = 1; m <= segs; m++){
         const t = m / segs;
-        const jx = (m === segs) ? 0 : (Math.random() - 0.5) * jit;
-        const jy = (m === segs) ? 0 : (Math.random() - 0.5) * jit;
+        const bell = Math.sin(t * Math.PI);
+        const jx = (m === segs) ? 0 : (Math.random() - 0.5) * jit * bell;
+        const jy = (m === segs) ? 0 : (Math.random() - 0.5) * jit * bell + sag * bell;
         p2.lineTo(a1.x + (b1.x - a1.x) * t + jx, a1.y + (b1.y - a1.y) * t + jy);
+        p3.lineTo(a1.x + (b1.x - a1.x) * t + jx * 0.55 - 4, a1.y + (b1.y - a1.y) * t + jy * 0.55 + 3);
       }
     }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(168,140,255,' + (al * (0.38 + 0.22 * k)) + ')';
-    ctx.lineWidth = 12 + 10 * k; ctx.stroke(p2);
-    ctx.strokeStyle = 'rgba(196,181,253,' + (al * 0.95) + ')';
-    ctx.lineWidth = 5 + 5 * k; ctx.stroke(p2);
-    ctx.strokeStyle = 'rgba(255,255,255,' + (al * 0.9) + ')';
-    ctx.lineWidth = 1.5 + 1.4 * k; ctx.stroke(p2);
+    /* 外辉：宽而淡，负责「照亮」*/
+    ctx.strokeStyle = 'rgba(150,120,255,' + (al * (0.20 + 0.14 * k)) + ')';
+    ctx.lineWidth = 16 + 12 * k; ctx.stroke(p2);
+    /* 主体：两层紫 */
+    ctx.strokeStyle = 'rgba(178,152,255,' + (al * (0.62 + 0.2 * k)) + ')';
+    ctx.lineWidth = 5.2 + 3.4 * k; ctx.stroke(p2);
+    /* 第二股错位电弧，让电流有「缠绕」的体积感 */
+    ctx.strokeStyle = 'rgba(214,196,255,' + (al * 0.5) + ')';
+    ctx.lineWidth = 1.8 + 1.2 * k; ctx.stroke(p3);
+    /* 白核 */
+    ctx.strokeStyle = 'rgba(255,255,255,' + (al * 0.95) + ')';
+    ctx.lineWidth = 1.7 + 1.1 * k; ctx.stroke(p2);
     /* 分叉电弧：等级越高条数越多 */
     if(al > 0.45){
       const forks = 1 + Math.round(2.5 * k);
@@ -4476,6 +5078,8 @@ function draw(){
     }
     for(let j = 0; j < bo.pts.length; j++){
       const pt = bo.pts[j];
+      ctx.fillStyle = 'rgba(196,181,253,' + (al * 0.16) + ')';
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, (16 + 12 * k) * al, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(233,220,255,' + (al * 0.8) + ')';
       ctx.beginPath(); ctx.arc(pt.x, pt.y, (5 + 4 * k) * al + 1.4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,' + (al * 0.7) + ')';
@@ -4491,6 +5095,9 @@ function draw(){
     ctx.beginPath(); ctx.arc(pa.x, pa.y, pa.r, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  /* 特效前景层：环、火花、斩击、光柱、余烬、碎冰 */
+  drawFx();
 
   /* 玩家：剑修 */
   const p = G.player;
@@ -4593,6 +5200,29 @@ function draw(){
   if(G.flashW > 0){
     ctx.fillStyle = 'rgba(255,255,255,' + (G.flashW * 0.26) + ')';
     ctx.fillRect(0, 0, vw, vh);
+  }
+  /* 元素闪：技能命中时按流派染色整个屏幕，短促有力 */
+  if(G.fxFlash > 0){
+    const k = Math.min(1, G.fxFlash);
+    ctx.globalAlpha = k * 0.30;
+    ctx.fillStyle = G.fxFlashC || '#FFFFFF';
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.globalAlpha = 1;
+    /* 径向速度线：从屏幕中心向外甩，强化「炸开」的感觉 */
+    if(k > 0.25){
+      const cx0 = vw * 0.5, cy0 = vh * 0.5;
+      const R0 = Math.min(vw, vh) * 0.34;
+      ctx.strokeStyle = 'rgba(255,255,255,' + (k * 0.5) + ')';
+      ctx.lineWidth = 2;
+      for(let i = 0; i < 14; i++){
+        const a2 = (i / 14) * Math.PI * 2 + (i % 3) * 0.11;
+        const L = R0 * (0.5 + k * 0.9);
+        ctx.beginPath();
+        ctx.moveTo(cx0 + Math.cos(a2) * (R0 + L * 0.15), cy0 + Math.sin(a2) * (R0 + L * 0.15));
+        ctx.lineTo(cx0 + Math.cos(a2) * (R0 + L), cy0 + Math.sin(a2) * (R0 + L));
+        ctx.stroke();
+      }
+    }
   }
 
   /* 连杀计数 */
@@ -5039,34 +5669,33 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
     const p = G.player;
     p.weapons[id] = (p.weapons[id] || 0) + 1;
     if(!p.focus || !p.weapons[p.focus]) p.focus = id;
-    if(p.sub === id) p.sub = null;
     syncHud(); refreshWp(); refreshMix(); refresh();
     banner(WFULL[id] + ' → ' + p.weapons[id] + ' 层');
   }
 
-  function cycleSub(){
+  function resetWp(){
     const p = G.player;
     const order = ['thunder','talisman','frost','qi','sword'];
-    const cur = p.sub ? order.indexOf(p.sub) : -1;
-    const nxt = (cur + 1) % (order.length + 1);
-    if(nxt === order.length){ p.sub = null; banner('副门：无'); }
-    else {
-      const id = order[nxt];
-      p.sub = id;
-      if(!p.weapons[id]) p.weapons[id] = 1;
-      if(p.focus === id){
-        p.focus = order.filter(function(x){ return x !== id && p.weapons[x]; })[0] || order.filter(function(x){ return x !== id; })[0];
-        if(!p.weapons[p.focus]) p.weapons[p.focus] = 1;
-      }
-      banner('副门：' + WFULL[id]);
+    const keep = p.focus || 'sword';
+    for(const id of order){ if(id !== keep) delete p.weapons[id]; }
+    p.weapons[keep] = 1;
+    banner('功法重置：只剩 ' + WFULL[keep]);
+    syncHud(); refreshWp(); refreshMix(); refresh();
+  }
+
+  function allWpPlus(n){
+    const p = G.player;
+    for(const id of ['thunder','talisman','frost','qi','sword']){
+      if(!p.weapons[id] && n <= 0) continue;
+      p.weapons[id] = Math.min(99, (p.weapons[id] || 0) + n);
     }
+    banner('全门 +' + n + ' 层');
     syncHud(); refreshWp(); refreshMix(); refresh();
   }
 
   function clearBreak(){
     const p = G.player;
-    p.br = { small:{}, big:{}, full:{}, dao:{}, mix:[], mixdao:[], final:{}, gui:0, mixState:'', choiceSkip:0 };
-    p.dao = 0;
+    p.br = { small:{}, big:{}, full:{}, dao:{}, final:{} };
     syncHud(); refreshMix(); refresh();
     banner('突破记录已清空');
   }
@@ -5088,9 +5717,9 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
 
   /* ---------- 预设 ---------- */
   const pb = $('dvPreset');
-  mkBtn(pb, '第 5 关<br>起手 7 级', 'pre', function(){ preset(5, 7); });
-  mkBtn(pb, '第 10 关<br>起手 15 级', 'pre', function(){ preset(10, 15); });
-  mkBtn(pb, '第 15 关<br>起手 22 级', 'pre', function(){ preset(15, 22); });
+  mkBtn(pb, '第 2 关<br>起手 7 级', 'pre', function(){ preset(2, 7); });
+  mkBtn(pb, '第 4 关<br>起手 15 级', 'pre', function(){ preset(4, 15); });
+  mkBtn(pb, '第 6 关<br>起手 22 级', 'pre', function(){ preset(6, 22); });
 
   /* ---------- 关卡格 ---------- */
   const sg = $('dvStages');
@@ -5110,7 +5739,7 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   const lvBox = $('dvLv');
   mkBtn(lvBox, '升 1 级<br>自己选', 'pre', function(){ levelManual(1); });
   mkBtn(lvBox, '升 3 级<br>自己选', 'pre', function(){ levelManual(3); });
-  mkBtn(lvBox, '重抽<br>当前三张', '', function(){ reroll(); });
+  mkBtn(lvBox, '重抽<br>当前卡', '', function(){ reroll(); });
   mkBtn(lvBox, '关掉<br>弹窗', '', function(){ closePick(); });
 
   /* ---------- 功法层数组 ---------- */
@@ -5127,21 +5756,21 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
       const l = p.weapons[id] || 0;
       b.innerHTML = WNAME[id] + ' ' + l + ' 层';
       b.classList.toggle('cur', p.focus === id);
-      b.classList.toggle('act', p.sub === id);
       b.style.opacity = l ? '1' : '.55';
     });
   }
 
   /* ---------- 混修组 ---------- */
   const mixBox = $('dvMix');
-  const subBtn = mkBtn(mixBox, '副门：无', '', function(){ cycleSub(); });
+  const subBtn = mkBtn(mixBox, '功法重置', '', function(){ resetWp(); });
+  mkBtn(mixBox, '全门 +3 层', '', function(){ allWpPlus(3); });
   mkBtn(mixBox, '清突破<br>记录', '', function(){ clearBreak(); });
   mkBtn(mixBox, '立刻<br>触发突破', 'pre', function(){ forceBreak(); });
   function refreshMix(){
-    const p = G.player || { sub:null, br:{} };
-    const br = p.br || {};
-    const st = br.mixState === 'mix' ? '双修' : (br.gui ? '归宗' : '未定');
-    subBtn.innerHTML = '副门：' + (p.sub ? WNAME[p.sub] : '无') + '<br><span style="font-size:10px;color:#8b98a8">' + st + '</span>';
+    const p = G.player || { weapons:{} };
+    let n = 0, mx = 0;
+    for(const id in p.weapons){ if(p.weapons[id]){ n++; mx = Math.max(mx, p.weapons[id]); } }
+    subBtn.innerHTML = '已修 ' + n + ' 门<br><span style="font-size:10px;color:#8b98a8">最高 ' + mx + ' 层</span>';
   }
 
   /* ---------- 工具 ---------- */
@@ -5218,7 +5847,7 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
     god: function(v){ D.god = !!v; window.__GOD = D.god; },
     panel: openPanel,
     levelManual: levelManual, reroll: reroll, closePick: closePick,
-    addWp: addWp, cycleSub: cycleSub, clearBreak: clearBreak, forceBreak: forceBreak
+    addWp: addWp, resetWp: resetWp, allWpPlus: allWpPlus, clearBreak: clearBreak, forceBreak: forceBreak
   };
 })();
 
