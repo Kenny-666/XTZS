@@ -141,6 +141,17 @@ node .\_mkdev.js
 
 运行 `node --test` 检查六关串行规则、第一关试验通关、长老预警、结算、突破、暂停及确定性；运行 `node .\_mkdev.js --check` 检查内嵌规则和调试版是否最新。
 
+默认六关自然战斗回归运行较久，需显式启用：
+
+```powershell
+$env:XTZS_FULL_CAMPAIGN = '1'
+node --test --test-name-pattern='default six-stage campaign'
+Remove-Item Env:\XTZS_FULL_CAMPAIGN
+```
+
+该测试在默认难度用固定种子和脚本输入完成六关，不修改中途战斗状态，不使用无敌、跳关或强制结算。它证明该构筑与路线可通关，不代替真人试玩或实体手机性能测试。
+
+
 ### 截图与手动验收
 
 截图脚本不负责启动浏览器。先准备启用了本地调试端口的 Chromium 浏览器，并保留一个可用的页面标签。脚本需要 Node.js 22 或更高版本提供全局 `fetch` 和 `WebSocket`。以下命令在仓库根目录运行，会将截图写到当前目录：

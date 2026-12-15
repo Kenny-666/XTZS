@@ -533,3 +533,56 @@ test('qi waits until a target is in the actual nova radius before spending its c
   assert.ok(G.player.cds.qi > 0);
   assert.ok(boss.hp < hp);
 });
+
+
+test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
+  const game = loadGame(42);
+  const g = game.G;
+  const clears = [];
+  const priorities = { sword:90, dmg:85, cd:80, armor:75, regen:70, move:60 };
+  for (let frame = 0; frame < 60 * 2400 && g.state !== 'win' && g.state !== 'dead'; frame++) {
+    if (g.state === 'clear') {
+      clears.push([g.stage, Math.round(g.stageTime), g.player.level]);
+      game.click('btnStageAd');
+      if (g.state === 'levelup') game.pickCard(0);
+      game.click('btnNextStage');
+      continue;
+    }
+
+    const p = g.player, boss = g.boss;
+    const cx = boss && !boss.idle ? boss.x : g.altarX;
+    const cy = boss && !boss.idle ? boss.y : g.altarY;
+    const x = cx - p.x, y = cy - p.y;
+    let dx = x, dy = y;
+    if (!g.exitOn) {
+      const distance = Math.hypot(x, y) || 1;
+      const targetRadius = boss ? 252 : 360;
+      dx = x / distance * (distance - targetRadius) / 95 - y / distance;
+      dy = y / distance * (distance - targetRadius) / 95 + x / distance;
+      function avoid(actors, radius, weight) {
+        for (const actor of actors) {
+          const ex = p.x - actor.x, ey = p.y - actor.y;
+          const d = Math.hypot(ex, ey) || 1;
+          if (d < radius) {
+            dx += ex / d * (radius - d) / weight;
+            dy += ey / d * (radius - d) / weight;
+          }
+        }
+      }
+      avoid(g.zombies, 174, 66);
+      avoid(g.ebull, 85, 17);
+    }
+    const length = Math.hypot(dx, dy) || 1;
+    Object.assign(game.joy, { on:true, dx:dx / length, dy:dy / length });
+    game.advanceSimulation(1 / 60);
+    if (g.state === 'playing' && g.pendingLevels) {
+      game.openUpgrade();
+      const ranks = game.cards().map(card => card.kind === 'break' ? 100 : priorities[card.ref] || 0);
+      if (ranks.length) game.pickCard(ranks.indexOf(Math.max(...ranks)));
+    }
+  }
+  const result = { clears, state:g.state, stage:g.stage, seconds:Math.round(g.stageTime), hp:Math.round(g.player.hp) };
+  assert.equal(g.state, 'win', JSON.stringify(result));
+  assert.deepEqual(clears.map(([stage]) => stage), [1, 2, 3, 4, 5, 6]);
+  console.log('Campaign (stage, seconds, level):', JSON.stringify(clears));
+});
