@@ -518,22 +518,22 @@ test('frame profiling exposes separate timing metrics and omits background sampl
 });
 
 
-test('qi waits until a target is in the actual nova radius before spending its cooldown', () => {
+test('qi aura ticks inside its radius without spending a cooldown outside it', () => {
   const game = loadGame(42);
   game.evalGame("G.pickWeapon = 'qi'; startRun(42); spawnBoss(); G.boss.idle = false");
   const { G } = game;
-  const boss = G.boss;
+  const boss = G.boss, hp = boss.hp;
   G.player.x = boss.x - 200;
   G.player.y = boss.y;
   game.update(1 / 60);
-  assert.equal(G.player.cds.qi, 0);
-  const hp = boss.hp;
+  assert.equal(boss.hp, hp);
   G.player.x = boss.x - 85;
   game.update(1 / 60);
-  assert.ok(G.player.cds.qi > 0);
   assert.ok(boss.hp < hp);
+  const after = boss.hp;
+  game.update(1 / 60);
+  assert.equal(boss.hp, after);
 });
-
 
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
   const game = loadGame(42);

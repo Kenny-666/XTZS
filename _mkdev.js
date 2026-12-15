@@ -147,7 +147,7 @@ const dev = `
 
   /* ---------- 手动升级（自己点卡） ---------- */
   const WNAME = { thunder:'雷', talisman:'火', frost:'冰', qi:'罡', sword:'剑' };
-  const WFULL = { thunder:'紫雷诀', talisman:'赤阳符', frost:'玄冰诀', qi:'罡气爆', sword:'飞剑' };
+  const WFULL = { thunder:'紫雷诀', talisman:'赤阳符', frost:'玄冰诀', qi:'罡气阵', sword:'飞剑' };
 
   function stopAuto(){
     if(D.autoPick){

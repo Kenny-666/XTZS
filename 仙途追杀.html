@@ -289,7 +289,7 @@
       <path d="M8 12 L13 14 M44 38 L39 40 M41 9 L37 13" stroke="#B69BFF" stroke-width="2.6" stroke-linecap="round"/>
 </symbol>
 
-<!-- 罡气爆（主动） -->
+<!-- 罡气阵（常驻法阵） -->
 <symbol id="ic-burst" viewBox="0 0 52 52">
 <polygon points="49.00,26.00 35.24,29.83 42.26,42.26 29.83,35.24 26.00,49.00 22.17,35.24 9.74,42.26 16.76,29.83 3.00,26.00 16.76,22.17 9.74,9.74 22.17,16.76 26.00,3.00 29.83,16.76 42.26,9.74 35.24,22.17" fill="#E8C46A" stroke="#0A1013" stroke-width="2.2" stroke-linejoin="round"/>
       <circle cx="26" cy="26" r="11" fill="#3FB6A8" stroke="#0A1013" stroke-width="2.2"/>
@@ -1198,11 +1198,11 @@ const WDEF = {
     desc:function(lv){ return '伤害 ' + this.stats(lv).dmg + ' · 连引 ' + this.stats(lv).chain + ' 人'; }
   },
   qi: {
-    name:'罡气爆', tag:'罡气', color:'#F0A6FF',
+    name:'罡气阵', tag:'罡气 · 常驻法阵', color:'#F0A6FF',
     stats:function(lv){
-      return { cd: Math.max(0.9, 2.3 - 0.2 * (lv - 1)), dmg: 20 + 10 * (lv - 1), radius: 105 + 13 * lv };
+      return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 10 + 3.2 * (lv - 1), radius: 118 + 12 * (lv - 1) };
     },
-    desc:function(lv){ return '伤害 ' + this.stats(lv).dmg + ' · 半径 ' + Math.round(this.stats(lv).radius); }
+    desc:function(lv){ const q = this.stats(lv); return '每跳 ' + Math.round(q.dmg) + ' · 阵径 ' + Math.round(q.radius) + ' · 间隔 ' + q.tick.toFixed(2) + 's'; }
   }
 };
 
@@ -1211,7 +1211,7 @@ const PATHS = [
   { key:'thunder',  name:'雷', tag:'雷法 · 连锁跳跃', line:'一击串一片，怪越密越强' },
   { key:'talisman', name:'火', tag:'符法 · 爆炸灼烧', line:'命中后持续掉血，最稳的一路' },
   { key:'frost',    name:'冰', tag:'寒功 · 减速冻结', line:'伤害最低，靠走位拖死追兵' },
-  { key:'qi',       name:'罡', tag:'罡气 · 范围冲击', line:'被围上来就炸开，敢贴身才强' },
+  { key:'qi',       name:'罡', tag:'罡气 · 常驻法阵', line:'脚下八卦阵，站进去就掉血' },
   { key:'sword',    name:'剑', tag:'御剑 · 穿透直伤', line:'一条线全吃伤害，横排容易漏' }
 ];
 
@@ -1247,12 +1247,9 @@ const PASSIVES = [
     apply:function(){ G.mods.frostamp += 0.08; } },
   { id:'iceground', school:'frost',    name:'冰棱', max:3, desc:'命中留减速冰面，半径 +15%',
     apply:function(){ G.mods.iceground += 0.15; } },
-  { id:'novar',     school:'qi',       name:'环叠', max:3, desc:'冲击半径 +8%',
-    apply:function(){ G.mods.novar += 0.08; } },
-  { id:'knock',     school:'qi',       name:'反震', max:3, desc:'击退 +15%，撞墙伤害 +8%',
-    apply:function(){ G.mods.knock += 0.15; } },
-  { id:'novaheal',  school:'qi',       name:'罡体', max:3, desc:'冲击每命中回气血 0.25',
-    apply:function(){ G.mods.novaheal += 0.25; } },
+  { id:'novar',     school:'qi',       name:'环叠', max:3, desc:'法阵半径 +8%',     apply:function(){ G.mods.novar += 0.08; } },
+  { id:'qislow',    school:'qi',       name:'滞形', max:3, desc:'阵内敌人移速 −6%',     apply:function(){ G.mods.qislow += 0.06; } },
+  { id:'novaheal',  school:'qi',       name:'罡体', max:3, desc:'每次结算每命中 1 人回气血 0.06',     apply:function(){ G.mods.novaheal += 0.06; } },
   { id:'swhome',    school:'sword',    name:'缠魂', max:3, desc:'追踪转向 +20%、锁敌 +50 像素',
     apply:function(){ G.mods.swhome += 1; } },
   { id:'swordextra',school:'sword',    name:'剑域', max:3, desc:'飞剑 +1 把，伤害 -8%',
@@ -1292,12 +1289,12 @@ const BREAK = {
   },
   qi: {
     small:[
-      { id:'qi_chain', name:'连环', desc:'0.35 秒后原地再炸一次（55% 半径）' },
-      { id:'qi_focus', name:'聚罡', desc:'半径 −25%，伤害 +70%' }
+      { id:'qi_eight', name:'八门', desc:'法阵半径 +28%' },
+      { id:'qi_fast', name:'疾纹', desc:'结算间隔 −30%' }
     ],
-    big:{ id:'qi_body', name:'金身不坏', desc:'半径 +80%，命中回血 ×3，受伤 −20%' },
-    full:{ id:'qi_full', name:'罡风裂体', desc:'冲击半径 +35%，击退 +50%，本门伤害 +40%' },
-    dao:{ id:'qi_dao', name:'不动明王', desc:'本门伤害 +60%、出招 −15%，半径再 +40%，受伤再 −15%' }
+    big:{ id:'qi_shaz', name:'罡煞', desc:'阵内敌人移速 −25%，不再被击退，受伤 −20%' },
+    full:{ id:'qi_heavy', name:'重罡', desc:'每第 3 跳伤害 ×2.2，并向外炸一圈气浪' },
+    dao:{ id:'qi_double', name:'双环', desc:'阵内再叠一圈内环：半径 45%、间隔减半' }
   },
   sword: {
     small:[
@@ -1335,7 +1332,7 @@ const G = {
 function resetMods(){
   G.mods = { dmg:1, cd:1, schools:{}, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
     lifesteal:0, chain:0, electrify:0, boltpool:0, burnmul:0, boom:0, burntime:0,
-    frostslow:0, frostamp:0, iceground:0, novar:0, knock:0, novaheal:0,
+    frostslow:0, frostamp:0, iceground:0, novar:0, qislow:0, novaheal:0,
     crit:0, back:0, swordextra:0, swordmul:1, swhome:0, swpierce:0, swinf:0 };
 }
 
@@ -1397,6 +1394,7 @@ function startStage(){
   G.stallT = 0; G.waveT = 8; G.stageTime = 0; G.runT = (G.runT || 0); G.sealOn = false; G.sealT = 0;
   G.noDmgT = 0; G.bossHpMark = undefined; G.bossIdleT = 0;
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
+  G.qiAura = null; G.qiHit = 0; G.qiSnd = 0;
   G.bossSpawned = false; G.exitOn = false; G.exitStay = 0;
   G.stageSettled = false; G.stageRewardTaken = false; levelSource = null; pendingCards = [];
   resetInput();
@@ -1877,6 +1875,161 @@ function drawFxFloor(){
       ctx.restore();
     }
   }
+}
+
+/* 罡派：贴地常驻八卦阵，画在追兵脚下之前 */
+/* 阵纹离屏缓存：环、刻度、卦爻一次画好，每帧只做一次旋转贴图 */
+function qiAuraSprite(R){
+  if(G.qiSpr && G.qiSprR === R) return G.qiSpr;
+  const S = Math.max(16, Math.ceil(R * 2));
+  const cv = document.createElement('canvas');
+  cv.width = S; cv.height = S;
+  const g = cv.getContext('2d');
+  g.translate(S / 2, S / 2);
+  g.lineCap = 'round';
+  const gr = g.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
+  gr.addColorStop(0, 'rgba(111,227,200,0.24)');
+  gr.addColorStop(0.5, 'rgba(111,227,200,0.13)');
+  gr.addColorStop(1, 'rgba(111,227,200,0)');
+  g.fillStyle = gr;
+  g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = hexA('#6FE3C8', 0.2);
+  g.lineWidth = 9;
+  g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = hexA('#8FF0D8', 0.82);
+  g.lineWidth = 2.6;
+  g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = hexA('#FDE68A', 0.4);
+  g.lineWidth = 1.2;
+  g.beginPath(); g.arc(0, 0, R * 0.962, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = hexA('#FDE68A', 0.3);
+  g.lineWidth = 1.1;
+  for(let i = 0; i < 24; i++){
+    const ta = (Math.PI * 2 / 24) * i;
+    const r1 = R * 0.905, r2 = R * (i % 3 === 0 ? 0.862 : 0.888);
+    g.beginPath();
+    g.moveTo(Math.cos(ta) * r1, Math.sin(ta) * r1);
+    g.lineTo(Math.cos(ta) * r2, Math.sin(ta) * r2);
+    g.stroke();
+  }
+  const pats = [[1,1,1],[0,0,0],[1,0,0],[0,1,1],[0,1,0],[1,0,1],[0,0,1],[1,1,0]];
+  const br = R * 0.8, hw = Math.min(R * 0.1, 36), gy = Math.min(R * 0.036, 14);
+  const lw = Math.min(Math.max(2.0, R * 0.021), 7);
+  for(let i = 0; i < 8; i++){
+    g.save();
+    g.rotate((Math.PI * 2 / 8) * i + Math.PI);
+    g.translate(0, -br);
+    const pat = pats[i];
+    for(let k = 0; k < 3; k++){
+      const yy = (k - 1) * gy * 2;
+      const seg = (x1, x2) => {
+        g.strokeStyle = hexA('#FFE9A3', 0.11);
+        g.lineWidth = lw * 2.8;
+        g.beginPath(); g.moveTo(x1, yy); g.lineTo(x2, yy); g.stroke();
+        g.strokeStyle = hexA('#FFE9A3', 0.72);
+        g.lineWidth = lw;
+        g.beginPath(); g.moveTo(x1, yy); g.lineTo(x2, yy); g.stroke();
+      };
+      if(pat[k]) seg(-hw, hw);
+      else { seg(-hw, -hw * 0.24); seg(hw * 0.24, hw); }
+    }
+    g.restore();
+  }
+  G.qiSpr = cv; G.qiSprR = R;
+  return cv;
+}
+
+function drawQiAura(){
+  const p = G.player, A = G.qiAura;
+  if(!p || !A || !(p.weapons && p.weapons.qi)) return;
+  const R = A.R, t = A.t;
+  if(!(R > 4)) return;
+  const spin = t * 0.32;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(1, 0.6);
+  ctx.lineCap = 'round';
+  /* 阵纹整体旋转贴图 */
+  const spr = qiAuraSprite(R);
+  ctx.save();
+  ctx.rotate(spin);
+  ctx.drawImage(spr, -R, -R, R * 2, R * 2);
+  ctx.restore();
+  /* 呼吸光晕 */
+  ctx.strokeStyle = hexA('#8FF0D8', 0.1 + 0.08 * Math.sin(t * 2.2));
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.985, 0, Math.PI * 2); ctx.stroke();
+  /* 中圈虚线，缓缓流动 */
+  ctx.setLineDash([R * 0.15, R * 0.09]);
+  ctx.lineDashOffset = -t * R * 0.2;
+  ctx.strokeStyle = hexA('#B7FFF0', 0.22);
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(0, 0, R * 0.66, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  /* 巡边光点 */
+  for(let i = 0; i < 10; i++){
+    const a = spin * 1.7 + (Math.PI * 2 / 10) * i;
+    const rr = R * (0.99 + 0.015 * Math.sin(t * 4 + i));
+    const al = 0.34 + 0.3 * Math.sin(t * 5 + i);
+    for(let k = 3; k >= 1; k--){
+      const aa = a - k * 0.05;
+      ctx.fillStyle = hexA('#FFF3C9', Math.max(0, al * (0.34 - k * 0.09)));
+      ctx.beginPath(); ctx.arc(Math.cos(aa) * rr, Math.sin(aa) * rr, Math.max(0.6, 2.4 - k * 0.55), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = hexA('#FFF3C9', al);
+    ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr, 2.4, 0, Math.PI * 2); ctx.fill();
+  }
+  /* 太极：反向旋转 */
+  const tr = R * 0.235;
+  if(tr > 3){
+    ctx.save();
+    ctx.rotate(-spin * 1.5);
+    ctx.fillStyle = 'rgba(8,26,24,0.5)';
+    ctx.beginPath(); ctx.arc(0, 0, tr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hexA('#FFF3C9', 0.58);
+    ctx.beginPath(); ctx.arc(0, 0, tr, -Math.PI / 2, Math.PI / 2); ctx.fill();
+    ctx.fillStyle = hexA('#0F3B36', 0.58);
+    ctx.beginPath(); ctx.arc(0, 0, tr, Math.PI / 2, Math.PI * 1.5); ctx.fill();
+    ctx.fillStyle = hexA('#0F3B36', 0.6);
+    ctx.beginPath(); ctx.arc(0, -tr * 0.5, tr * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = hexA('#FFF3C9', 0.62);
+    ctx.beginPath(); ctx.arc(0, tr * 0.5, tr * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = hexA('#FFF3C9', 0.3);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0, tr, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  /* 双环内环：更亮，反向转 */
+  if(A.iR > 0){
+    const iR = A.iR;
+    const ib = 0.7 + 0.3 * Math.sin(t * 5.5);
+    const igr = ctx.createRadialGradient(0, 0, iR * 0.1, 0, 0, iR);
+    igr.addColorStop(0, 'rgba(183,255,240,0.16)');
+    igr.addColorStop(0.65, 'rgba(183,255,240,0.1)');
+    igr.addColorStop(1, 'rgba(183,255,240,0)');
+    ctx.fillStyle = igr;
+    ctx.beginPath(); ctx.arc(0, 0, iR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = hexA('#9FFFE8', 0.18 * ib);
+    ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(0, 0, iR, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = hexA('#CFFFF2', 0.68 * ib);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, 0, iR, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = hexA('#FFF3C9', 0.34);
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.arc(0, 0, iR * 0.94, 0, Math.PI * 2); ctx.stroke();
+    for(let i = 0; i < 6; i++){
+      const ta = -spin * 1.1 + (Math.PI * 2 / 6) * i;
+      ctx.strokeStyle = hexA('#FFF3C9', 0.5);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ta) * iR * 0.68, Math.sin(ta) * iR * 0.68);
+      ctx.lineTo(Math.cos(ta) * iR * 0.92, Math.sin(ta) * iR * 0.92);
+      ctx.stroke();
+    }
+  }
+  ctx.lineCap = 'round';
+  ctx.restore();
 }
 
 /* 前景层：环、火花、斩击、光柱、余烬、碎冰 */
@@ -2364,14 +2517,15 @@ function update(dt){
     const lv = p.weapons[id];
     const st = WDEF[id].stats(lv);
     st.lv = lv;
+    /* 罡派：常驻法阵，每帧结算，不走冷却 */
+    if(id === 'qi'){ updateQiAura(st, dt); continue; }
     p.cds[id] = (p.cds[id] || 0) - dt;
     if(p.cds[id] > 0) continue;
-    const range = id === 'thunder' ? st.range : id === 'qi' ? novaRadius(st) : 310;
+    const range = id === 'thunder' ? st.range : 310;
     const target = nearestZombie(p.x, p.y, range, null);
     if(!target){ p.cds[id] = 0; continue; }
     p.cds[id] = st.cd * G.mods.cd * (G.mods.schools[id]?.cd || 1);
     if(id === 'thunder') castChain(st);
-    else if(id === 'qi') castNova(st);
     else fireBullets(id, st, target);
   }
 
@@ -2576,7 +2730,7 @@ function update(dt){
     const dx = p.x - z.x, dy = p.y - z.y;
     const dd = Math.hypot(dx, dy) || 1;
     const slowF = sB('frost') === 'ice_freeze' ? Math.min(0.22, 0.42 - G.mods.frostslow) : Math.max(0.14, 0.42 - G.mods.frostslow);
-    const spd = z.spd * (z.slow > 0 ? slowF : 1);
+    const spd = z.spd * (z.slow > 0 ? slowF : 1) * (1 - (z.qslow || 0));
 
     if(z.type === 'mage'){
       // 远程弟子：保持距离放法术
@@ -2768,7 +2922,7 @@ function hurtPlayer(dmg){
   const p = G.player;
   if(p.inv > 0) return;
   if(window.__god) return;
-  const lost = dmg * G.mods.armor * (bB('qi') === 'qi_body' ? 0.8 : 1);
+  const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
   p.hp -= lost;
   dirOnHurt(lost, p.maxHp);
   p.inv = 0.70;
@@ -2811,7 +2965,7 @@ function updateBoss(z, dt){
   const dx = p.x - z.x, dy = p.y - z.y;
   const dd = Math.hypot(dx, dy) || 1;
   if(!z.cast && dd > 205){
-    const spd = z.spd * (z.slow > 0 ? Math.max(0.2, 0.5 - G.mods.frostslow) : 1);
+    const spd = z.spd * (z.slow > 0 ? Math.max(0.2, 0.5 - G.mods.frostslow) : 1) * (1 - (z.qslow || 0));
     moveEntity(z, dx / dd * spd * dt, dy / dd * spd * dt, z.r);
   }
   if(dd < z.r + p.r){
@@ -3003,65 +3157,75 @@ function castChain(st){
   Sfx.hit();
 }
 
-function novaRadius(st){
-  const focus = sB('qi') === 'qi_focus' ? 0.75 : 1;
-  const body = bB('qi') === 'qi_body' ? 1.8 : 1;
-  return st.radius * (1 + G.mods.novar) * focus * body;
+/* 罡派 · 罡气阵：脚下常驻八卦法阵，敌人进阵按跳结算 */
+function qiAuraR(st){
+  let R = st.radius * (1 + G.mods.novar);
+  if(sB('qi') === 'qi_eight') R *= 1.28;
+  return R;
 }
-function castNova(st){
+function qiAuraTick(st){
+  let t = st.tick;
+  if(sB('qi') === 'qi_fast') t *= 0.70;
+  return Math.max(0.06, t * G.mods.cd * (G.mods.schools.qi?.cd || 1));
+}
+function updateQiAura(st, dt){
   const p = G.player;
-  let hitAny = false;
-  const R = novaRadius(st);
-  const nd = st.dmg * (sB('qi') === 'qi_focus' ? 1.7 : 1);
-  let healed = 0;
+  if(!p) return;
+  const R = qiAuraR(st), tick = qiAuraTick(st), dmg = st.dmg;
+  const br = p.br || {};
+  const dual   = !!(br.dao && br.dao.qi);
+  const heavy  = !!(br.full && br.full.qi);
+  const shaz   = !!(br.big && br.big.qi);
+  const iR = dual ? R * 0.45 : 0;
+  const iTick = Math.max(0.05, tick * 0.5);
+  let hits = 0;
+  G.qiAura = { R: R, iR: iR, t: ((G.qiAura && G.qiAura.t) || 0) + dt };
+  const R2 = R * R, iR2 = iR * iR;
+  const qs = 0.25 + G.mods.qislow;
   for(let i = G.zombies.length - 1; i >= 0; i--){
     const z = G.zombies[i];
-    if(!z || z.dead || z.idle) continue;   /* 连锁击杀会缩短数组，索引可能越界 */
-    if(dist2(p.x, p.y, z.x, z.y) < R * R){
-      damageZombie(z, nd * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#8FF0D8');
-      if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
-      if(bB('qi') === 'qi_body') z.stun = Math.max(z.stun || 0, 0.25);
-      if(G.mods.knock > 0){
-        const dd = Math.hypot(z.x - p.x, z.y - p.y) || 1;
-        moveEntity(z, (z.x - p.x) / dd * 16 * G.mods.knock, (z.y - p.y) / dd * 16 * G.mods.knock, z.r);
+    if(!z || z.dead) continue;
+    const d2 = dist2(p.x, p.y, z.x, z.y);
+    const inMain = d2 < R2;
+    const inInner = dual && d2 < iR2;
+    if(!inMain && !inInner){ z.qiT = 0; z.qiI = 0; z.qslow = 0; continue; }
+    if(shaz) z.qslow = Math.min(0.55, qs);
+    else z.qslow = 0;
+    if(inMain){
+      z.qiT = (z.qiT || 0) - dt;
+      if(z.qiT <= 0){
+        z.qiT += tick;
+        let d = dmg;
+        if(heavy){
+          G.qiHit = (G.qiHit || 0) + 1;
+          if(G.qiHit % 3 === 0){
+            d *= 2.2;
+            if(G.fx && FX.shock){
+              FX.shock(p.x, p.y, R * 0.86, '#8FF0D8', { ttl:0.3, w:0.6 });
+              FX.ring(p.x, p.y, R * 0.5, '#B7FFF0', { ttl:0.26, w:0.45, fill:false });
+            }
+          }
+        }
+        damageZombie(z, d * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#8FF0D8');
+        hits++;
+        if(hits <= 3 && FX.spark) FX.spark(z.x, z.y - 8, 1, '#9FFFE8', 70, 1.7, 0.32);
       }
-      hitAny = true;
-      if(G.mods.novaheal > 0 && healed < 3){ healed++; }
+    }
+    if(inInner && !z.dead){
+      z.qiI = (z.qiI || 0) - dt;
+      if(z.qiI <= 0){
+        z.qiI += iTick;
+        damageZombie(z, dmg * 0.55 * schoolDamage('qi'), z.x - p.x, z.y - p.y, '#CFFFF2');
+        hits++;
+        if(visualRandom() < 0.5 && FX.spark) FX.spark(z.x, z.y - 8, 1, '#FFF3C9', 60, 1.5, 0.28);
+      }
     }
   }
-  if(healed > 0) p.hp = Math.min(p.maxHp, p.hp + G.mods.novaheal * healed * (bB('qi') === 'qi_body' ? 3 : 1));
-  if(false && G.zones && G.zones.length < 12){
-    G.zones.push({ x:p.x, y:p.y, r:R * 0.8, kind:'ice', t:0, ttl:2.4, tick:0.5, dmg:0, slow:0.5 });
+  if(hits > 0){
+    if(G.mods.novaheal > 0) p.hp = Math.min(p.maxHp, p.hp + G.mods.novaheal * Math.min(hits, 3));
+    G.qiSnd = (G.qiSnd || 0) - dt;
+    if(G.qiSnd <= 0){ G.qiSnd = 0.11; Sfx.hit(); }
   }
-  if(sB('qi') === 'qi_chain' && G.booms && G.booms.length < 6){
-    G.booms.push({ x:p.x, y:p.y, r:R * 0.55, dmg:nd * 0.6, t:0.35 });
-  }
-  const qiBig = bB('qi') === 'qi_body';
-  G.novae.push({ x: p.x, y: p.y, r: R, t: 0, k: (st.lv || 1), c:'#6FE3C8' });
-  addParticles(p.x, p.y, 16, '#6FE3C8', 270, 2.6);
-  /* v0.22：罡气以八卦阵为底，青玉阵起手 → 气浪炸开 */
-  FX.bagua(p.x, p.y, R * 1.1, '#6FE3C8', '#FDE68A', { ttl:0.66 });
-  FX.shock(p.x, p.y, R * 1.02, '#6FE3C8', { ttl:0.46, w:1 });
-  FX.ring(p.x, p.y, R * 0.52, '#B7FFF0', { ttl:0.26, w:0.35, fill:false });
-  FX.crack(p.x, p.y, R * 0.72, '#6FE3C8', 8);
-  FX.spark(p.x, p.y, 22, '#8FF0D8', 360, 3, 0.55);
-  for(let dv = 0; dv < 7; dv++)
-    FX.slash(p.x, p.y, (Math.PI * 2 / 7) * dv + visualRandom() * 0.6, R * (0.4 + visualRandom() * 0.3), '#C8FFF0', { ttl:0.24, w:0.8 });
-  /* 大成·金身不坏：叠一层暖金阵爆 */
-  if(qiBig){
-    FX.bagua(p.x, p.y, R * 0.86, '#FDE68A', '#FFF6D8', { ttl:0.75, big:true });
-    FX.shock(p.x, p.y, R * 1.14, '#FDE68A', { ttl:0.5, w:1.3 });
-    for(let dv = 0; dv < 6; dv++)
-      FX.streak(p.x + Math.cos(dv * Math.PI / 3) * R * 0.72, p.y + Math.sin(dv * Math.PI / 3) * R * 0.72,
-        dv * Math.PI / 3, R * 0.34, '#FDE68A', { ttl:0.24, w:0.6 });
-    FX.spark(p.x, p.y, 26, '#FDE68A', 380, 3, 0.6);
-    FX.flame(p.x, p.y, 8, R * 0.34, '#FDE68A');
-  }
-  G.fxFlashC = qiBig ? '#FDE68A' : '#6FE3C8';
-  G.fxFlash = Math.max(G.fxFlash, qiBig ? 0.55 : 0.36);
-  G.fxLines = 1;
-  G.shake = Math.max(G.shake, qiBig ? 9 : 5);
-  if(hitAny) Sfx.hit();
 }
 
 function updateBreakFx(dt){
@@ -3410,7 +3574,7 @@ function applyTierFx(w, tier){
     if(w === 'thunder'){ local.dmg *= 1.30; local.cd *= 0.85; m.chain += 3; }
     else if(w === 'talisman'){ local.dmg *= 1.40; m.burnmul += 0.60; m.burntime += 1.5; }
     else if(w === 'frost'){ local.dmg *= 1.40; m.frostslow += 0.12; }
-    else if(w === 'qi'){ local.dmg *= 1.40; m.novar += 0.35; m.knock += 0.50; }
+    else if(w === 'qi'){ local.dmg *= 1.40; m.novar += 0.35; }
     else if(w === 'sword'){ local.dmg *= 1.25; m.swinf = 1; }
   } else if(tier === 4){
     if(w === 'thunder'){ local.dmg *= 1.45; local.cd *= 0.85; m.chain += 7; }
@@ -3649,7 +3813,7 @@ const ICON_OF = {
   electrify:'ic-thunder', chain:'ic-thunder', boltpool:'ic-thunder',
   burnmul:'ic-fu', boom:'ic-fu', burntime:'ic-fu',
   frostslow:'ic-ice', frostamp:'ic-ice', iceground:'ic-ice',
-  novar:'ic-burst', knock:'ic-shield', novaheal:'ic-body',
+  novar:'ic-burst', qislow:'ic-shield', novaheal:'ic-body',
   swhome:'ic-fly', swpierce:'ic-pierce', swordextra:'ic-fly', crit:'ic-fly', back:'ic-fly'
 };
 const KIND_FOOT = { up:'已有功法 · 升级', new:'新功法', pas:'被动 · 可叠', break:'突破 · 选定即定',
@@ -4781,6 +4945,9 @@ function draw(){
 
   /* 特效地面层：地裂、法阵底座 */
   drawFxFloor();
+
+  /* 罡派常驻法阵 */
+  drawQiAura();
 
   /* 血痕 */
   for(let i = 0; i < G.decals.length; i++){
