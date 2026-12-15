@@ -59,6 +59,10 @@
     background:rgba(8,11,16,.9);backdrop-filter:blur(3px);padding:20px;}
   .overlay.hidden,[hidden]{display:none!important;}
   button.card{font:inherit;color:inherit;}
+  #batchControls{margin-top:12px;}
+  #stage.compact #batchControls{margin-top:6px;}
+  #stage.compact #batchControls .btn{padding:7px 12px;min-height:36px;}
+  #levelOv{overflow:auto;}
   button:focus-visible{outline:3px solid #FDE68A;outline-offset:3px;}
   canvas:focus{outline:none;}
   #btnPause{position:absolute;z-index:39;right:16px;bottom:60px;min-width:44px;min-height:44px;color:#FFF3C4;background:#131C23;border:1px solid #637884;border-radius:10px;cursor:pointer;}
@@ -229,7 +233,8 @@
   background:radial-gradient(circle at 50% 38%, rgba(255,176,103,.32), rgba(30,16,8,.88));
   box-shadow:0 0 0 3px rgba(255,176,103,.18), 0 0 22px rgba(255,176,103,.55); }
 #upBtn.hide{ display:none; }
-@keyframes upPulse{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.055); } }
+@keyframes upPulse{ 50%{ box-shadow:0 0 0 5px rgba(122,224,196,.16), 0 0 24px rgba(122,224,196,.45); } }
+@media(prefers-reduced-motion:reduce){ #upBtn{ animation:none; } }
 #sealTip{
   position:fixed; right:2.6vh; top:calc(40% + 11.4vh); z-index:60;
   padding:.7vh 1.4vh; border-radius:999px; white-space:nowrap;
@@ -535,6 +540,10 @@
     <div class="h2" id="lvTitle">择一门功法</div>
     <div class="p-sub" id="lvSub">炼气一层 · 再进一阶</div>
     <div class="cards" id="cards"></div>
+    <div class="p-btns" id="batchControls" hidden>
+      <button type="button" class="btn ghost" id="btnBatchUpgrade" aria-pressed="false">连续选择</button>
+      <button type="button" class="btn ghost" id="btnSaveUpgrades">保留次数，返回战斗</button>
+    </div>
   </div>
 </div>
 
@@ -656,7 +665,16 @@ const GameRules = (() => {
     return cards;
   }
 
-  return { randomStream, drawWeighted };
+  function enemyWeights(progress, stage, heat, ranged) {
+    return [
+      { id:'tank', w: progress > 0.3 ? 0.08 + progress * 0.12 + heat * 0.18 + 0.08 * (stage - 1) : 0 },
+      { id:'runner', w:0.27 + progress * 0.1 },
+      { id:'mage', w:ranged ? 0.1 : 0 },
+      { id:'walker', w:0.4 },
+    ];
+  }
+
+  return { randomStream, drawWeighted, enemyWeights };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
@@ -705,6 +723,7 @@ const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
+const directorTrial = pageOptions.get('director') === 'unified';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
 function stageSeconds(){ return G.stage === 1 && (trialMode === 'short' || firstStageTrial()) ? 105 : CFG.stageSec; }
@@ -1396,7 +1415,7 @@ function startStage(){
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
   G.qiAura = null; G.qiHit = 0; G.qiSnd = 0;
   G.bossSpawned = false; G.exitOn = false; G.exitStay = 0;
-  G.stageSettled = false; G.stageRewardTaken = false; levelSource = null; pendingCards = [];
+  G.stageSettled = false; G.stageRewardTaken = false; levelSource = null; batchUpgrades = false; parkedOffer = null; pendingCards = [];
   resetInput();
 
   const p = G.player;
@@ -2243,8 +2262,12 @@ function banner(text){
 
 /* ================= 刷怪 ================= */
 function trialEnemyCap(){ return G.bossSpawned ? 10 : Math.min(30, 8 + Math.floor(G.stageTime / 5)); }
+function stageEnemyCap(){
+  if(firstStageTrial()) return trialEnemyCap();
+  return G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(G.stageTime * 0.45));
+}
 function makeZ(type, x, y, opts){
-  if(firstStageTrial() && G.zombies.length >= trialEnemyCap()) return null;
+  if(G.exitOn || ((directorTrial || firstStageTrial()) && G.zombies.length >= stageEnemyCap())) return null;
   const d = EDEF[type];
   const s = G.sect;
   const prog = progress();
@@ -2252,6 +2275,7 @@ function makeZ(type, x, y, opts){
   const lvK = 1 + 0.12 * Math.max(0, ((G.player && G.player.level) || 1) - 1);
   const earlyK = (G.stage || 1) === 1 ? 0.78 : (G.stage || 1) === 2 ? 0.85 : 1;
   const hpMul = (1 + prog * 0.22) * stageHpK();   /* v0.20.6：关内也跟着时间变厚 */
+  if(directorTrial && circleHitsWall(x, y, d.r)) return null;
   const col = type === 'tank' ? s.dark : (type === 'runner' || type === 'mage' ? s.accent : s.color);
   const z = {
     id: G.zid++, type:type, x:x, y:y, r:d.r,
@@ -2332,6 +2356,10 @@ function spawnZombie(forceType, fromFront){
   if(!type){
     /* 按实测输出挑怪种：打得越猛，重甲越常见 */
     const heat = Math.max(0, Math.min(1, (((G.dir && G.dir.dps) || 0) - 60) / 260));
+    if(directorTrial){
+      type = GameRules.drawWeighted(GameRules.enemyWeights(prog, G.stage || 1, heat, G.sect.ranged), 1, runRandom)[0].id;
+      return makeZ(type, wx, wy, {});
+    }
     const r = runRandom();
     if(prog > 0.30 && r < 0.08 + prog * 0.12 + heat * 0.18 + 0.08 * ((G.stage || 1) - 1)) type = 'tank';
     else if(r < 0.36 + prog * 0.1) type = 'runner';
@@ -2356,8 +2384,8 @@ function spawnWaveAhead(n){
       if(isWallAt(cx, cy)) continue;
       if(dist2(cx, cy, p.x, p.y) < 210 * 210) continue;
       const type = runRandom() < 0.16 + prog * 0.15 ? 'tank' : 'walker';
-      if(!makeZ(type, cx, cy, { idle:true })) return;
-      spawned++;
+      if(makeZ(type, cx, cy, { idle:true })) spawned++;
+      else if((directorTrial || firstStageTrial()) && G.zombies.length >= stageEnemyCap()) return;
     }
   }
 }
@@ -2885,17 +2913,21 @@ function updateSpawning(dt){
     if(G.dir.clearAcc >= 0.25 || !G.dir.clearT){
       G.dir.clearAcc = 0;
       let hpField = 0;
-      for(let q = 0; q < G.zombies.length; q++) hpField += G.zombies[q].hp;
+      for(let q = 0; q < G.zombies.length; q++){
+        const enemy = G.zombies[q];
+        if(!directorTrial || !enemy.boss) hpField += enemy.hp;
+      }
       G.dir.clearT = hpField / Math.max(30, G.dir.dps);
     }
-    pressure = Math.max(0.55, Math.min(1.75, G.dir.clearT / 5));
+    pressure = directorTrial ? Math.max(0.75, Math.min(1.15, 1.15 - G.dir.clearT * 0.035))
+      : Math.max(0.55, Math.min(1.75, G.dir.clearT / 5));
+    if(directorTrial && (G.dir.freeze > 0 || G.dir.mercyT > 0)) pressure = Math.min(pressure, 1);
   }
   /* 刷怪间隔：0 秒 1.30 → 30 秒 1.00 → 60 秒 0.80 → 90 秒 0.62 → 120 秒 0.48 → 150 秒 0.38 → 180 秒 0.30 */
   const sBase = Math.max(0.16, 1.06 - runT * 0.0026);
   /* 长老阶段：小兵不断，但同屏封 36、节奏放缓，别把玩家彻底堵死 */
   const trial = firstStageTrial();
-  const capZ = trial ? trialEnemyCap()
-    : G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(tsec * 0.45));
+  const capZ = stageEnemyCap();
   let rate = Math.max(CFG.spawnMin * 0.55, sBase * grace / (1 + over * 0.55) / pressure);
   if(G.bossSpawned) rate = trial ? 2.2 : 0.54;
   else if(trial) rate = Math.max(0.82, rate);
@@ -3699,8 +3731,31 @@ function buildPool(){
 
 let pendingCards = [];
 let levelSource = null;
+let batchUpgrades = false;
+let parkedOffer = null;
+function syncBatchControls(){
+  const available = levelSource === 'battle' && G.state === 'levelup';
+  document.getElementById('batchControls').hidden = !available;
+  const toggle = document.getElementById('btnBatchUpgrade');
+  toggle.hidden = !available || (!batchUpgrades && G.pendingLevels === 0);
+  toggle.setAttribute('aria-pressed', String(batchUpgrades));
+  toggle.textContent = batchUpgrades ? '连续选择：开' : '连续选择';
+}
 function openLevelUp(source){
   levelSource = source || 'battle';
+  if(levelSource === 'battle' && parkedOffer){
+    const offer = parkedOffer;
+    parkedOffer = null;
+    pendingCards = offer.cards;
+    G.state = 'levelup';
+    document.getElementById('lvTitle').textContent = offer.title;
+    document.getElementById('lvTag').textContent = offer.tag;
+    document.getElementById('lvSub').textContent = offer.isBreak ? offer.subtitle : cultName(G.player.level) + ' · 选完剩余 ' + G.pendingLevels + ' 次升级';
+    renderCards();
+    syncBatchControls();
+    showOverlay('levelOv');
+    return;
+  }
   const bk = pendingBreak();
   if(bk){ openBreakPick(bk); return; }
   G.state = 'levelup';
@@ -3739,6 +3794,7 @@ function openLevelUp(source){
   }
   G.lastPicks = pendingCards.map(function(c){ return c.id; });
   renderCards();
+  syncBatchControls();
   showOverlay('levelOv');
 }
 
@@ -3804,6 +3860,7 @@ function openBreakPick(bk){
     pendingCards.push(...GameRules.drawWeighted(pool2, need, cardRandom));
   }
   renderCards();
+  syncBatchControls();
   showOverlay('levelOv');
 }
 
@@ -3865,12 +3922,18 @@ function pickCard(c){
   checkFinal();
   finishLevelUp(c.kind === 'break' || c.kind === 'skip');
 }
-function finishLevelUp(free){
+function finishLevelUp(free, continueBatch = true){
   const reward = levelSource === 'stageReward';
+  if(free && !reward) G.pendingLevels++;
+  if(continueBatch && !reward && batchUpgrades && G.pendingLevels > 0){
+    G.pendingLevels--;
+    openLevelUp('battle');
+    return;
+  }
+  batchUpgrades = false;
   levelSource = null;
   hideOverlay('levelOv');
   G.state = reward ? 'clear' : 'playing';
-  if(free && !reward) G.pendingLevels++;
   syncHud();
   maybeOpenLevelUp();
   if(reward) showOverlay('clearOv', 'btnNextStage');
@@ -5766,6 +5829,19 @@ document.getElementById('btnAgain').addEventListener('click', function(){ openPa
 document.getElementById('btnWinAgain').addEventListener('click', function(){ openPathPick(); });
 document.getElementById('btnNextStage').addEventListener('click', function(){ if(G.state === 'clear') nextStage(); });
 document.getElementById('btnStageAd').addEventListener('click', openStageReward);
+document.getElementById('btnBatchUpgrade').addEventListener('click', function(){
+  if(G.state !== 'levelup' || levelSource !== 'battle') return;
+  batchUpgrades = !batchUpgrades;
+  syncBatchControls();
+});
+document.getElementById('btnSaveUpgrades').addEventListener('click', function(){
+  if(G.state !== 'levelup' || levelSource !== 'battle') return;
+  parkedOffer = { cards:pendingCards, title:document.getElementById('lvTitle').textContent,
+    tag:document.getElementById('lvTag').textContent, subtitle:document.getElementById('lvSub').textContent,
+    isBreak:pendingCards.some(card => card.kind === 'break') };
+  pendingCards = [];
+  finishLevelUp(true, false);
+});
 function openStageReward(){
   if(G.state !== 'clear' || !G.stageSettled || G.stageRewardTaken) return;
   G.stageRewardTaken = true;

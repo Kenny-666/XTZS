@@ -635,6 +635,39 @@ test('reviving clears the director exposure window only once per run', () => {
   assert.equal(G.dir.target, 85);
 });
 
+test('batch upgrades remain paused and parking preserves the issued offer and remaining count', () => {
+  const game = loadGame(42);
+  game.G.pendingLevels = 3;
+  game.openUpgrade();
+  game.click('btnBatchUpgrade');
+  game.pickCard(0);
+  assert.equal(game.G.state, 'levelup');
+  assert.equal(game.G.pendingLevels, 1);
+  const offer = Array.from(game.cards(), card => card.id);
+  game.update(1/30);
+  assert.equal(game.G.stageTime, 0);
+  game.click('btnSaveUpgrades');
+  assert.equal(game.G.state, 'playing');
+  assert.equal(game.G.pendingLevels, 2);
+  game.openUpgrade();
+  assert.deepEqual(Array.from(game.cards(), card => card.id), offer);
+  game.pickCard(0);
+  assert.equal(game.G.state, 'playing');
+  assert.equal(game.G.pendingLevels, 1);
+});
+
+test('late enemy weights keep all eligible types selectable and unified capacity also limits scripted waves', () => {
+  const { enemyWeights, drawWeighted } = require('../game-rules.js');
+  const weights = enemyWeights(0.9, 6, 1, true);
+  const sampled = new Set(Array.from({ length:100 }, (_, i) => drawWeighted(weights, 1, () => i / 100)[0].id));
+  assert.deepEqual([...sampled].sort(), ['mage', 'runner', 'tank', 'walker']);
+  assert.ok(enemyWeights(0.9, 6, 1, false).find(w => w.id === 'mage').w === 0);
+  const game = loadGame(42, '?director=unified');
+  game.evalGame('for(let i=0; i<10; i++) spawnWaveAhead(50)');
+  assert.equal(game.G.zombies.length, game.evalGame('stageEnemyCap()'));
+  assert.equal(game.evalGame('G.zombies.some(z=>circleHitsWall(z.x,z.y,z.r))'), false);
+});
+
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
   const game = loadGame(42);
   const g = game.G;

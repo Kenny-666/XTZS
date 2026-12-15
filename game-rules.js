@@ -26,7 +26,16 @@ const GameRules = (() => {
     return cards;
   }
 
-  return { randomStream, drawWeighted };
+  function enemyWeights(progress, stage, heat, ranged) {
+    return [
+      { id:'tank', w: progress > 0.3 ? 0.08 + progress * 0.12 + heat * 0.18 + 0.08 * (stage - 1) : 0 },
+      { id:'runner', w:0.27 + progress * 0.1 },
+      { id:'mage', w:ranged ? 0.1 : 0 },
+      { id:'walker', w:0.4 },
+    ];
+  }
+
+  return { randomStream, drawWeighted, enemyWeights };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
