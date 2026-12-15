@@ -746,11 +746,11 @@ const CFG = {
   weaponMax: 14,                 // 单功法等级上限（5 小成 / 8 大成 / 11 圆满 / 14 道果）
   subMax: 10,                    // 副门（混修）层数上限
   stageSec: 180,                 // 仅作导演换算基准，v0.31 起不再是关卡目标
-  stageQuotaBase: 600,           // v0.31：第一关斩杀配额
-  stageQuotaMul: 1.28,           // 每关配额倍率
+  stageQuotaBase: 1000,          // v0.32：第一关斩杀配额
+  stageQuotaMul: 1.15,           // 每关配额倍率
   stageGrace: 360,               // 满 6 分钟强制长老降临（硬兜底）
   bossLevelCap: 2,               // 长老期间最多再升两级
-  xpMul: 6.6,                    // v0.31：配额制下小兵经验倍率
+  xpMul: 4.6,                    // v0.32：配额制下小兵经验倍率
   knockPush: 13, knockStun: 0.09,
   maxEnemies: 320,
   spawnBase: 0.72, spawnMin: 0.30, spawnProgCut: 0.85,
@@ -1552,9 +1552,8 @@ function startStage(){
   G.hitstop = 0; G.flashW = 0; G.combo = 0; G.comboT = 0; G.texts = []; G.trail = [];
   G.hordeDone = {}; G.hordeQueue = []; G.daoLast = -Infinity; G.gateOn = false; G.boss = null;
   G.stallT = 0; G.waveT = 8; G.stageTime = 0; G.runT = (G.runT || 0); G.sealOn = false; G.sealT = 0;
-  /* v0.31：上一关长老期间杀的兵计入本关配额，最多带三成五，避免一进关就快出长老 */
-  G.stageKills = Math.min(Math.round(quotaOf(st) * 0.35), G.stageCarry || 0);
-  G.stageCarry = 0;
+  /* v0.32：每关斩杀进度归零，不做跨关带入 */
+  G.stageKills = 0; G.stageCarry = 0;
   G.noDmgT = 0; G.bossHpMark = undefined; G.bossIdleT = 0;
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
   G.qiAura = null; G.qiHit = 0; G.qiSnd = 0;
@@ -4333,9 +4332,8 @@ function killZombie(z, idx){
   z.dead = true;
   G.zombies.splice(idx, 1);
   G.kills++;
-  /* v0.31：关卡配额；长老期间击杀存着带去下一关 */
-  if(G.bossSpawned) G.stageCarry = (G.stageCarry || 0) + 1;
-  else G.stageKills = (G.stageKills || 0) + 1;
+  /* v0.32：只统计长老降临前的击杀，长老期间的兵不再带入下一关 */
+  if(!G.bossSpawned) G.stageKills = (G.stageKills || 0) + 1;
   G.score += 10;
   /* 死亡爆散：碎屑 + 白色冲击环 + 轻微震动与顿帧 */
   addParticles(z.x, z.y, 10 + Math.round(z.r * 0.4), z.color, 170, 3);
