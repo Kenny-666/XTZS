@@ -745,7 +745,12 @@ const CFG = {
   maxLevel: 999,                 // v0.19：无上限，靠曲线自然收敛
   weaponMax: 14,                 // 单功法等级上限（5 小成 / 8 大成 / 11 圆满 / 14 道果）
   subMax: 10,                    // 副门（混修）层数上限
-  stageSec: 180,                 // 一关守满 3 分钟，长老降临
+  stageSec: 180,                 // 仅作导演换算基准，v0.31 起不再是关卡目标
+  stageQuotaBase: 600,           // v0.31：第一关斩杀配额
+  stageQuotaMul: 1.28,           // 每关配额倍率
+  stageGrace: 360,               // 满 6 分钟强制长老降临（硬兜底）
+  bossLevelCap: 2,               // 长老期间最多再升两级
+  xpMul: 6.6,                    // v0.31：配额制下小兵经验倍率
   knockPush: 13, knockStun: 0.09,
   maxEnemies: 320,
   spawnBase: 0.72, spawnMin: 0.30, spawnProgCut: 0.85,
@@ -778,7 +783,8 @@ const legacyDirector = pageOptions.get('director') === 'legacy';
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
-function stageSeconds(){ return G.stage === 1 && (trialMode === 'short' || firstStageTrial()) ? 105 : CFG.stageSec; }
+function timedStageTrial(){ return G.stage === 1 && (trialMode === 'short' || firstStageTrial()); }
+function stageSeconds(){ return timedStageTrial() ? 105 : CFG.stageGrace; }
 function updateMotionButton(){
   const button = document.getElementById('btnMotion');
   button.setAttribute('aria-pressed', String(reducedMotion));
@@ -834,7 +840,8 @@ function bossTier(stage){ return 1; }   /* v0.20.5：血量已按关线性递增
 function stageHpK(){ return 0.85 + 0.42 * ((G.stage || 1) - 1); }   /* v0.20.6：关6 = 2.95 */
 function diffK(){
   const stageK = 1 + 0.06 * ((G.stage || 1) - 1);
-  const t = G.stageTime || 0;
+  /* v0.31：难度只跟斩杀进度走，不跟真实耗时走，避免清得慢的人被时间罚 */
+  const t = progress() * CFG.stageSec;
   let tk = 1 + 0.10 * (t / 60);
   if(t > 90) tk += 0.30 * ((t - 90) / 60);
   if(tk > 2.6) tk = 2.6;
@@ -1419,7 +1426,8 @@ const G = {
   spawnT:0, zid:1, shake:0, hitFlash:0,
   mods:null, hordeDone:{}, upgradesTaken:{}, pendingLevels:0, dir:null,
   hitstop:0, flashW:0, combo:0, comboT:0, texts:[], trail:[],
-  stallT:0, lastPX:0, waveT:12, hallCY:ROWS >> 1
+  stallT:0, lastPX:0, waveT:12, hallCY:ROWS >> 1,
+  stageKills:0, stageCarry:0, bossLevelMark:1
 };
 
 const checkpointModDefaults = { dmg:1, cd:1, schools:{}, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
@@ -1460,7 +1468,7 @@ function startRun(seed){
   G.cardDraws = 0;
   initCardRandom();
   resetMods();
-  G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
+  G.stage = 1; G.stageCarry = 0; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
   G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = [];
   G.zones = []; G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
   G.player = newPlayer();
@@ -1488,6 +1496,7 @@ function readCheckpoint(){
       !Object.keys(data.player.weapons).length || !data.player.br || !['small','big','full','dao','final'].every(key => data.player.br[key] && typeof data.player.br[key] === 'object') ||
       !['level','xp','xpNeed'].every(key => positive(data.player[key])) || data.player.level < 1 || data.player.xpNeed <= 0 ||
       !['time','runT','kills','score','pendingLevels','revivesUsed'].every(key => positive(data[key])) ||
+      (data.stageCarry != null && (!Number.isInteger(data.stageCarry) || !positive(data.stageCarry))) ||
       !data.mods?.schools || !data.upgradesTaken || !Array.isArray(data.lastPicks)) return null;
     const numericMap = value => value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(Number.isFinite);
     const { schools, ...mods } = data.mods;
@@ -1499,11 +1508,11 @@ function readCheckpoint(){
 }
 function saveCheckpoint(stage){
   if(stage > CFG.stageCount || !checkpointEnabled()) return;
-  const { seed, pickWeapon, cardDraws, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
+  const { seed, pickWeapon, cardDraws, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks, stageCarry } = G;
   const { hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } = G.player;
   try{
     localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, seed, pickWeapon:pickWeapon || 'sword', cardDraws,
-      time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks,
+      time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks, stageCarry,
       player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } }));
   }catch(err){ banner('浏览器无法保存进度 · 本局可继续'); }
 }
@@ -1516,7 +1525,7 @@ function resumeCheckpoint(){
   const saved = readCheckpoint();
   if(!saved){ document.getElementById('btnContinueRun').hidden = true; return; }
   const { player, version, ...run } = saved;
-  Object.assign(G, run);
+  Object.assign(G, { stageCarry:0 }, run);
   initCardRandom();
   G.player = Object.assign(newPlayer(), player);
   simRemainder = 0;
@@ -1543,11 +1552,15 @@ function startStage(){
   G.hitstop = 0; G.flashW = 0; G.combo = 0; G.comboT = 0; G.texts = []; G.trail = [];
   G.hordeDone = {}; G.hordeQueue = []; G.daoLast = -Infinity; G.gateOn = false; G.boss = null;
   G.stallT = 0; G.waveT = 8; G.stageTime = 0; G.runT = (G.runT || 0); G.sealOn = false; G.sealT = 0;
+  /* v0.31：上一关长老期间杀的兵计入本关配额，最多带三成五，避免一进关就快出长老 */
+  G.stageKills = Math.min(Math.round(quotaOf(st) * 0.35), G.stageCarry || 0);
+  G.stageCarry = 0;
   G.noDmgT = 0; G.bossHpMark = undefined; G.bossIdleT = 0;
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
   G.qiAura = null; G.qiHit = 0; G.qiSnd = 0;
   G.bossSpawned = false; G.exitOn = false; G.exitStay = 0;
   G.stageSettled = false; G.stageRewardTaken = false; levelSource = null; batchUpgrades = false; parkedOffer = null; pendingCards = [];
+  G.bossLevelMark = G.player.level;
   resetInput();
 
   const p = G.player;
@@ -1564,7 +1577,8 @@ function startStage(){
   document.getElementById('btnPause').hidden = false;
   cv.focus({ preventScroll:true });
   syncHud();
-  banner('第 ' + st + ' 关 · ' + G.sect.name + ' · 坚守 ' + stageSeconds() + ' 秒');
+  const goal = timedStageTrial() ? '坚守 ' + stageSeconds() + ' 秒' : '斩杀 ' + quotaOf(st) + ' 只召长老';
+  banner('第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
 }
 
 let activeOverlay = null;
@@ -1598,6 +1612,8 @@ function hideAllOverlays(){
 
 function spawnBoss(){
   const s = G.sect;
+  /* v0.31：记下长老降临时的等级，长老战期间最多再升两级 */
+  G.bossLevelMark = G.player ? G.player.level : 1;
   // 长老占一个名额。守关队列不会带进长老战。
   if(enforceEnemyCap()){
     while(G.zombies.length >= stageEnemyCap()) G.zombies.shift();
@@ -2565,7 +2581,7 @@ function trialEnemyCap(){ return G.bossSpawned ? 10 : Math.min(30, 8 + Math.floo
 function enforceEnemyCap(){ return !legacyDirector || firstStageTrial(); }
 function stageEnemyCap(){
   if(firstStageTrial()) return trialEnemyCap();
-  return G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(G.stageTime * 0.45));
+  return G.bossSpawned ? 70 : Math.min(200, 24 + (G.stage || 1) * 16 + Math.floor(progress() * 81));
 }
 function makeZ(type, x, y, opts){
   if(G.exitOn || (enforceEnemyCap() && G.zombies.length >= stageEnemyCap())) return null;
@@ -2582,7 +2598,7 @@ function makeZ(type, x, y, opts){
     id: G.zid++, type:type, x:x, y:y, r:d.r,
     hp: d.hp * hpMul, maxHp: d.hp * hpMul,
     spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + runRandom() * 0.12),
-    dmg: d.dmg * (1 + 0.20 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
+    dmg: d.dmg * (1 + 0.20 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
     color: col, dark: s.dark,
     atkCd: 0, shootCd: 1 + runRandom(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
     idle: !!opts.idle, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
@@ -2728,9 +2744,14 @@ function sealStage(){
 }
 
 function progress(){
-  /* v0.19：进度不再看走了多远，改看守了多久 */
-  const sec = stageSeconds();
-  return Math.max(0, Math.min(1, (G.stageTime || 0) / sec));
+  if(timedStageTrial()) return Math.min(1, Math.max(0, G.stageTime / stageSeconds()));
+  const q = quotaOf(G.stage || 1);
+  return Math.max(0, Math.min(1, (G.stageKills || 0) / q));
+}
+
+/* v0.31：一关要杀多少只小兵才召长老 */
+function quotaOf(stage){
+  return Math.round(CFG.stageQuotaBase * Math.pow(CFG.stageQuotaMul, Math.max(0, (stage || 1) - 1)));
 }
 
 /* 战斗中避免长老长时间卡墙 */
@@ -3166,12 +3187,14 @@ function update(dt){
     }
   }
 
-  /* --- 三分钟到点：普通怪清场，长老从中央法阵降临 --- */
+  /* --- v0.31：杀够配额（或满 6 分钟兜底）→ 长老从中央法阵降临 --- */
   G.noDmgT = (G.noDmgT || 0) + dt;
-  if(!G.bossSpawned && G.stageTime >= stageSeconds()){
+  const quotaDone = !timedStageTrial() && G.stageKills >= quotaOf(G.stage || 1);
+  const graceDone = G.stageTime >= stageSeconds();
+  if(!G.bossSpawned && (quotaDone || graceDone)){
     G.bossSpawned = true;
     spawnBoss();
-    banner('守关结束 · ' + (G.sect.boss ? G.sect.boss.name : '长老') + ' 降临 · 小兵不绝');
+    banner((graceDone && !quotaDone ? '时限已至' : '杀伐已足') + ' · ' + (G.sect.boss ? G.sect.boss.name : '长老') + ' 降临 · 小兵不绝');
     G.flashW = 0.8; G.shake = 12;
     Sfx.level();
   }
@@ -4310,6 +4333,9 @@ function killZombie(z, idx){
   z.dead = true;
   G.zombies.splice(idx, 1);
   G.kills++;
+  /* v0.31：关卡配额；长老期间击杀存着带去下一关 */
+  if(G.bossSpawned) G.stageCarry = (G.stageCarry || 0) + 1;
+  else G.stageKills = (G.stageKills || 0) + 1;
   G.score += 10;
   /* 死亡爆散：碎屑 + 白色冲击环 + 轻微震动与顿帧 */
   addParticles(z.x, z.y, 10 + Math.round(z.r * 0.4), z.color, 170, 3);
@@ -4431,6 +4457,11 @@ function addXp(v){
   if(p.level >= CFG.maxLevel){ G.score += Math.round(v * 2); return; }
   p.xp += v;
   while(p.xp >= p.xpNeed && p.level < CFG.maxLevel){
+    /* v0.31：长老战期间升级封顶，最多再升两级，避免长老拖太久被刷爆 */
+    if(G.bossSpawned && G.bossLevelMark != null && p.level >= G.bossLevelMark + CFG.bossLevelCap){
+      p.xp = 0;
+      break;
+    }
     p.xp -= p.xpNeed;
     p.level++;
     p.xpNeed = xpNeedOf(p.level);
@@ -5063,13 +5094,15 @@ function syncHud(dt){
     hudEl('distFill').setAttribute('width', (HUD.distW - 4) * pr);
   }
   const bossAlive = !!(G.boss && !G.boss.dead);
-  const secLeft = Math.max(0, Math.ceil(stageSeconds() - (G.stageTime || 0)));
+  const qNow = quotaOf(G.stage || 1);
+  const qLeft = Math.max(0, qNow - (G.stageKills || 0));
   const dx = G.altarX - p.x, dy = G.altarY - p.y;
   const directions = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
   const arrow = directions[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
   const distTxt = G.exitOn ? (Math.hypot(dx, dy) < 72 ? '法阵内 · 稍候即可过关' : arrow + ' 法阵已开 · 前往中央')
     : bossAlive ? (G.boss.idle ? arrow + ' 前往中央迎战长老' : s.boss.hint)
-    : '守关剩余 ' + secLeft + ' 秒';
+    : timedStageTrial() ? '守关剩余 ' + Math.max(0, Math.ceil(stageSeconds() - G.stageTime)) + ' 秒'
+    : '还差 ' + qLeft + ' 只 · 长老将至';
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
 
   const showBoss = !!(G.boss && !G.boss.dead && !G.boss.idle);

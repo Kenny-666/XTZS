@@ -278,11 +278,27 @@ test('pause freezes stage time and director, and resuming advances both', () => 
 test('first-stage trial is opt-in and does not shorten the next stage', () => {
   const normal = loadGame();
   const trial = loadGame(12345, '?trial=short');
-  assert.equal(normal.evalGame('stageSeconds()'), 180);
+  assert.equal(normal.evalGame('stageSeconds()'), 360);
   assert.equal(trial.evalGame('stageSeconds()'), 105);
   trial.stageClear();
   trial.click('btnNextStage');
-  assert.equal(trial.evalGame('stageSeconds()'), 180);
+  assert.equal(trial.evalGame('stageSeconds()'), 360);
+});
+
+test('boss grace triggers below quota and boss combat limits additional XP levels', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  G.stageTime = game.CFG.stageGrace - 0.02;
+  game.update(0.01);
+  assert.equal(G.boss, null);
+  game.update(0.02);
+  assert.ok(G.boss);
+  const before = G.player.level;
+  game.addXp(10000);
+  assert.equal(G.player.level, before + 2);
+  G.stageCarry = 50;
+  game.startRun(42);
+  assert.equal(G.stageKills, 0);
 });
 
 test('rounding out a thunder build does not increase sword damage or global cooldown', () => {
@@ -390,7 +406,7 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     for (let i = 0; i < frames; i++) game.update(dt);
   };
 
-  // This is a campaign-rule regression, not natural six-stage combat. The clock,
+  // This is a campaign-rule regression, not natural six-stage combat. The quota,
   // player position and lethal hit are fixtures; transitions run through game logic.
   for (let stage = 1; stage <= 6; stage++) {
     const label = `stage ${stage}`;
@@ -403,21 +419,27 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
 
     const spawn = { x: G.player.x, y: G.player.y };
     const altar = { x: G.altarX, y: G.altarY };
-    G.stageTime = game.evalGame('stageSeconds()') - dt / 2;
+    G.stageKills = game.evalGame('quotaOf(G.stage)') - 1;
+    tick(1);
+    assert.equal(G.boss, null, `${label}: below quota`);
+    const quotaTarget = game.evalGame("makeZ('walker', G.altarX, G.altarY, {})");
+    assert.ok(quotaTarget, label);
+    game.evalGame('damageZombie(G.zombies.at(-1), 1000, 0, 0)');
     tick(1);
     const boss = G.boss;
-    assert.ok(boss && !boss.dead, `${label}: timer spawns a live boss`);
+    assert.ok(boss && !boss.dead, `${label}: reaching quota spawns a live boss`);
     Object.assign(G.player, altar);
     tick(60);
     assert.equal(G.exitOn, false, `${label}: altar stays closed with a live boss`);
     assert.equal(G.state, 'playing', label);
 
     Object.assign(G.player, spawn);
+    const upgradesBeforeBoss = G.pendingLevels;
     game.evalGame('damageZombie(G.boss, G.boss.hp, 0, 0)');
     assert.equal(boss.dead, true, label);
     assert.equal(G.boss, null, label);
     assert.equal(G.exitOn, true, label);
-    assert.equal(G.pendingLevels, stage, `${label}: boss awards one queued upgrade`);
+    assert.equal(G.pendingLevels, upgradesBeforeBoss + 1, `${label}: boss awards one queued upgrade`);
     tick(60);
     assert.equal(G.state, 'playing', `${label}: boss death alone does not settle`);
 
@@ -429,6 +451,7 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     assert.equal(game.visible('clearOv'), true, label);
     assert.equal(game.visible('btnStageAd'), true, label);
 
+    const pendingBeforeReward = G.pendingLevels;
     game.click('btnStageAd');
     assert.equal(G.state, 'levelup', label);
     assert.equal(game.visible('levelOv'), true, label);
@@ -441,7 +464,7 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     game.click('btnStageAd');
     retryCard();
     assert.equal(G.state, 'clear', `${label}: reward cannot be claimed twice`);
-    assert.equal(G.pendingLevels, stage, `${label}: reward preserves queued upgrades`);
+    assert.equal(G.pendingLevels, pendingBeforeReward, `${label}: reward preserves queued upgrades`);
 
     game.click('btnNextStage');
     assert.equal(game.visible('winOv'), stage === 6, label);
@@ -678,6 +701,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const game = loadGame(42, '', storage);
   game.G.pendingLevels = 2;
   game.G.score = 250;
+  game.G.stageCarry = 400;
   Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
   game.G.player.regenAcc = 0.9;
   game.stageClear();
@@ -691,6 +715,8 @@ test('reload after claiming a stage reward restores the next stage and the same 
   assert.equal(resumed.G.stageTime, 0);
   assert.equal(resumed.G.pendingLevels, 2);
   assert.equal(resumed.G.score, 250);
+  assert.equal(resumed.G.stageKills, 269);
+  assert.equal(resumed.G.stageKills, game.G.stageKills);
   assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
   game.openUpgrade(); resumed.openUpgrade();
   assert.deepEqual(Array.from(resumed.cards(), c => c.id), Array.from(game.cards(), c => c.id));
