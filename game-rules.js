@@ -73,7 +73,15 @@ const GameRules = (() => {
     return distance < area.r ** 2 && distance >= (area.inner || 0) ** 2;
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits };
+  function stageGoal(config, stage, trial) {
+    const timed = stage === 1 && (trial === 'short' || trial === 'guided');
+    return {
+      quota: timed ? null : Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1)),
+      seconds: timed ? 105 : config.stageGrace,
+    };
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;

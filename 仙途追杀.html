@@ -725,7 +725,15 @@ const GameRules = (() => {
     return distance < area.r ** 2 && distance >= (area.inner || 0) ** 2;
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits };
+  function stageGoal(config, stage, trial) {
+    const timed = stage === 1 && (trial === 'short' || trial === 'guided');
+    return {
+      quota: timed ? null : Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1)),
+      seconds: timed ? 105 : config.stageGrace,
+    };
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
@@ -783,8 +791,8 @@ const legacyDirector = pageOptions.get('director') === 'legacy';
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
-function timedStageTrial(){ return G.stage === 1 && (trialMode === 'short' || firstStageTrial()); }
-function stageSeconds(){ return timedStageTrial() ? 105 : CFG.stageGrace; }
+function currentStageGoal(){ return GameRules.stageGoal(CFG, G.stage || 1, trialMode); }
+function stageSeconds(){ return currentStageGoal().seconds; }
 function updateMotionButton(){
   const button = document.getElementById('btnMotion');
   button.setAttribute('aria-pressed', String(reducedMotion));
@@ -1577,7 +1585,8 @@ function startStage(){
   document.getElementById('btnPause').hidden = false;
   cv.focus({ preventScroll:true });
   syncHud();
-  const goal = timedStageTrial() ? '坚守 ' + stageSeconds() + ' 秒' : '斩杀 ' + quotaOf(st) + ' 只召长老';
+  const target = currentStageGoal();
+  const goal = target.quota === null ? '坚守 ' + target.seconds + ' 秒' : '斩杀 ' + target.quota + ' 只召长老';
   banner('第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
 }
 
@@ -2744,14 +2753,14 @@ function sealStage(){
 }
 
 function progress(){
-  if(timedStageTrial()) return Math.min(1, Math.max(0, G.stageTime / stageSeconds()));
-  const q = quotaOf(G.stage || 1);
-  return Math.max(0, Math.min(1, (G.stageKills || 0) / q));
+  const goal = currentStageGoal();
+  const fraction = goal.quota === null ? G.stageTime / goal.seconds : (G.stageKills || 0) / goal.quota;
+  return Math.max(0, Math.min(1, fraction));
 }
 
 /* v0.31：一关要杀多少只小兵才召长老 */
 function quotaOf(stage){
-  return Math.round(CFG.stageQuotaBase * Math.pow(CFG.stageQuotaMul, Math.max(0, (stage || 1) - 1)));
+  return GameRules.stageGoal(CFG, stage || 1).quota;
 }
 
 /* 战斗中避免长老长时间卡墙 */
@@ -3189,8 +3198,9 @@ function update(dt){
 
   /* --- v0.31：杀够配额（或满 6 分钟兜底）→ 长老从中央法阵降临 --- */
   G.noDmgT = (G.noDmgT || 0) + dt;
-  const quotaDone = !timedStageTrial() && G.stageKills >= quotaOf(G.stage || 1);
-  const graceDone = G.stageTime >= stageSeconds();
+  const goal = currentStageGoal();
+  const quotaDone = goal.quota !== null && G.stageKills >= goal.quota;
+  const graceDone = G.stageTime >= goal.seconds;
   if(!G.bossSpawned && (quotaDone || graceDone)){
     G.bossSpawned = true;
     spawnBoss();
@@ -4455,13 +4465,10 @@ function separateZombies(){
 function addXp(v){
   const p = G.player;
   if(p.level >= CFG.maxLevel){ G.score += Math.round(v * 2); return; }
+  const bossLimit = G.boss && !G.boss.dead ? G.bossLevelMark + CFG.bossLevelCap : Infinity;
+  if(p.level >= bossLimit) return;
   p.xp += v;
-  while(p.xp >= p.xpNeed && p.level < CFG.maxLevel){
-    /* v0.31：长老战期间升级封顶，最多再升两级，避免长老拖太久被刷爆 */
-    if(G.bossSpawned && G.bossLevelMark != null && p.level >= G.bossLevelMark + CFG.bossLevelCap){
-      p.xp = 0;
-      break;
-    }
+  while(p.xp >= p.xpNeed && p.level < CFG.maxLevel && p.level < bossLimit){
     p.xp -= p.xpNeed;
     p.level++;
     p.xpNeed = xpNeedOf(p.level);
@@ -4471,6 +4478,7 @@ function addXp(v){
     G.texts.push({ x:p.x, y:p.y - 26, txt:'修为 +1', t:0, ttl:0.9, c:'#FFD98A' });
     dirOnUpgrade();
   }
+  if(p.level >= bossLimit) p.xp = 0;
   if(p.level >= CFG.maxLevel){
     p.xp = 0; p.xpNeed = 1;
   }
@@ -5094,15 +5102,14 @@ function syncHud(dt){
     hudEl('distFill').setAttribute('width', (HUD.distW - 4) * pr);
   }
   const bossAlive = !!(G.boss && !G.boss.dead);
-  const qNow = quotaOf(G.stage || 1);
-  const qLeft = Math.max(0, qNow - (G.stageKills || 0));
+  const goal = currentStageGoal();
   const dx = G.altarX - p.x, dy = G.altarY - p.y;
   const directions = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
   const arrow = directions[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
   const distTxt = G.exitOn ? (Math.hypot(dx, dy) < 72 ? '法阵内 · 稍候即可过关' : arrow + ' 法阵已开 · 前往中央')
     : bossAlive ? (G.boss.idle ? arrow + ' 前往中央迎战长老' : s.boss.hint)
-    : timedStageTrial() ? '守关剩余 ' + Math.max(0, Math.ceil(stageSeconds() - G.stageTime)) + ' 秒'
-    : '还差 ' + qLeft + ' 只 · 长老将至';
+    : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒'
+    : '还差 ' + Math.max(0, goal.quota - (G.stageKills || 0)) + ' 只 · 长老将至';
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
 
   const showBoss = !!(G.boss && !G.boss.dead && !G.boss.idle);

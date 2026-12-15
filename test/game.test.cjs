@@ -280,9 +280,20 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   const trial = loadGame(12345, '?trial=short');
   assert.equal(normal.evalGame('stageSeconds()'), 360);
   assert.equal(trial.evalGame('stageSeconds()'), 105);
+  trial.G.stageKills = 600;
+  trial.G.stageTime = 52.5;
+  trial.update(0);
+  assert.equal(trial.G.boss, null);
+  assert.equal(trial.evalGame('progress()'), 0.5);
+  trial.evalGame('syncHud()');
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /守关剩余 53 秒/);
+  trial.G.stageTime = 105;
+  trial.update(0);
+  assert.ok(trial.G.boss);
   trial.stageClear();
   trial.click('btnNextStage');
   assert.equal(trial.evalGame('stageSeconds()'), 360);
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 768 只/);
 });
 
 test('boss grace triggers below quota and boss combat limits additional XP levels', () => {
@@ -296,6 +307,13 @@ test('boss grace triggers below quota and boss combat limits additional XP level
   const before = G.player.level;
   game.addXp(10000);
   assert.equal(G.player.level, before + 2);
+  assert.equal(G.player.xp, 0);
+  game.addXp(G.player.xpNeed / 2);
+  assert.equal(G.player.xp, 0);
+  game.evalGame('killBoss(G.boss)');
+  assert.equal(G.player.level, before + 2);
+  game.addXp(G.player.xpNeed);
+  assert.equal(G.player.level, before + 3);
   G.stageCarry = 50;
   game.startRun(42);
   assert.equal(G.stageKills, 0);
@@ -729,6 +747,15 @@ test('reload after claiming a stage reward restores the next stage and the same 
   }
   assert.deepEqual(JSON.parse(resumedWave), JSON.parse(directWave));
   assert.equal(loadGame(42, '?trial=guided', storage, false).visible('btnContinueRun'), false);
+
+  const [key] = cells.keys();
+  const legacy = JSON.parse(cells.get(key));
+  delete legacy.stageCarry;
+  cells.set(key, JSON.stringify(legacy));
+  const legacyRun = loadGame(42, '', storage, false);
+  legacyRun.click('btnContinueRun');
+  assert.equal(legacyRun.G.stage, 2);
+  assert.equal(legacyRun.G.stageKills, 0);
 });
 
 test('unavailable or corrupted checkpoint storage does not block a run', () => {
