@@ -793,6 +793,31 @@ test('pause rotation and the low graphics setting preserve battle state', () => 
   assert.ok(game.G.stageTime > start);
 });
 
+test('burning death can remove several pursuers without skipping or re-updating survivors', () => {
+  const game = loadGame(42);
+  game.evalGame(`
+    G.player.weapons = {};
+    G.spawnT = 10;
+    G.player.br.big.talisman = 'fu_sun';
+    const x = G.player.x, y = G.player.y;
+    makeZ('walker', x + 200, y, {}).slow = 1;
+    for(let i = 0; i < 5; i++) makeZ('walker', x + 40 + i, y, {});
+    Object.assign(G.zombies.at(-1), { hp:1, burn:1, burnDmg:120 });
+    makeZ('walker', x + 350, y, {}).slow = 1;
+  `);
+  const [first] = game.G.zombies;
+  const last = game.G.zombies.at(-1);
+  game.update(1 / 60);
+  assert.equal(game.G.zombies.length, 2);
+  assert.equal(game.G.zombies[0], first);
+  assert.equal(game.G.zombies[1], last);
+  assert.equal(game.G.kills, 5);
+  assert.equal(first.slow, 1 - 1 / 60);
+  assert.equal(last.slow, 1 - 1 / 60);
+  game.update(1 / 60);
+  assert.equal(game.G.kills, 5);
+});
+
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
   const game = loadGame(42);
   const g = game.G;

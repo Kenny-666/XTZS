@@ -2901,23 +2901,32 @@ function update(dt){
     if(G.blasts[i].t > 0.45) G.blasts.splice(i, 1);
   }
 
-  /* --- 追兵 --- */
-  for(let i = G.zombies.length - 1; i >= 0; i--){
-    const z = G.zombies[i];
-    if(z.dead){ G.zombies.splice(i, 1); continue; }
+  /* 灼烧连爆可能在同一帧移除多只追兵；按本轮快照更新，每只最多一次。 */
+  const pursuers = G.zombies.slice();
+  for(let i = pursuers.length - 1; i >= 0; i--){
+    const z = pursuers[i];
+    if(z.dead) continue;
     if(z.boss){
       updateBoss(z, dt);
       if(G.state !== 'playing') return;
       if(z.dead) break;
       continue;
     }
-    if(p.x - z.x > 2600 || z.x - p.x > 1700){ G.zombies.splice(i, 1); continue; }
+    if(p.x - z.x > 2600 || z.x - p.x > 1700){
+      const idx = G.zombies.indexOf(z);
+      if(idx >= 0) G.zombies.splice(idx, 1);
+      continue;
+    }
 
     if(z.burn > 0){
       z.burn -= dt;
       z.hp -= z.burnDmg * dt;
       if(visualRandom() < dt * 6) addParticles(z.x, z.y, 1, '#FF9A4D', 40, 2);
-      if(z.hp <= 0){ killZombie(z, i); continue; }
+      if(z.hp <= 0){
+        const idx = G.zombies.indexOf(z);
+        if(idx >= 0) killZombie(z, idx);
+        continue;
+      }
     }
     z.slow = Math.max(0, z.slow - dt);
     z.hitT = Math.max(0, z.hitT - dt);
