@@ -35,7 +35,45 @@ const GameRules = (() => {
     ];
   }
 
-  return { randomStream, drawWeighted, enemyWeights };
+  function bossVolley(kind, direction, phase, sequence) {
+    const count = phase === 2 ? 11 : 7;
+    const openLane = phase === 2 ? (sequence % 2 ? 2 : -2) : 0;
+    return Array.from({ length:count }, (_, i) => i - (count - 1) / 2)
+      .filter(offset => kind !== 'swordLanes' || Math.abs(offset - openLane) > 1)
+      .map(offset => direction + offset * 0.21);
+  }
+
+  function bossAreas(kind, x, y, direction, phase) {
+    function point(along, across, radius, extra = {}) {
+      return {
+        x: x + Math.cos(direction) * along - Math.sin(direction) * across,
+        y: y + Math.sin(direction) * along + Math.cos(direction) * across,
+        r: radius, ...extra
+      };
+    }
+    switch (kind) {
+      case 'fireLine':
+        return (phase === 2 ? [-220, -110, 0, 110, 220] : [-110, 0, 110])
+          .map(offset => point(offset, 0, 72, { terrain:'fire', duration:4.5 }));
+      case 'poisonPool':
+        return phase === 2
+          ? [point(0, -100, 100, { terrain:'poison', duration:4 }), point(0, 100, 100, { terrain:'poison', duration:4 })]
+          : [point(0, 0, 115, { terrain:'poison', duration:4 })];
+      case 'bellRing':
+        return [point(0, 0, 175, { inner:88, ...(phase === 2 ? { delay:0.85 } : {}) })];
+      case 'summon':
+        return [-105, 0, 105].map(offset => point(125, offset, 47));
+      default:
+        return [];
+    }
+  }
+
+  function areaHits(area, x, y) {
+    const distance = (area.x - x) ** 2 + (area.y - y) ** 2;
+    return distance < area.r ** 2 && distance >= (area.inner || 0) ** 2;
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;

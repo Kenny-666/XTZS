@@ -115,7 +115,7 @@ function loadGame(seed = 12345, search = '', storage, start = true) {
     },
     visible(id) {
       const node = get(id);
-      return !node.hidden && !node.classList.contains('hidden') && node.style.display !== 'none';
+      return !node.hidden && !node.classList.contains('hidden') && !node.classList.contains('hide') && node.style.display !== 'none';
     },
     chooseSkill() {
       const index = dev.cards().findIndex(({ kind }) => kind === 'up' || kind === 'new');
@@ -466,7 +466,7 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
 });
 
 
-test('boss fan warns before firing and uses the telegraphed direction', () => {
+test('sword volleys warn and leave the telegraphed escape lane open', () => {
   const game = loadGame();
   const { G } = game;
   game.spawnBoss();
@@ -476,7 +476,9 @@ test('boss fan warns before firing and uses the telegraphed direction', () => {
   G.player.x = z.x + 200;
   G.player.y = z.y;
   game.evalGame('updateBoss(G.boss, 1/60)');
-  assert.equal(z.cast.kind, 'fan');
+  assert.equal(z.cast.kind, 'swordLanes');
+  const warned = Array.from(z.cast.volley);
+  assert.deepEqual(warned.map(angle => Math.round(angle * 100)), [-63, -42, 42, 63]);
   assert.equal(G.ebull.length, 0);
   G.player.x = z.x - 200;
   game.evalGame('updateBoss(G.boss, 0.3)');
@@ -484,7 +486,8 @@ test('boss fan warns before firing and uses the telegraphed direction', () => {
   game.evalGame('updateBoss(G.boss, 0.4)');
   assert.equal(z.cast, null);
   assert.ok(G.ebull.every(bullet => bullet.vx > 0));
-  assert.equal(G.ebull.length, 7);
+  assert.equal(G.ebull.length, warned.length);
+  assert.ok(G.ebull.every((bullet, index) => Math.abs(Math.atan2(bullet.vy, bullet.vx) - warned[index]) < 1e-9));
 });
 
 test('3-second fixed simulation agrees at 30, 60 and 120 Hz', () => {
@@ -663,7 +666,7 @@ test('late enemy weights keep all eligible types selectable and unified capacity
   const sampled = new Set(Array.from({ length:100 }, (_, i) => drawWeighted(weights, 1, () => i / 100)[0].id));
   assert.deepEqual([...sampled].sort(), ['mage', 'runner', 'tank', 'walker']);
   assert.ok(enemyWeights(0.9, 6, 1, false).find(w => w.id === 'mage').w === 0);
-  const game = loadGame(42, '?director=unified');
+  const game = loadGame(42);
   game.evalGame('for(let i=0; i<10; i++) spawnWaveAhead(50)');
   assert.equal(game.G.zombies.length, game.evalGame('stageEnemyCap()'));
   assert.equal(game.evalGame('G.zombies.some(z=>circleHitsWall(z.x,z.y,z.r))'), false);
@@ -675,6 +678,8 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const game = loadGame(42, '', storage);
   game.G.pendingLevels = 2;
   game.G.score = 250;
+  Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
+  game.G.player.regenAcc = 0.9;
   game.stageClear();
   game.click('btnStageAd');
   game.chooseSkill();
@@ -689,6 +694,14 @@ test('reload after claiming a stage reward restores the next stage and the same 
   assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
   game.openUpgrade(); resumed.openUpgrade();
   assert.deepEqual(Array.from(resumed.cards(), c => c.id), Array.from(game.cards(), c => c.id));
+  game.pickCard(0); resumed.pickCard(0);
+  let directWave, resumedWave;
+  for(const branch of [game, resumed]){
+    for(let frame = 0; frame < 600; frame++) branch.advanceSimulation(1/60);
+    const wave = branch.evalGame('JSON.stringify({ enemies:G.zombies, director:G.dir, hp:G.player.hp })');
+    if(branch === game) directWave = wave; else resumedWave = wave;
+  }
+  assert.deepEqual(JSON.parse(resumedWave), JSON.parse(directWave));
   assert.equal(loadGame(42, '?trial=guided', storage, false).visible('btnContinueRun'), false);
 });
 
@@ -700,6 +713,84 @@ test('unavailable or corrupted checkpoint storage does not block a run', () => {
   game.click('btnNextStage');
   assert.equal(game.G.stage, 2);
   assert.equal(game.G.state, 'playing');
+});
+
+test('a free breakthrough is offered with zero upgrades and does not grant a paid upgrade', () => {
+  const game = loadGame(4);
+  game.G.player.weapons.sword = 4;
+  game.G.pendingLevels = 1;
+  game.openUpgrade();
+  const index = game.cards().findIndex(card => card.id === 'up_sword');
+  assert.ok(index >= 0);
+  assert.match(game.cards()[index].desc, /41.4 → 47.5/);
+  game.pickCard(index);
+  assert.equal(game.G.pendingLevels, 0);
+  assert.equal(game.visible('upBtn'), true);
+  game.openUpgrade();
+  assert.equal(game.G.state, 'levelup');
+  assert.equal(game.cards().length, 2);
+  assert.ok(game.cards().every(card => card.kind === 'break'));
+  game.click('btnSaveUpgrades');
+  assert.equal(game.G.pendingLevels, 0);
+  game.openUpgrade();
+  game.pickCard(0);
+  assert.ok(game.G.player.br.small.sword);
+  assert.equal(game.G.pendingLevels, 0);
+  assert.equal(game.visible('upBtn'), false);
+});
+
+test('each sect uses a different encounter plan and marks the affected space', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  const expected = ['swordLanes', 'fireLine', 'frostFan', 'summon', 'poisonPool', 'bellRing'];
+  for(let i = 0; i < expected.length; i++){
+    if(i) game.nextStage();
+    game.spawnBoss();
+    G.boss.idle = false;
+    G.player.x = G.boss.x - 240; G.player.y = G.boss.y;
+    game.evalGame('prepareBossCast(G.boss)');
+    assert.equal(G.boss.cast.kind, expected[i]);
+    if(i === 0) assert.equal(G.boss.cast.volley.length, 4);
+    if(i === 1){
+      assert.equal(G.warns.length, 3);
+      assert.ok(G.warns.every(area => area.terrain === 'fire' && area.y === G.player.y));
+    }
+    if(i === 2){
+      game.evalGame('bossCast(G.boss, G.boss.cast)');
+      assert.ok(G.ebull.length && G.ebull.every(bullet => bullet.chill));
+    }
+    if(i === 3){
+      const anchor = G.boss.cast.areas[0];
+      G.player.x = anchor.x; G.player.y = anchor.y;
+      game.evalGame('updateBoss(G.boss, 1/60)');
+      assert.equal(anchor.sealed, true);
+      const before = G.zombies.length;
+      game.evalGame('bossCast(G.boss, G.boss.cast)');
+      assert.equal(G.zombies.length - before, G.boss.cast.areas.length - 1);
+    }
+    if(i === 4) assert.equal(G.warns[0].terrain, 'poison');
+    if(i === 5){
+      assert.equal(game.evalGame('GameRules.areaHits(G.warns[0], G.player.x, G.player.y)'), false);
+      assert.equal(game.evalGame('GameRules.areaHits(G.warns[0], G.player.x + 120, G.player.y)'), true);
+      assert.equal(game.evalGame('GameRules.areaHits(G.warns[0], G.player.x + 200, G.player.y)'), false);
+    }
+  }
+});
+
+test('pause rotation and the low graphics setting preserve battle state', () => {
+  const game = loadGame(42);
+  const start = game.G.stageTime;
+  game.click('btnPause');
+  assert.equal(game.visible('rotFlip'), false);
+  game.click('btnPauseRotate');
+  assert.equal(game.evalGame('rotMode'), true);
+  game.click('btnPauseGraphics');
+  assert.equal(game.evalGame('lowGraphics'), true);
+  game.advanceSimulation(0.1);
+  assert.equal(game.G.stageTime, start);
+  game.click('btnResume');
+  game.advanceSimulation(0.1);
+  assert.ok(game.G.stageTime > start);
 });
 
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
