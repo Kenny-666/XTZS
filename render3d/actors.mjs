@@ -299,7 +299,7 @@ export function createActors(THREE, scene) {
     const wind = still ? 0 : Math.sin(time * 3.2 + (entity.wob || 0));
     const cast = !frozen && (!!entity.cast && !entity.idle || hero && time < m.castUntil);
     const castPower = !cast ? 0 : hero ? clamp((m.castUntil - time) / .13,0,1) : 1;
-    const flash = entity.hitT > 0 ? (reduced ? .22 : clamp(entity.hitT * 5,.15,.64)) : 0;
+    const flash = !boss && entity.hitT > 0 ? (reduced ? .22 : clamp(entity.hitT * 5,.15,.64)) : 0;
     const frost = frozen ? .68 : entity.slow > 0 ? .21 : 0;
     const radius = entity.r || (boss ? 34 : 12);
     const hover = hero ? 12 + wind * 1.65 : 0;
