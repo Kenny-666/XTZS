@@ -1258,11 +1258,15 @@ const WDEF = {
     }
   },
   talisman: {
-    name:'赤阳符', tag:'符法', color:'#FF9A4D',
+    name:'赤阳符', tag:'符法 · 符纸环身', color:'#FF9A4D',
     stats:function(lv){
-      return { cd: Math.max(0.4, 0.95 - 0.07 * (lv - 1)), dmg: 13 + 6 * (lv - 1), spd: 580,
-               pierce: 2 + lv, count: 1, spread: 0.05, burn: 3 + lv,
-               color:'#FF9A4D', r: 7, life: 1.3 };
+      return { cd: Math.max(0.50, 1.10 - 0.0446 * (lv - 1)),
+               dmg: 12 + 1.692 * (lv - 1),
+               count: 2 + Math.floor((lv - 1) / 3.25),
+               blast: 34 + 2.46 * (lv - 1),
+               burn: 4 + 1.0 * (lv - 1),
+               spd: 900, spread: 0.02,
+               color:'#FF9A4D', r: 6, life: 0.85 };
     }
   },
   frost: {
@@ -1290,7 +1294,7 @@ const WDEF = {
 /* ================= 流派（开局择道） ================= */
 const PATHS = [
   { key:'thunder',  name:'雷', tag:'雷法 · 连锁跳跃', line:'一击串一片，怪越密越强' },
-  { key:'talisman', name:'火', tag:'符法 · 爆炸灼烧', line:'命中后持续掉血，最稳的一路' },
+  { key:'talisman', name:'火', tag:'符法 · 符纸环身', line:'身侧符纸自动点火，一炸一片' },
   { key:'frost',    name:'冰', tag:'寒功 · 减速冻结', line:'伤害最低，靠走位拖死追兵' },
   { key:'qi',       name:'罡', tag:'罡气 · 常驻法阵', line:'脚下八卦阵，站进去就掉血' },
   { key:'sword',    name:'剑', tag:'御剑 · 穿透直伤', line:'一条线全吃伤害，横排容易漏' }
@@ -1318,8 +1322,10 @@ const PASSIVES = [
     apply:function(){ G.mods.boltpool += 0.5; } },
   { id:'burnmul',   school:'talisman', name:'燎原', max:3, desc:'灼烧伤害 +25%',
     apply:function(){ G.mods.burnmul += 0.25; } },
-  { id:'boom',      school:'talisman', name:'爆燃', max:3, desc:'带灼烧的敌人死亡爆炸 +12%',
+  { id:'boom',      school:'talisman', name:'爆燃', max:3, desc:'带灼烧的敌人死亡爆炸伤害 +12%',
     apply:function(){ G.mods.boom += 0.12; } },
+  { id:'fu_pull',   school:'talisman', name:'符引', max:2, desc:'符纸 +1 张（上限 8）',
+    apply:function(){ G.mods.fuyin += 1; } },
   { id:'burntime',  school:'talisman', name:'火种', max:3, desc:'灼烧时长 +0.8 秒',
     apply:function(){ G.mods.burntime += 0.8; } },
   { id:'frostslow', school:'frost',    name:'深寒', max:3, desc:'减速再强一档',
@@ -1352,12 +1358,12 @@ const BREAK = {
   },
   talisman: {
     small:[
-      { id:'fu_triple', name:'三符', desc:'每次三符齐发，扇形更宽' },
-      { id:'fu_melt', name:'熔地', desc:'命中处留 3 秒地火，持续灼烧' }
+      { id:'fu_array', name:'符阵', desc:'符纸 +2 张，爆炸半径 −10%' },
+      { id:'fu_burnfast', name:'速燃', desc:'单符冷却 −30%，伤害 −8%' }
     ],
-    big:{ id:'fu_sun', name:'赤阳焚天', desc:'灼烧 ×2，烧死的敌人引爆半径 90 火' },
-    full:{ id:'fu_full', name:'焚山煮海', desc:'灼烧 +60%、灼烧时长 +1.5 秒，本门伤害 +40%' },
-    dao:{ id:'fu_dao', name:'赤日当空', desc:'本门伤害 +60%、出招 −15%，灼烧再 ×1.4，大成引爆间隔 −35%' }
+    big:{ id:'fu_sun', name:'赤阳焚天', desc:'被点燃的敌人死亡时原地炸开：半径 90，伤害取它两秒的灼烧量，并给周围挂 2 秒灼烧' },
+    full:{ id:'fu_full', name:'焚山煮海', desc:'本门伤害 +40%，爆炸半径 +25%，灼烧时长 +1.5 秒' },
+    dao:{ id:'fu_dao', name:'赤日当空', desc:'符纸再 +2（上限 8），爆炸半径 +40%，灼烧 ×1.4，击杀爆炸半径 +50%' }
   },
   frost: {
     small:[
@@ -1411,7 +1417,7 @@ const G = {
 };
 
 const checkpointModDefaults = { dmg:1, cd:1, schools:{}, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
-    lifesteal:0, chain:0, electrify:0, boltpool:0, burnmul:0, boom:0, burntime:0,
+    lifesteal:0, chain:0, electrify:0, boltpool:0, burnmul:0, boom:0, burntime:0, fuyin:0, fublast:0,
     frostslow:0, frostamp:0, iceground:0, novar:0, qislow:0, novaheal:0,
     crit:0, back:0, swordextra:0, swordmul:1, swhome:0, swpierce:0, swinf:0 };
 function resetMods(){ G.mods = { ...checkpointModDefaults, schools:{} }; }
@@ -1434,7 +1440,7 @@ function newPlayer(){
     br: { small:{}, big:{}, full:{}, dao:{}, final:{} },
     sub: null, dao: 0, focus: (G.pickWeapon || 'sword'),
     inv: 1.2, face: 1, regenAcc: 0,
-    sdx: 0, sdy: 0, burnT: 0, chillT: 0, burnTick: 0
+    sdx: 0, sdy: 0, burnT: 0, chillT: 0, burnTick: 0, fu: [], fuT: 0
   };
 }
 function xpNeedOf(lv){
@@ -2675,6 +2681,8 @@ function update(dt){
     st.lv = lv;
     /* 罡派：常驻法阵，每帧结算，不走冷却 */
     if(id === 'qi'){ updateQiAura(st, dt); continue; }
+    /* 火派：符纸环身，每张独立点火，不走统一冷却 */
+    if(id === 'talisman'){ updateFu(st, dt); continue; }
     p.cds[id] = (p.cds[id] || 0) - dt;
     if(p.cds[id] > 0) continue;
     const range = id === 'thunder' ? st.range : 310;
@@ -2753,10 +2761,7 @@ function update(dt){
           z.burnDmg = Math.max(z.burnDmg, b.burn * schoolDamage('talisman') * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (false ? 2.2 : (false ? 1.5 : 1)));
         }
         /* 突破：符法熔地 / 炎爆 / 冰系霜散 / 剑系霜刃 / 罡剑 */
-        if(b.kind === 'talisman' && sB('talisman') === 'fu_melt' && G.zones && G.zones.length < 12){
-          G.zones.push({ x:z.x, y:z.y, r:52, kind:'fire', t:0, ttl:3, tick:0.4, dmg:b.dmg * 0.25 });
-        }
-        if(b.kind === 'talisman' && false){ const fx = false; reactAoE(b.x, b.y, fx ? 110 : 70, b.dmg * (fx ? 0.9 : 0.6), '#FF9A4D'); }
+        if(b.kind === 'talisman' && b.blast) fuExplode(b.x, b.y, b.blast, b.dmg * 0.85, b.burn, z);
         if(b.kind === 'frost' && sB('frost') === 'ice_spread'){
           let n = 0;
           for(let q = 0; q < G.zombies.length && n < 2; q++){
@@ -3241,7 +3246,6 @@ function fireBullets(id, st, target){
   const p = G.player;
   const base = Math.atan2(target.y - p.y, target.x - p.x);
   let count = (st.count || 1) + (id === 'sword' ? G.mods.swordextra : 0);
-  if(id === 'talisman' && sB('talisman') === 'fu_triple') count = Math.max(count, 3);
   const splitUsed = [];
   for(let i = 0; i < count; i++){
     const off = count === 1 ? 0 : (i - (count - 1) / 2) * 0.16;
@@ -3395,6 +3399,126 @@ function updateQiAura(st, dt){
     G.qiSnd = (G.qiSnd || 0) - dt;
     if(G.qiSnd <= 0){ G.qiSnd = 0.11; Sfx.hit(); }
   }
+}
+
+
+/* ================= 火派 · 符纸环身 ================= */
+function fuCount(st){
+  const n = st.count
+    + (sB('talisman') === 'fu_array' ? 2 : 0)
+    + (dB('talisman') === 'fu_dao' ? 2 : 0)
+    + (G.mods.fuyin || 0);
+  return Math.max(1, Math.min(8, Math.round(n)));
+}
+function fuCd(st){
+  return st.cd * (sB('talisman') === 'fu_burnfast' ? 0.70 : 1);
+}
+function fuDmg(st){
+  return st.dmg * (sB('talisman') === 'fu_burnfast' ? 0.92 : 1);
+}
+function fuBlast(st){
+  let r = st.blast;
+  if(sB('talisman') === 'fu_array') r *= 0.90;
+  r *= 1 + (G.mods.fublast || 0);
+  return r;
+}
+function fuExplode(x, y, r, dmg, burnDps, skip){
+  if((G.reactD || 0) > 2) return;
+  G.reactD = (G.reactD || 0) + 1;
+  for(let i = G.zombies.length - 1; i >= 0; i--){
+    const o = G.zombies[i];
+    if(!o || o.dead || o.idle || o === skip) continue;
+    if(dist2(x, y, o.x, o.y) > r * r) continue;
+    damageZombie(o, dmg, o.x - x, o.y - y, '#FF9A4D');
+    if(o.dead || !(burnDps > 0)) continue;
+    o.burn = Math.max(o.burn || 0, 2 + G.mods.burntime);
+    o.burnDmg = Math.max(o.burnDmg || 0, burnDps * schoolDamage('talisman') * (1 + G.mods.burnmul));
+  }
+  G.reactD--;
+  FX.ring(x, y, r, '#FF7A3C', { ttl:0.34, w:1.2, fill:true });
+  FX.ring(x, y, r * 0.58, '#FFE0A8', { ttl:0.22, w:1.0, fill:true });
+  FX.spark(x, y, 7, '#FFB067', 190, 2.3, 0.34);
+  FX.ember(x, y, 5, '#FFB067');
+  /* 火舌：从爆心向外舔出的几道短弧 */
+  const tongues = Math.max(2, Math.round((3 + ((visualRandom() * 3) | 0)) * (CFG.fxQ || 1)));
+  for(let i = 0; i < tongues; i++){
+    const a = (Math.PI * 2 / tongues) * i + visualRandom() * 0.9;
+    FX.slash(x + Math.cos(a) * r * 0.34, y + Math.sin(a) * r * 0.34, a, r * (0.6 + visualRandom() * 0.45), '#FF8A3C', { ttl:0.2, w:1.4 });
+  }
+  G.blasts.push({ x:x, y:y, r:r, t:0, color:'#FF8A4C' });
+}
+function updateFu(st, dt){
+  const p = G.player;
+  if(!p) return;
+  const n = fuCount(st);
+  if(!p.fu) p.fu = [];
+  while(p.fu.length < n) p.fu.push({ a:0, cd:0.18 + 0.10 * p.fu.length, flash:0 });
+  if(p.fu.length > n) p.fu.length = n;
+  p.fuT = (p.fuT || 0) + dt;
+  const cdMax = fuCd(st);
+  const spd = st.spd;
+  for(let i = 0; i < p.fu.length; i++){
+    const f = p.fu[i];
+    if(f.flash > 0) f.flash = Math.max(0, f.flash - dt * 3.5);
+    f.cd -= dt;
+    if(f.cd > 0) continue;
+    const tgt = nearestZombie(p.x, p.y, 430, null);
+    if(!tgt){ f.cd = 0; continue; }
+    const ang = p.fuT * 0.9 + (Math.PI * 2 / p.fu.length) * i;
+    const ox = p.x + Math.cos(ang) * 44, oy = p.y + Math.sin(ang) * 26 - 14;
+    const a = Math.atan2(tgt.y - oy, tgt.x - ox);
+    G.bullets.push({
+      x:ox, y:oy, px:ox, py:oy, fresh:1,
+      vx:Math.cos(a) * spd, vy:Math.sin(a) * spd,
+      dmg:fuDmg(st), r:st.r, color:st.color, pierce:0,
+      hit:[], life:st.life, lv:st.lv || 1, trMax:6,
+      home:0, turnLeft:0, tgtId:null, curving:0,
+      blast:fuBlast(st), burn:st.burn, kind:'talisman'
+    });
+    f.cd = schoolInterval('talisman', cdMax);
+    f.flash = 1;
+    Sfx.shoot();
+  }
+}
+function drawFuPapers(){
+  const p = G.player;
+  if(!p || !p.fu || !p.fu.length) return;
+  if(!(p.weapons && p.weapons.talisman)) return;
+  const t = p.fuT || 0;
+  const n = p.fu.length;
+  ctx.save();
+  for(let i = 0; i < n; i++){
+    const f = p.fu[i];
+    const ang = t * 0.9 + (Math.PI * 2 / n) * i;
+    const ox = p.x + Math.cos(ang) * 38;
+    const oy = p.y + Math.sin(ang) * 22 - 12 + Math.sin(t * 3 + i) * 2;
+    const fl = f.flash || 0;
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.rotate(Math.sin(t * 1.6 + i) * 0.16);
+    /* 火光晕 */
+    const gl = ctx.createRadialGradient(0, 0, 1, 0, 0, 15);
+    gl.addColorStop(0, 'rgba(255,168,86,' + (0.3 + 0.55 * fl).toFixed(3) + ')');
+    gl.addColorStop(1, 'rgba(255,120,50,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+    /* 纸身 */
+    ctx.fillStyle = fl > 0.15 ? '#FFF0C0' : '#F2C86A';
+    ctx.fillRect(-4.5, -9.5, 9, 19);
+    ctx.strokeStyle = 'rgba(120,44,18,0.85)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-4.5, -9.5, 9, 19);
+    /* 朱砂 */
+    ctx.strokeStyle = fl > 0.15 ? '#E0411D' : '#B03A1C';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-2.6, -5.6); ctx.lineTo(2.6, -5.6);
+    ctx.moveTo(-2.6, -1.4); ctx.lineTo(2.6, -1.4);
+    ctx.moveTo(-2.6, 2.8); ctx.lineTo(1, 2.8);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
 }
 
 function updateBreakFx(dt){
@@ -3598,13 +3722,24 @@ function killZombie(z, idx){
   }
   /* 突破：赤阳焚天——烧死的引爆点燃周围 */
   if(bB('talisman') === 'fu_sun' && z.burn > 0){
-    reactAoE(z.x, z.y, 90, 70 * G.mods.dmg, '#FF7A3C');
+    const R = 90 * (dB('talisman') === 'fu_dao' ? 1.5 : 1);
+    const d = Math.max(28, (z.burnDmg || 0) * 2) * (1 + G.mods.boom * 0.5);
+    reactAoE(z.x, z.y, R, d, '#FF7A3C');
     for(let q = 0; q < G.zombies.length; q++){
       const o = G.zombies[q];
-      if(o.dead) continue;
-      if(dist2(z.x, z.y, o.x, o.y) < 110 * 110){ o.burn = Math.max(o.burn, 2); o.burnDmg = Math.max(o.burnDmg, 10); }
+      if(!o || o.dead) continue;
+      if(dist2(z.x, z.y, o.x, o.y) < (R + 20) * (R + 20)){
+        o.burn = Math.max(o.burn, 2);
+        o.burnDmg = Math.max(o.burnDmg || 0, 10 * schoolDamage('talisman'));
+      }
     }
-    G.blasts.push({ x:z.x, y:z.y, r:90, t:0, color:'#FF7A3C' });
+    FX.ring(z.x, z.y, R, '#FF7A3C', { ttl:0.38, w:1.3, fill:true });
+    FX.ring(z.x, z.y, R * 0.55, '#FFE0A8', { ttl:0.24, w:1.0, fill:true });
+    FX.spark(z.x, z.y, 10, '#FFB067', 210, 2.6, 0.4);
+    FX.ember(z.x, z.y, 9, '#FFC078');
+    FX.pillar(z.x, z.y, 130, '#FFB067', 15, { ttl:0.38 });
+    FX.rune(z.x, z.y, R * 0.78, '#FFB067', 0.46, 6);
+    G.blasts.push({ x:z.x, y:z.y, r:R, t:0, color:'#FF7A3C' });
   }
 
   /* 爆燃：带火的敌人死了炸一片 */
@@ -3727,6 +3862,7 @@ function syncUpBtn(){
 function sB(w){ return (G.player && G.player.br && G.player.br.small[w]) || ''; }
 function bB(w){ return (G.player && G.player.br && G.player.br.big[w]) || ''; }
 
+function dB(w){ return (G.player && G.player.br && G.player.br.dao && G.player.br.dao[w]) || ''; }
 function daoF(w){ return (G.player && G.player.br && G.player.br.dao && G.player.br.dao[w]) ? 0.65 : 1; }
 
 /* 圆满（11 层）与道果（14 层）的数值落地：只动已有字段，不新增机制 */
@@ -3739,13 +3875,13 @@ function applyTierFx(w, tier){
   const local = schoolMod(w);
   if(tier === 3){
     if(w === 'thunder'){ local.dmg *= 1.30; local.cd *= 0.85; m.chain += 3; }
-    else if(w === 'talisman'){ local.dmg *= 1.40; m.burnmul += 0.60; m.burntime += 1.5; }
+    else if(w === 'talisman'){ local.dmg *= 1.40; m.fublast += 0.25; m.burntime += 1.5; }
     else if(w === 'frost'){ local.dmg *= 1.40; m.frostslow += 0.12; }
     else if(w === 'qi'){ local.dmg *= 1.40; m.novar += 0.35; }
     else if(w === 'sword'){ local.dmg *= 1.25; m.swinf = 1; }
   } else if(tier === 4){
     if(w === 'thunder'){ local.dmg *= 1.45; local.cd *= 0.85; m.chain += 7; }
-    else if(w === 'talisman'){ local.dmg *= 1.60; local.cd *= 0.85; m.burnmul += 0.50; }
+    else if(w === 'talisman'){ local.dmg *= 1.60; m.fublast += 0.40; m.burnmul += 0.40; }
     else if(w === 'frost'){ local.dmg *= 1.60; local.cd *= 0.85; m.frostslow += 0.10; }
     else if(w === 'qi'){ local.dmg *= 1.60; local.cd *= 0.85; m.novar += 0.40; m.armor *= 0.85; }
     else if(w === 'sword'){ local.dmg *= 1.45; local.cd *= 0.85; m.swpierce += 2; }
@@ -4023,7 +4159,7 @@ const ICON_OF = {
   xp:'ic-insight', regen:'ic-heal', armor:'ic-shield', pierce:'ic-pierce',
   electrify:'ic-thunder', chain:'ic-thunder', boltpool:'ic-thunder',
   burnmul:'ic-fu', boom:'ic-fu', burntime:'ic-fu',
-  frostslow:'ic-ice', frostamp:'ic-ice', iceground:'ic-ice',
+  frostslow:'ic-ice', frostamp:'ic-ice', iceground:'ic-ice', fu_pull:'ic-fu',
   novar:'ic-burst', qislow:'ic-shield', novaheal:'ic-body',
   swhome:'ic-fly', swpierce:'ic-pierce', swordextra:'ic-fly', crit:'ic-fly', back:'ic-fly'
 };
@@ -5364,8 +5500,13 @@ function draw(){
   for(let i = 0; i < G.blasts.length; i++){
     const b = G.blasts[i];
     const k = b.t / 0.45;
-    ctx.fillStyle = hexA(b.color, (1 - k) * 0.28);
-    drawEncounterArea(b); ctx.fill("evenodd");
+    const rr = b.r * (0.84 + k * 0.26);
+    const gr = ctx.createRadialGradient(b.x, b.y, rr * 0.05, b.x, b.y, rr);
+    gr.addColorStop(0, hexA('#FFF6DA', (1 - k) * 0.62));
+    gr.addColorStop(0.42, hexA(b.color, (1 - k) * 0.36));
+    gr.addColorStop(1, hexA(b.color, 0));
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(b.x, b.y, rr, 0, Math.PI * 2); ctx.fill();
   }
 
   /* 灵力晶 */
@@ -5481,22 +5622,22 @@ function draw(){
     ctx.save();
     ctx.translate(b.x, b.y); ctx.rotate(a);
     if(b.kind === 'talisman'){
-      ctx.fillStyle = hexA('#FF9A4D', 0.34);
-      ctx.beginPath(); ctx.ellipse(0, 0, 15, 10.5, 0, 0, Math.PI * 2); ctx.fill();
-      const pulse = 1 + Math.sin(G.time * 26) * 0.07;
+      ctx.fillStyle = hexA('#FF7A2E', 0.5);
+      ctx.beginPath(); ctx.ellipse(-2, 0, 16, 11, 0, 0, Math.PI * 2); ctx.fill();
+      const pulse = 1 + Math.sin(G.time * 26) * 0.08;
       ctx.scale(pulse, pulse);
-      ctx.fillStyle = '#FFE3BE';
-      ctx.fillRect(-7, -5.4, 14, 10.8);
-      ctx.strokeStyle = '#E0533D'; ctx.lineWidth = 1.4;
-      ctx.strokeRect(-7, -5.4, 14, 10.8);
-      ctx.strokeStyle = '#C0392B'; ctx.lineWidth = 1.3;
+      ctx.fillStyle = '#FFB24F';
+      ctx.fillRect(-5.5, -4.4, 11, 8.8);
+      ctx.strokeStyle = '#B03A1C'; ctx.lineWidth = 1.2;
+      ctx.strokeRect(-5.5, -4.4, 11, 8.8);
+      ctx.strokeStyle = '#8F2C12'; ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(-2, -3.6); ctx.lineTo(-2, 3.6);
-      ctx.moveTo(1.6, -2.4); ctx.lineTo(1.6, 2.8);
-      ctx.moveTo(-2, -1.6); ctx.lineTo(1.6, -1.6);
+      ctx.moveTo(-1.8, -2.8); ctx.lineTo(-1.8, 2.8);
+      ctx.moveTo(1.4, -2); ctx.lineTo(1.4, 2.2);
+      ctx.moveTo(-1.8, -1.2); ctx.lineTo(1.4, -1.2);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath(); ctx.arc(5.8, 0, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,246,220,0.95)';
+      ctx.beginPath(); ctx.arc(0, 0, 1.9, 0, Math.PI * 2); ctx.fill();
     } else if(b.kind === 'frost'){
       ctx.fillStyle = hexA('#8FD8FF', 0.34);
       ctx.beginPath(); ctx.ellipse(-2, 0, 15, 9, 0, 0, Math.PI * 2); ctx.fill();
@@ -5683,6 +5824,7 @@ function draw(){
     }
   }
   drawHero(p);
+  drawFuPapers();
   ctx.globalAlpha = 1;
 
   /* 飘字（修为 / 连杀） */
