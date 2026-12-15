@@ -88,6 +88,7 @@ function loadGame(seed = 12345, search = '', storage, start = true) {
         return [...nodes.values()].filter(({ classList }) =>
           classList.contains('overlay') && !classList.contains('hidden'));
       },
+      head: element(),
       body: { appendChild: (child) => nodes.set(child.id, child) },
       addEventListener(type, fn) { if (type === 'visibilitychange') visibilityChange = fn; },
     },
@@ -135,6 +136,24 @@ function loadGame(seed = 12345, search = '', storage, start = true) {
     },
   };
 }
+
+test('3D preview loads only on request and keeps the run playable if the bundle fails', () => {
+  const classic = loadGame(42);
+  const preview = loadGame(42, '?renderer=3d');
+  assert.equal(classic.evalGame('document.head.children.length'), 0);
+  assert.equal(preview.evalGame('document.head.children[0].src'), './dist/preview3d.js');
+  assert.doesNotThrow(() => preview.evalGame(`
+    document.head.children[0].onerror();
+    drawFloorTiles = drawWallTiles = drawProps = function(){};
+    draw();
+  `));
+  assert.match(preview.evalGame("document.getElementById('preview3dStatus').textContent"), /当前为 2D/);
+  assert.equal(preview.getPreview3DStats(), null);
+  assert.equal(preview.evalGame('checkpointEnabled()'), false);
+  classic.advanceSimulation(1 / 60);
+  preview.advanceSimulation(1 / 60);
+  assert.equal(preview.G.stageTime, classic.G.stageTime);
+});
 
 test('stageClear only settles while playing and heals once per stage', () => {
   const game = loadGame();

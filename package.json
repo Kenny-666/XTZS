@@ -1,0 +1,13 @@
+{
+  "name": "xtzs-render-preview",
+  "private": true,
+  "scripts": {
+    "build:3d": "esbuild render3d/browser.mjs --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=dist/preview3d.js"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -11,6 +11,8 @@
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
     user-select:none;-webkit-user-select:none;}
   #cv{position:absolute;inset:0;display:block;touch-action:none;}
+  .preview3d-canvas{position:absolute;inset:0;pointer-events:none;}
+  #preview3dStatus{position:absolute;z-index:9;bottom:calc(12px + var(--safe-bottom, 0px));left:calc(12px + var(--safe-left, 0px));pointer-events:none;padding:3px 8px;border-radius:4px;background:#13232c;color:#a6eee0;font-size:12px;}
 
   /* ---------- HUD（SVG 组件层，坐标按 1280×720 设计稿，整体等比缩放） ---------- */
   #hud{position:absolute;inset:0;pointer-events:none;z-index:5;}
@@ -391,6 +393,7 @@
 </defs></svg>
 <div id="errBox"></div>
 <canvas id="cv" tabindex="-1" aria-label="战场"></canvas>
+<span id="preview3dStatus" role="status" hidden></span>
 
 <button type="button" id="upBtn" class="hide"><span id="upBtnLabel">升级</span><small id="upBtnN">×1</small></button>
 <div id="sealTip" class="hide">追兵 <span id="sealN">0</span></div>
@@ -794,6 +797,8 @@ const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
 const encounterTrial = pageOptions.get('encounters') === 'pilot';
 const lateHpTrial = pageOptions.get('latehp') === 'gentle';
 const maskoffBalanceTrial = pageOptions.get('balance') === 'maskoff';
+const preview3dRequested = pageOptions.get('renderer') === '3d';
+let preview3d = null;
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
@@ -1570,7 +1575,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial;
+  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
 }
 function readCheckpoint(){
   if(!checkpointEnabled()) return null;
@@ -5504,6 +5509,10 @@ function drawEnemy(z, s){
   if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
   ctx.drawImage(img, -W / 2, -H, W, H);
   ctx.restore();
+  drawEnemyStatus(z, H);
+}
+
+function drawEnemyStatus(z, H){
   if(z.type === 'mage'){
     ctx.strokeStyle = hexA(G.sect.accent, 0.35);
     ctx.lineWidth = 2;
@@ -6104,18 +6113,29 @@ function drawHero(p){
 
 function draw(){
   ctx.clearRect(0, 0, vw, vh);
-  ctx.fillStyle = '#070a0e';
-  ctx.fillRect(0, 0, vw, vh);
-  if(!G.player) return;
+  if(!G.player){
+    ctx.fillStyle = '#070a0e';
+    ctx.fillRect(0, 0, vw, vh);
+    return;
+  }
 
   const cam = G.cam;
   const s = G.sect || SECTS[0];
   let sx = 0, sy = 0;
   if(G.shake > 0 && !reducedMotion){ sx = (visualRandom() - 0.5) * G.shake; sy = (visualRandom() - 0.5) * G.shake; }
+  const in3d = preview3d && preview3d.render({ grid, cols:COLS, rows:ROWS, tile:TILE,
+    player:G.player, enemies:G.zombies, time:G.time, reducedMotion, lowGraphics,
+    view:{ x:cam.x, y:cam.y, scale, dpr, width:vw, height:vh, shakeX:sx, shakeY:sy } });
+  if(!in3d){
+    ctx.fillStyle = '#070a0e';
+    ctx.fillRect(0, 0, vw, vh);
+  }
 
   ctx.save();
-  ctx.translate(sx, sy);
-  ctx.scale(scale, scale);
+  // The orthographic view foreshortens ground depth; use the same projection for live effects.
+  const groundY = in3d ? preview3d.groundY : 1;
+  ctx.translate(sx, sy + (1 - groundY) * vh / 2);
+  ctx.scale(scale, scale * groundY);
   ctx.translate(-cam.x, -cam.y);
 
   const vwW = vw / scale, vhW = vh / scale;
@@ -6125,7 +6145,7 @@ function draw(){
   const ty1 = Math.min(ROWS - 1, Math.ceil((cam.y + vhW) / TILE) + 1);
 
   /* 地板 */
-  drawFloorTiles(tx0, tx1, ty0, ty1, s);
+  if(!in3d) drawFloorTiles(tx0, tx1, ty0, ty1, s);
 
   /* 火坑 / 冰雾 */
   drawHazards();
@@ -6284,10 +6304,10 @@ function draw(){
   }
 
   /* 墙体 */
-  drawWallTiles(tx0, tx1, ty0, ty1, s);
-
-  /* 陈设 */
-  drawProps();
+  if(!in3d){
+    drawWallTiles(tx0, tx1, ty0, ty1, s);
+    drawProps();
+  }
 
   /* 玩家光晕 */
   {
@@ -6489,11 +6509,14 @@ function drawIceOn(z){
   for(let i = 0; i < G.zombies.length; i++){
     const z = G.zombies[i];
     if(Math.abs(z.x - G.player.x) > vwW) continue;
-    if(z.boss){ drawBoss(z, z.sect || s); continue; }
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.beginPath(); ctx.ellipse(z.x, z.y + z.r * 0.75, z.r * 0.95, z.r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
-
-    drawEnemy(z, s);
+    if(z.boss){ drawBoss(z, z.sect || s, in3d); continue; }
+    if(!in3d){
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(z.x, z.y + z.r * 0.75, z.r * 0.95, z.r * 0.4, 0, 0, Math.PI * 2); ctx.fill();
+      drawEnemy(z, s);
+    } else {
+      drawEnemyStatus(z, 54);
+    }
     drawIceOn(z);
 
     if(z.hp < z.maxHp){
@@ -6756,7 +6779,7 @@ function drawIceOn(z){
       ctx.beginPath(); ctx.arc(tr.x, tr.y + 4, 12 + i * 0.8, 0, Math.PI * 2); ctx.fill();
     }
   }
-  drawHero(p);
+  if(!in3d) drawHero(p);
   drawFuPapers();
   ctx.globalAlpha = 1;
 
@@ -6854,7 +6877,7 @@ function drawEncounterArea(area){
   }
 }
 
-function drawBoss(z, s){
+function drawBoss(z, s, in3d){
   /* v0.33：同场长老数量——立绘缩放与头顶血条都要用 */
   const squadN = (G.bosses || []).length;
   if(z.cast){
@@ -6878,35 +6901,37 @@ function drawBoss(z, s){
     }
     ctx.restore();
   }
-  /* 威压光环 */
-  const gl = ctx.createRadialGradient(z.x, z.y, z.r * 0.6, z.x, z.y, z.r * 3.2);
-  gl.addColorStop(0, hexA(s.accent, 0.18));
-  gl.addColorStop(1, hexA(s.accent, 0));
-  ctx.fillStyle = gl;
-  ctx.beginPath(); ctx.arc(z.x, z.y, z.r * 3.2, 0, Math.PI * 2); ctx.fill();
+  if(!in3d){
+    /* 威压光环 */
+    const gl = ctx.createRadialGradient(z.x, z.y, z.r * 0.6, z.x, z.y, z.r * 3.2);
+    gl.addColorStop(0, hexA(s.accent, 0.18));
+    gl.addColorStop(1, hexA(s.accent, 0));
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(z.x, z.y, z.r * 3.2, 0, Math.PI * 2); ctx.fill();
 
-  /* 落地影 */
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.beginPath(); ctx.ellipse(z.x, z.y + z.r * 0.8, z.r, z.r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+    /* 落地影 */
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.beginPath(); ctx.ellipse(z.x, z.y + z.r * 0.8, z.r, z.r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
 
-  const idx = Math.max(0, SECTS.indexOf(s));
-  const pack = z.hitT > 0 ? BOSS.f : BOSS.c;
-  const img = pack[idx] || pack[0];
-  if(img){
-    /* v0.33：同场长老越多，立绘按比例收一点，别糊成一团 */
-    const shrink = squadN >= 4 ? 0.66 : (squadN === 3 ? 0.82 : 1);
-    const H = z.r * 5.0 * shrink;
-    const W = H * (img.width / img.height);
-    ctx.save();
-    ctx.translate(z.x, z.y + z.r * 0.78);
-    if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
-    ctx.drawImage(img, -W / 2, -H, W, H);
-    ctx.restore();
-  }else{
-    ctx.fillStyle = z.hitT > 0 ? '#ffffff' : s.color;
-    ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = z.hitT > 0 ? '#ffffff' : s.dark;
-    ctx.beginPath(); ctx.arc(z.x, z.y, z.r * 0.68, 0, Math.PI * 2); ctx.fill();
+    const idx = Math.max(0, SECTS.indexOf(s));
+    const pack = z.hitT > 0 ? BOSS.f : BOSS.c;
+    const img = pack[idx] || pack[0];
+    if(img){
+      /* v0.33：同场长老越多，立绘按比例收一点，别糊成一团 */
+      const shrink = squadN >= 4 ? 0.66 : (squadN === 3 ? 0.82 : 1);
+      const H = z.r * 5.0 * shrink;
+      const W = H * (img.width / img.height);
+      ctx.save();
+      ctx.translate(z.x, z.y + z.r * 0.78);
+      if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
+      ctx.drawImage(img, -W / 2, -H, W, H);
+      ctx.restore();
+    }else{
+      ctx.fillStyle = z.hitT > 0 ? '#ffffff' : s.color;
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = z.hitT > 0 ? '#ffffff' : s.dark;
+      ctx.beginPath(); ctx.arc(z.x, z.y, z.r * 0.68, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
   /* 脚下灵纹环 */
@@ -7209,9 +7234,22 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   grid:function(){ return grid; }, TILE:TILE, COLS:COLS, ROWS:ROWS,
   escapeX:function(){ return escapeX; }, startX:function(){ return startX; },
   DIR:DIR, dirReset:dirReset, dirOnRevive:dirOnRevive,
-  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getStageReport:function(){ return G.stageReport ? { ...G.stageReport, damageBySchool:{ ...G.stageReport.damageBySchool } } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
+  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getPreview3DStats:function(){ return preview3d && preview3d.stats(); }, getStageReport:function(){ return G.stageReport ? { ...G.stageReport, damageBySchool:{ ...G.stageReport.damageBySchool } } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
 /* DEV_PANEL_INSERT */
 document.getElementById('btnContinueRun').hidden = !readCheckpoint();
+if(preview3dRequested){
+  const status = document.getElementById('preview3dStatus');
+  status.hidden = false;
+  status.textContent = '正在加载 3D 预览…';
+  const script = document.createElement('script');
+  script.src = './dist/preview3d.js';
+  script.onload = function(){
+    if(window.createXTZSPreview) preview3d = window.createXTZSPreview(cv.parentNode, cv, status);
+    else status.textContent = '3D 未初始化 · 当前为 2D';
+  };
+  script.onerror = function(){ status.textContent = '3D 预览包不可用 · 当前为 2D'; };
+  document.head.appendChild(script);
+}
 </script>
 </body>
 </html>
