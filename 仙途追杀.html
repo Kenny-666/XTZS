@@ -788,6 +788,7 @@ const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
 const legacyDirector = pageOptions.get('director') === 'legacy';
+const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
@@ -1490,7 +1491,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director');
+  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements;
 }
 function readCheckpoint(){
   if(!checkpointEnabled()) return null;
@@ -1562,6 +1563,7 @@ function startStage(){
   G.stallT = 0; G.waveT = 8; G.stageTime = 0; G.runT = (G.runT || 0); G.sealOn = false; G.sealT = 0;
   /* v0.32：每关斩杀进度归零，不做跨关带入 */
   G.stageKills = 0;
+  G.stageReport = { firstUpgrade:null, bossSpawn:null, bossActivated:null, bossFirstHit:null, bossDefeated:null, trigger:null, damageTaken:0 };
   G.noDmgT = 0; G.bossHpMark = undefined; G.bossIdleT = 0;
   /* v0.19：三分钟计时制，长老到点才降临；法阵长老死后才开 */
   G.qiAura = null; G.qiHit = 0; G.qiSnd = 0;
@@ -3203,6 +3205,8 @@ function update(dt){
   const graceDone = G.stageTime >= goal.seconds;
   if(!G.bossSpawned && (quotaDone || graceDone)){
     G.bossSpawned = true;
+    G.stageReport.bossSpawn = G.stageTime;
+    G.stageReport.trigger = quotaDone ? 'quota' : (goal.quota === null ? 'trial' : 'fallback');
     spawnBoss();
     banner((graceDone && !quotaDone ? '时限已至' : '杀伐已足') + ' · ' + (G.sect.boss ? G.sect.boss.name : '长老') + ' 降临 · 小兵不绝');
     G.flashW = 0.8; G.shake = 12;
@@ -3292,7 +3296,7 @@ function updateSpawning(dt){
   const trial = firstStageTrial();
   const capZ = stageEnemyCap();
   let rate = Math.max(CFG.spawnMin * 0.55, sBase * grace / (1 + over * 0.55) / pressure);
-  if(G.bossSpawned) rate = trial ? 2.2 : 0.54;
+  if(G.bossSpawned) rate = trial ? 2.2 : (spacedReinforcements ? 1.08 : 0.54);
   else if(trial) rate = Math.max(0.82, rate);
   G.spawnT -= dt;
   if(G.spawnT <= 0 && G.zombies.length < capZ){
@@ -3327,6 +3331,7 @@ function hurtPlayer(dmg){
   if(p.inv > 0) return;
   if(window.__god) return;
   const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
+  if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
   p.hp -= lost;
   dirOnHurt(lost, p.maxHp);
   p.inv = 0.70;
@@ -3351,6 +3356,7 @@ function updateBoss(z, dt){
   if(z.idle){
     if(dist2(z.x, z.y, p.x, p.y) < 900 * 900){
       z.idle = false;
+      if(G.stageReport) G.stageReport.bossActivated ??= G.stageTime;
       G.gateOn = true;
       Sfx.boss();
       G.hitstop = Math.max(G.hitstop, 0.28);
@@ -3436,6 +3442,7 @@ function bossCast(z, cast){
 
 function killBoss(z){
   if(z.dead || G.boss !== z) return;
+  if(G.stageReport) G.stageReport.bossDefeated = G.stageTime;
   z.dead = true;
   const idx = G.zombies.indexOf(z);
   if(idx >= 0) G.zombies.splice(idx, 1);
@@ -4271,6 +4278,7 @@ function pushDmgText(x, y, val, crit, boss){
 function subtractEnemyHp(z, damage){
   const effective = Math.max(0, Math.min(damage, z.hp));
   if(G.dir && !z.boss) G.dir.deal += effective;
+  if(G.stageReport && z.boss && effective > 0) G.stageReport.bossFirstHit ??= G.stageTime;
   z.hp -= damage;
   return effective;
 }
@@ -4466,6 +4474,7 @@ function addXp(v){
   while(p.xp >= p.xpNeed && p.level < CFG.maxLevel && p.level < bossLimit){
     p.xp -= p.xpNeed;
     p.level++;
+    if(G.stageReport) G.stageReport.firstUpgrade ??= G.stageTime;
     p.xpNeed = xpNeedOf(p.level);
     p.hp = Math.min(p.maxHp, p.hp + 8);
     G.pendingLevels++;
@@ -7053,7 +7062,7 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   grid:function(){ return grid; }, TILE:TILE, COLS:COLS, ROWS:ROWS,
   escapeX:function(){ return escapeX; }, startX:function(){ return startX; },
   DIR:DIR, dirReset:dirReset, dirOnRevive:dirOnRevive,
-  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
+  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getStageReport:function(){ return G.stageReport ? { ...G.stageReport } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
 /* DEV_PANEL_INSERT */
 document.getElementById('btnContinueRun').hidden = !readCheckpoint();
 </script>

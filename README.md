@@ -153,6 +153,8 @@ node .\_mkdev.js
 
 带 `?profile=1` 在前台游玩后，可在浏览器控制台调用 `__dev.getFrameProfile()` 读取最近最多 600 个战斗帧的 P50、P95、最大值、实体数量和主线程模拟/绘制提交时间。它不测量 GPU 时间，不能代替目标设备上的浏览器性能轨迹。
 
+使用 `?seed=42&reinforcements=spaced` 可试验将普通长老援兵的补位间隔从 0.54 秒基准拉到 1.08 秒；不改阵眼召唤、配额、经验和长老属性，也不读写普通战役存档。浏览器控制台的 `__dev.getStageReport()` 返回当前关的首次升级、长老登场原因、激活、首伤、击败和累计承伤，时间为模拟秒数。设置 `XTZS_BALANCE_TRIAL=1` 后运行 `node --test --test-name-pattern='five-school first-stage pacing samples'` 可复跑五门三种子对照；这不是胜率测试。
+
 运行 `node --test` 检查六关串行规则、第一关试验通关、长老预警、结算、突破、暂停及确定性；运行 `node .\_mkdev.js --check` 检查内嵌规则和调试版是否最新。
 
 默认六关自然战斗回归运行较久，需显式启用：

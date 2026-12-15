@@ -1002,6 +1002,80 @@ test('burning death can remove several pursuers without skipping or re-updating 
   assert.equal(game.G.kills, 5);
 });
 
+test('stage report records the route from first upgrade through boss defeat and resets on a new stage', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  game.addXp(G.player.xpNeed);
+  G.stageKills = game.CFG.stageQuotaBase;
+  game.update(1 / 60);
+  assert.equal(game.getStageReport().trigger, 'quota');
+  assert.equal(game.getStageReport().firstUpgrade, 0);
+  assert.equal(game.getStageReport().bossActivated, null);
+  Object.assign(G.player, { x:G.altarX, y:G.altarY });
+  game.update(1/60);
+  const active = game.getStageReport();
+  assert.ok(active.bossActivated >= active.bossSpawn);
+  game.evalGame('damageZombie(G.boss, G.boss.hp, 0, 0)');
+  const finished = game.getStageReport();
+  assert.ok(finished.bossFirstHit >= finished.bossActivated);
+  assert.ok(finished.bossDefeated >= finished.bossFirstHit);
+  game.stageClear();
+  game.click('btnNextStage');
+  assert.equal(game.getStageReport().bossSpawn, null);
+});
+
+test('spaced boss reinforcements changes only the regular boss reinforcement interval', () => {
+  const base = loadGame(42);
+  const trial = loadGame(42, '?reinforcements=spaced');
+  for(const game of [base, trial]){
+    game.G.bossSpawned = true;
+    game.spawnBoss();
+    game.evalGame('updateSpawning(1 / 60)');
+  }
+  assert.equal(trial.G.spawnT, base.G.spawnT * 2);
+  assert.equal(trial.G.boss.hp, base.G.boss.hp);
+  assert.equal(trial.G.zombies.length, base.G.zombies.length);
+});
+
+test('five-school first-stage pacing samples', { skip: !process.env.XTZS_BALANCE_TRIAL }, () => {
+  const priorities = { dmg:85, cd:80, armor:75, regen:70, move:60 };
+  for(const mode of ['', '?reinforcements=spaced']) for(const seed of [42,43,44]) for(const weapon of ['sword','talisman','frost','thunder','qi']){
+    const game = loadGame(seed, mode);
+    game.evalGame("G.pickWeapon = '" + weapon + "'");
+    game.startRun(seed);
+    const g = game.G;
+    for(let frame = 0; frame < 60 * 500 && g.state === 'playing'; frame++){
+      const p = g.player, b = g.boss, near = weapon === 'qi';
+      const targetRadius = near ? (b ? 100 : 180) : (b ? 252 : 360);
+      const x = (b && !b.idle ? b.x : g.altarX) - p.x;
+      const y = (b && !b.idle ? b.y : g.altarY) - p.y;
+      let dx = x, dy = y;
+      if(!g.exitOn){
+        const r = Math.hypot(x, y) || 1;
+        dx = x / r * (r - targetRadius) / 95 - y / r;
+        dy = y / r * (r - targetRadius) / 95 + x / r;
+        for(const [actors, radius, weight] of [[g.zombies, near ? 88 : 174, 66], [g.ebull, 85, 17]]) for(const actor of actors){
+          if(near && actor === b) continue;
+          const ex = p.x - actor.x, ey = p.y - actor.y, d = Math.hypot(ex, ey) || 1;
+          if(d >= radius) continue;
+          dx += ex / d * (radius - d) / weight;
+          dy += ey / d * (radius - d) / weight;
+        }
+      }
+      const length = Math.hypot(dx, dy) || 1;
+      Object.assign(game.joy, { on:true, dx:dx / length, dy:dy / length });
+      game.advanceSimulation(1 / 60);
+      if(g.state !== 'playing' || !g.pendingLevels) continue;
+      game.openUpgrade();
+      const ranks = game.cards().map(card => card.kind === 'break' ? 100 : card.ref === weapon ? 90 : priorities[card.ref] || 0);
+      if(ranks.length) game.pickCard(ranks.indexOf(Math.max(...ranks)));
+    }
+    const report = game.getStageReport();
+    assert.ok(g.stageTime > 0);
+    console.log('Balance sample:', JSON.stringify({ mode:mode ? 'spaced' : 'default', seed, weapon, result:g.state, seconds:g.stageTime, bossHp:g.boss?.hp ?? null, ...report }));
+  }
+});
+
 test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
   const game = loadGame(42);
   const g = game.G;
