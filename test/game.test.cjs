@@ -280,9 +280,20 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   const trial = loadGame(12345, '?trial=short');
   assert.equal(normal.evalGame('stageSeconds()'), 360);
   assert.equal(trial.evalGame('stageSeconds()'), 105);
+  trial.G.stageKills = trial.CFG.stageQuotaBase;
+  trial.G.stageTime = 52.5;
+  trial.update(0);
+  assert.equal(trial.G.boss, null);
+  assert.equal(trial.evalGame('progress()'), 0.5);
+  trial.evalGame('syncHud()');
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /守关剩余 53 秒/);
+  trial.G.stageTime = 105;
+  trial.update(0);
+  assert.ok(trial.G.boss);
   trial.stageClear();
   trial.click('btnNextStage');
   assert.equal(trial.evalGame('stageSeconds()'), 360);
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 1150 只/);
 });
 
 test('boss grace triggers below quota and boss combat limits additional XP levels', () => {
@@ -296,7 +307,14 @@ test('boss grace triggers below quota and boss combat limits additional XP level
   const before = G.player.level;
   game.addXp(10000);
   assert.equal(G.player.level, before + 2);
-  G.stageCarry = 50;
+  assert.equal(G.player.xp, 0);
+  game.addXp(G.player.xpNeed / 2);
+  assert.equal(G.player.xp, 0);
+  game.evalGame('killBoss(G.boss)');
+  assert.equal(G.player.level, before + 2);
+  game.addXp(G.player.xpNeed);
+  assert.equal(G.player.level, before + 3);
+  G.stageKills = 50;
   game.startRun(42);
   assert.equal(G.stageKills, 0);
 });
@@ -397,7 +415,7 @@ test('guided first-stage sample reaches the altar and awards only once using fix
   assert.equal(game.visible('btnStageAd'), false);
 });
 
-test('seeded six-stage campaign settles through each boss, altar and reward, then wins and restarts', () => {
+test('seeded opening campaign settles through stage six and advances to the mixed encounter', () => {
   const game = loadGame(42, '?seed=42');
   const { G } = game;
   const startingWeapons = { ...G.player.weapons };
@@ -467,16 +485,12 @@ test('seeded six-stage campaign settles through each boss, altar and reward, the
     assert.equal(G.pendingLevels, pendingBeforeReward, `${label}: reward preserves queued upgrades`);
 
     game.click('btnNextStage');
-    assert.equal(game.visible('winOv'), stage === 6, label);
+    assert.equal(game.visible('winOv'), false, label);
   }
 
-  assert.equal(G.state, 'win');
-  assert.equal(G.stage, 6);
-  assert.equal(game.visible('clearOv'), false);
-  game.click('btnWinAgain');
-  assert.equal(G.state, 'pick');
-  assert.equal(game.visible('pathOv'), true);
-  assert.equal(game.visible('winOv'), false);
+  assert.equal(G.state, 'playing');
+  assert.equal(G.stage, 7);
+  game.evalGame('openPathPick()');
   game.click('pathCards', game.PATHS.findIndex(({ key }) => key === 'sword'));
   assert.equal(G.state, 'playing');
   assert.equal(G.stage, 1);
@@ -701,7 +715,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const game = loadGame(42, '', storage);
   game.G.pendingLevels = 2;
   game.G.score = 250;
-  game.G.stageCarry = 400;
+  game.G.stageKills = 400;
   Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
   game.G.player.regenAcc = 0.9;
   game.stageClear();
@@ -715,7 +729,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   assert.equal(resumed.G.stageTime, 0);
   assert.equal(resumed.G.pendingLevels, 2);
   assert.equal(resumed.G.score, 250);
-  assert.equal(resumed.G.stageKills, 269);
+  assert.equal(resumed.G.stageKills, 0);
   assert.equal(resumed.G.stageKills, game.G.stageKills);
   assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
   game.openUpgrade(); resumed.openUpgrade();
@@ -729,6 +743,18 @@ test('reload after claiming a stage reward restores the next stage and the same 
   }
   assert.deepEqual(JSON.parse(resumedWave), JSON.parse(directWave));
   assert.equal(loadGame(42, '?trial=guided', storage, false).visible('btnContinueRun'), false);
+  assert.equal(loadGame(42, '?balance=maskoff', storage, false).visible('btnContinueRun'), false);
+
+  const [key] = cells.keys();
+  const legacy = JSON.parse(cells.get(key));
+  assert.equal(Object.hasOwn(legacy, 'stageCarry'), false);
+  legacy.stageCarry = 400;
+  cells.set(key, JSON.stringify(legacy));
+  const legacyRun = loadGame(42, '', storage, false);
+  legacyRun.click('btnContinueRun');
+  assert.equal(legacyRun.G.stage, 2);
+  assert.equal(legacyRun.G.stageKills, 0);
+  assert.equal(Object.hasOwn(legacyRun.G, 'stageCarry'), false);
 });
 
 test('unavailable or corrupted checkpoint storage does not block a run', () => {
@@ -763,6 +789,64 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   assert.ok(game.G.player.br.small.sword);
   assert.equal(game.G.pendingLevels, 0);
   assert.equal(game.visible('upBtn'), false);
+});
+
+test('ice slam hits the boss once, shows ice feedback and attributes frost damage', () => {
+  const game = loadGame(42);
+  game.spawnBoss();
+  const boss = game.G.boss;
+  boss.idle = false;
+  const before = boss.hp;
+  game.evalGame('iceSlam({ x:G.boss.x, y:G.boss.y })');
+  const damage = game.evalGame('frostImpactNow() * 2.2');
+  assert.ok(Math.abs(before - boss.hp - damage) < 1e-8);
+  assert.ok(Math.abs(game.getStageReport().damageBySchool.frost - damage) < 1e-8);
+  assert.ok(game.G.texts.some(text => text.txt === '冰裂'));
+});
+
+test('fire seal splash applies global and school damage multipliers once', () => {
+  const game = loadGame(42);
+  const damage = game.evalGame(`
+    G.mods.dmg = 2;
+    G.mods.schools.talisman = { dmg:1.5, cd:1 };
+    const enemy = makeZ('tank', G.altarX, G.altarY, {});
+    const hp = enemy.hp;
+    fuExplode(enemy.x, enemy.y, 30, 5, 0, null);
+    hp - enemy.hp;
+  `);
+  assert.equal(damage, 15);
+});
+
+test('frost vulnerability applies to both chill and legacy slow, without double dipping', () => {
+  const game = loadGame(42);
+  const damage = game.evalGame(`
+    G.mods.frostamp = 0.24;
+    [{}, { cold:1 }, { slow:1 }, { slow:1, cold:1 }].map(status => {
+      const enemy = Object.assign(makeZ('tank', G.altarX, G.altarY, {}), status);
+      const hp = enemy.hp;
+      damageZombie(enemy, 10, 0, 0);
+      return Math.round((hp - enemy.hp) * 10) / 10;
+    });
+  `);
+  assert.deepEqual(Array.from(damage), [10, 12.4, 12.4, 12.4]);
+});
+
+test('the final burn tick counts effective damage only and still triggers the fire death proc', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  game.evalGame(`
+    G.player.weapons = {};
+    G.player.br.big.talisman = 'fu_sun';
+    G.mods.crit = 1;
+    G.spawnT = 10;
+    makeZ('tank', G.altarX + 180, G.altarY, {});
+    Object.assign(makeZ('tank', G.altarX, G.altarY, {}), { hp:0.5, burn:0.01, burnDmg:100 });
+  `);
+  game.update(1 / 60);
+  assert.equal(G.dir.deal, 0.5);
+  assert.equal(G.kills, 1);
+  assert.equal(G.blasts.length, 1);
+  assert.equal(G.zombies[0].hitT, 0);
 });
 
 test('one frost vein hits each enemy and the boss only once across overlapping segments', () => {
@@ -915,14 +999,279 @@ test('burning death can remove several pursuers without skipping or re-updating 
   assert.equal(game.G.kills, 5);
 });
 
-test('default six-stage campaign with natural combat', { skip: !process.env.XTZS_FULL_CAMPAIGN }, () => {
+test('combat report counts only effective damage and healing and shows the fatal source', () => {
   const game = loadGame(42);
+  const { G } = game;
+  game.evalGame(`
+    const enemy = makeZ('tank', G.altarX, G.altarY, {});
+    enemy.hp = 3;
+    damageZombie(enemy, 10, 0, 0, '#BFEAFF', 'frost');
+    G.player.hp = G.player.maxHp - 5;
+    healPlayer(20);
+    healPlayer(20);
+    G.player.inv = 0;
+    hurtPlayer(500, '毒池');
+  `);
+  const report = game.getStageReport();
+  assert.equal(report.damageBySchool.frost, 3);
+  assert.equal(report.healed, 5);
+  assert.equal(report.damageTaken, G.player.maxHp);
+  assert.equal(report.deathSource, '毒池');
+  assert.equal(G.state, 'dead');
+  assert.match(game.evalGame("document.getElementById('resSub').textContent"), /致命来源：毒池/);
+  assert.match(game.evalGame("document.getElementById('resCombatReport').textContent"), /有效回血 5.*玄冰诀 3/);
+});
+
+test('stage report records the route from first upgrade through boss defeat and resets on a new stage', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  game.addXp(G.player.xpNeed);
+  G.stageKills = game.CFG.stageQuotaBase;
+  game.update(1 / 60);
+  assert.equal(game.getStageReport().trigger, 'quota');
+  assert.equal(game.getStageReport().firstUpgrade, 0);
+  assert.equal(game.getStageReport().bossActivated, null);
+  Object.assign(G.player, { x:G.altarX, y:G.altarY });
+  game.update(1/60);
+  const active = game.getStageReport();
+  assert.ok(active.bossActivated >= active.bossSpawn);
+  game.evalGame('damageZombie(G.boss, G.boss.hp, 0, 0)');
+  const finished = game.getStageReport();
+  assert.ok(finished.bossFirstHit >= finished.bossActivated);
+  assert.ok(finished.bossDefeated >= finished.bossFirstHit);
+  game.stageClear();
+  game.click('btnNextStage');
+  assert.equal(game.getStageReport().bossSpawn, null);
+});
+
+test('spaced boss reinforcements changes only the regular boss reinforcement interval', () => {
+  const base = loadGame(42);
+  const trial = loadGame(42, '?reinforcements=spaced');
+  for(const game of [base, trial]){
+    game.G.bossSpawned = true;
+    game.spawnBoss();
+    game.evalGame('updateSpawning(1 / 60)');
+  }
+  assert.equal(trial.G.spawnT, base.G.spawnT * 2);
+  assert.equal(trial.G.boss.hp, base.G.boss.hp);
+  assert.equal(trial.G.zombies.length, base.G.zombies.length);
+});
+
+test('pilot encounters keep a sword lane open and warn before the fire line ignites', () => {
+  const pilot = loadGame(42, '?encounters=pilot');
+  const { G } = pilot;
+  Object.assign(G.player, { x:G.altarX - 100, y:G.altarY });
+  G.stageTime = 18;
+  pilot.evalGame('updatePilotEncounter()');
+  const wave = G.zombies.length;
+  assert.ok(wave > 0);
+  assert.ok(G.zombies.every(z => Math.abs(Math.atan2(z.y - G.player.y, z.x - G.player.x)) >= Math.PI / 4 - 1e-8));
+  pilot.evalGame('updatePilotEncounter()');
+  assert.equal(G.zombies.length, wave);
+  G.stage = 2;
+  pilot.startStage();
+  Object.assign(G.player, { x:G.altarX, y:G.altarY });
+  G.stageTime = 18;
+  pilot.evalGame('updatePilotEncounter()');
+  assert.ok(G.warns.length > 0);
+  assert.equal(G.hazards.some(h => h.life > 0), false);
+  const chest = pilot.evalGame('chests[0]');
+  assert.ok(chest);
+  assert.ok(pilot.evalGame('!circleHitsWall(chests[0].x, chests[0].y, G.player.r)'));
+  Object.assign(G.player, { x:chest.x, y:chest.y, hp:100 });
+  pilot.update(1 / 60);
+  assert.equal(chest.taken, true);
+  assert.equal(G.player.hp, 118);
+  G.stage = 3;
+  pilot.startStage();
+  G.stageTime = 18;
+  pilot.evalGame('updatePilotEncounter()');
+  assert.equal(G.warns.length, 0);
+  assert.equal(pilot.evalGame('chests.length'), 0);
+});
+
+test('five-school first-stage pacing samples', { skip: !process.env.XTZS_BALANCE_TRIAL }, () => {
+  const priorities = { dmg:85, cd:80, armor:75, regen:70, move:60 };
+  for(const mode of ['', '?reinforcements=spaced']) for(const seed of [42,43,44]) for(const weapon of ['sword','talisman','frost','thunder','qi']){
+    const game = loadGame(seed, mode);
+    game.evalGame("G.pickWeapon = '" + weapon + "'");
+    game.startRun(seed);
+    const g = game.G;
+    for(let frame = 0; frame < 60 * 500 && g.state === 'playing'; frame++){
+      const p = g.player, b = g.boss, near = weapon === 'qi';
+      const targetRadius = near ? (b ? 100 : 180) : (b ? 252 : 360);
+      const x = (b && !b.idle ? b.x : g.altarX) - p.x;
+      const y = (b && !b.idle ? b.y : g.altarY) - p.y;
+      let dx = x, dy = y;
+      if(!g.exitOn){
+        const r = Math.hypot(x, y) || 1;
+        dx = x / r * (r - targetRadius) / 95 - y / r;
+        dy = y / r * (r - targetRadius) / 95 + x / r;
+        for(const [actors, radius, weight] of [[g.zombies, near ? 88 : 174, 66], [g.ebull, 85, 17]]) for(const actor of actors){
+          if(near && actor === b) continue;
+          const ex = p.x - actor.x, ey = p.y - actor.y, d = Math.hypot(ex, ey) || 1;
+          if(d >= radius) continue;
+          dx += ex / d * (radius - d) / weight;
+          dy += ey / d * (radius - d) / weight;
+        }
+      }
+      const length = Math.hypot(dx, dy) || 1;
+      Object.assign(game.joy, { on:true, dx:dx / length, dy:dy / length });
+      game.advanceSimulation(1 / 60);
+      if(g.state !== 'playing' || !g.pendingLevels) continue;
+      game.openUpgrade();
+      const ranks = game.cards().map(card => card.kind === 'break' ? 100 : card.ref === weapon ? 90 : priorities[card.ref] || 0);
+      if(ranks.length) game.pickCard(ranks.indexOf(Math.max(...ranks)));
+    }
+    const report = game.getStageReport();
+    assert.ok(g.stageTime > 0);
+    console.log('Balance sample:', JSON.stringify({ mode:mode ? 'spaced' : 'default', seed, weapon, result:g.state, seconds:g.stageTime, bossHp:g.boss?.hp ?? null, ...report }));
+  }
+});
+
+test('v0.33 mixed encounter applies separate skills and opens extraction only after the last boss', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  G.stage = 7;
+  game.startStage();
+  assert.equal(game.evalGame('currentStageGoal().quota'), 1100);
+  G.stageKills = 1100;
+  game.update(1/60);
+  const [first, second] = G.bosses;
+  assert.equal(G.bosses.length, 2);
+  Object.assign(G.player, { x:G.altarX, y:G.altarY });
+  game.update(1/60);
+  assert.ok(G.bosses.every(boss => !boss.idle));
+  game.evalGame('G.bosses.forEach(prepareBossCast)');
+  assert.deepEqual(Array.from(G.bosses, boss => boss.cast.kind), ['swordLanes', 'fireLine']);
+  Object.assign(first, { x:G.altarX, y:G.altarY });
+  Object.assign(second, { x:G.altarX + 20, y:G.altarY });
+  const hp = [first.hp,second.hp];
+  const damage = game.evalGame('frostImpactNow() * 2.2');
+  game.evalGame('iceSlam({ x:G.altarX, y:G.altarY })');
+  for(const [i, boss] of [first,second].entries()) assert.ok(Math.abs(hp[i] - boss.hp - damage) < 1e-8);
+  game.killBoss(second);
+  assert.equal(G.boss, first);
+  assert.equal(G.exitOn, false);
+  assert.equal(game.getStageReport().bossDefeated, null);
+  assert.equal(G.pendingLevels, 1);
+  game.killBoss(second);
+  assert.equal(G.pendingLevels, 1);
+  game.killBoss(first);
+  assert.equal(G.exitOn, true);
+  assert.ok(game.getStageReport().bossDefeated >= game.getStageReport().bossActivated);
+  assert.equal(G.pendingLevels, 2);
+});
+
+test('late roster sizes and quota tiers match the campaign boundaries', () => {
+  const game = loadGame(42);
+  for(const [stage, count, quota] of [[7,2,1100],[22,3,950],[42,4,800],[57,5,650],[63,6,500]]){
+    game.G.stage = stage;
+    game.startStage();
+    game.G.bossSpawned = true;
+    game.spawnBoss();
+    assert.equal(game.G.bosses.length, count);
+    assert.equal(game.evalGame('currentStageGoal().quota'), quota);
+  }
+});
+
+test('freezing mist creates stationary ice and triggers a boss nova without freezing the boss', () => {
+  const game = loadGame(42);
+  game.G.stage = 54;
+  game.startStage();
+  game.spawnBoss();
+  const boss = game.G.boss;
+  boss.idle = false;
+  const before = [boss.x, boss.y];
+  const hp = boss.hp;
+  game.evalGame(`
+    const boss = G.boss;
+    const mob = makeZ('walker', boss.x + 55, boss.y, {});
+    frostWaveBurst(boss.x - 25, boss.y, 1, true, 1, 160);
+    updateFrostWaves(0.31);
+  `);
+  assert.equal(Boolean(boss.frozen), false);
+  assert.deepEqual([boss.x, boss.y], before);
+  assert.ok(hp - boss.hp > 1);
+  const [block] = game.G.iceBlocks;
+  assert.ok(block);
+  assert.ok(game.G.iceBlocks.every(blk => !blk.z.boss));
+  const position = [block.x, block.y];
+  game.evalGame('updateIceBlocks(0.5)');
+  assert.deepEqual([block.x, block.y], position);
+  game.evalGame('updateIceBlocks(4)');
+  assert.equal(block.z.frozen, false);
+  assert.ok(game.G.fxWaves.some(wave => wave.t === 0));
+});
+
+test('the stage 55 withdrawal guide leads around the wall to the altar', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  G.stage = 55;
+  game.startStage();
+  Object.assign(G.player, { x:1393.4, y:382.77 });
+  G.exitOn = true;
+  for(let frame = 0; frame < 1800 && G.state === 'playing'; frame++){
+    const target = game.evalGame('exitWaypoint()');
+    const dx = target.x - G.player.x, dy = target.y - G.player.y;
+    const length = Math.hypot(dx, dy) || 1;
+    Object.assign(game.joy, { on:true, dx:dx / length, dy:dy / length });
+    game.advanceSimulation(1/60);
+  }
+  assert.equal(G.state, 'clear');
+});
+
+test('gentle late-stage trial changes only the post-six boss HP curve', () => {
+  const normal = loadGame(42);
+  const gentle = loadGame(42, '?latehp=gentle');
+  for(const stage of [6, 7, 63]){
+    normal.G.stage = gentle.G.stage = stage;
+    const a = normal.evalGame('bossTotalHp()'), b = gentle.evalGame('bossTotalHp()');
+    if(stage === 6) assert.equal(a,b);
+    else assert.ok(b < a);
+    assert.equal(normal.evalGame('currentStageGoal().quota'), gentle.evalGame('currentStageGoal().quota'));
+  }
+});
+
+test('the standard and Maskoff number sets keep quotas, pressure, and healing distinct', () => {
+  const normal = loadGame(42);
+  const trial = loadGame(42, '?balance=maskoff');
+  const setup = `
+    G.stage = 63;
+    PASSIVES.find(card => card.id === 'lifesteal').apply();
+    G.player.hp -= 10;
+    const mob = makeZ('walker', G.altarX + 70, G.altarY, {});
+    const hp = mob.hp;
+    damageZombie(mob, hp, 0, 0, '#FFFFFF', 'sword');
+    ({ hp, quota:currentStageGoal().quota, healed:G.stageReport.healed });
+  `;
+  const a = normal.evalGame(setup), b = trial.evalGame(setup);
+  assert.equal(a.quota, 500);
+  assert.equal(b.quota, 3000);
+  assert.ok(b.hp > a.hp);
+  assert.equal(a.healed, 2);
+  assert.ok(Math.abs(b.healed - 0.02) < 1e-9);
+  assert.equal(trial.evalGame('bossTotalHp()'), normal.evalGame('bossTotalHp()'));
+  assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 45; bossTotalHp()'));
+});
+
+const campaignMode = process.env.XTZS_FULL_CAMPAIGN;
+const extendedCampaign = ['all', 'gentle', 'maskoff'].includes(campaignMode);
+const campaignVariant = extendedCampaign && campaignMode !== 'all' ? campaignMode : 'default';
+test(`${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !campaignMode }, () => {
+  const game = loadGame(42, campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '');
   const g = game.G;
   const clears = [];
+  const lastStage = extendedCampaign ? game.CFG.stageCount : 6;
+  const maxFrames = 60 * (extendedCampaign ? 36000 : 2400);
   const priorities = { sword:90, dmg:85, cd:80, armor:75, regen:70, move:60 };
-  for (let frame = 0; frame < 60 * 2400 && g.state !== 'win' && g.state !== 'dead'; frame++) {
+  for (let frame = 0; frame < maxFrames && g.stage <= lastStage && g.state !== 'dead' && g.state !== 'win'; frame++) {
     if (g.state === 'clear') {
+      const report = game.getStageReport();
+      if(extendedCampaign) assert.ok(g.stageTime - report.bossDefeated <= 120,
+        `stage ${g.stage}: extraction took ${Math.round(g.stageTime - report.bossDefeated)} seconds`);
       clears.push([g.stage, Math.round(g.stageTime), g.player.level]);
+      if(extendedCampaign && g.stage % 5 === 0) console.log('Cleared stage', g.stage, 'in', Math.round(g.stageTime), 'seconds');
       game.click('btnStageAd');
       if (g.state === 'levelup') game.pickCard(0);
       game.click('btnNextStage');
@@ -930,8 +1279,8 @@ test('default six-stage campaign with natural combat', { skip: !process.env.XTZS
     }
 
     const p = g.player, boss = g.boss;
-    const cx = boss && !boss.idle ? boss.x : g.altarX;
-    const cy = boss && !boss.idle ? boss.y : g.altarY;
+    const target = g.exitOn ? game.evalGame('exitWaypoint()') : boss && !boss.idle ? boss : { x:g.altarX, y:g.altarY };
+    const cx = target.x, cy = target.y;
     const x = cx - p.x, y = cy - p.y;
     let dx = x, dy = y;
     if (!g.exitOn) {
@@ -961,8 +1310,9 @@ test('default six-stage campaign with natural combat', { skip: !process.env.XTZS
       if (ranks.length) game.pickCard(ranks.indexOf(Math.max(...ranks)));
     }
   }
-  const result = { clears, state:g.state, stage:g.stage, seconds:Math.round(g.stageTime), hp:Math.round(g.player.hp) };
-  assert.equal(g.state, 'win', JSON.stringify(result));
-  assert.deepEqual(clears.map(([stage]) => stage), [1, 2, 3, 4, 5, 6]);
+  const result = { clears, state:g.state, stage:g.stage, seconds:Math.round(g.stageTime), hp:Math.round(g.player.hp), exit:g.exitOn, at:[g.player.x,g.player.y], altar:[g.altarX,g.altarY], bosses:g.bosses.map(b=>[b.name,Math.round(b.hp),b.x,b.y,b.idle]), report:game.getStageReport() };
+  assert.equal(g.stage, extendedCampaign ? lastStage : lastStage + 1, JSON.stringify(result));
+  assert.equal(g.state, extendedCampaign ? 'win' : 'playing', JSON.stringify(result));
+  assert.deepEqual(clears.map(([stage]) => stage), Array.from({ length:lastStage }, (_, i) => i + 1));
   console.log('Campaign (stage, seconds, level):', JSON.stringify(clears));
 });
