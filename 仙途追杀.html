@@ -3094,14 +3094,15 @@ function update(dt){
     }
 
     if(z.burn > 0){
-      z.burn -= dt;
-      z.hp -= z.burnDmg * dt;
+      const remaining = Math.max(0, z.burn - dt);
+      subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt));
       if(visualRandom() < dt * 6) addParticles(z.x, z.y, 1, '#FF9A4D', 40, 2);
       if(z.hp <= 0){
         const idx = G.zombies.indexOf(z);
         if(idx >= 0) killZombie(z, idx);
         continue;
       }
+      z.burn = remaining;
     }
     z.slow = Math.max(0, z.slow - dt);
     z.hitT = Math.max(0, z.hitT - dt);
@@ -3340,10 +3341,10 @@ function updateBoss(z, dt){
   const p = G.player;
   z.slow = Math.max(0, z.slow - dt);
   z.hitT = Math.max(0, z.hitT - dt);
-  z.burn = Math.max(0, z.burn - dt);
   z.ampT = Math.max(0, (z.ampT || 0) - dt);
   if(z.burn > 0){
-    z.hp -= z.burnDmg * dt;
+    subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt));
+    z.burn = Math.max(0, z.burn - dt);
     if(z.hp <= 0){ killBoss(z); return; }
   }
 
@@ -3441,7 +3442,7 @@ function killBoss(z){
   /* 长老伏诛，余下小兵一并溃散，让玩家安心走去法阵 */
   for(let i = G.zombies.length - 1; i >= 0; i--){
     const zz = G.zombies[i];
-    if(zz && !zz.boss){ addParticles(zz.x, zz.y, 5, G.sect.dark, 90, 2.6); G.zombies.splice(i, 1); }
+    if(zz && !zz.boss){ zz.dead = true; addParticles(zz.x, zz.y, 5, G.sect.dark, 90, 2.6); G.zombies.splice(i, 1); }
   }
   G.boss = null;
   G.gateOn = false;
@@ -3659,7 +3660,7 @@ function fuExplode(x, y, r, dmg, burnDps, skip){
     const o = G.zombies[i];
     if(!o || o.dead || o.idle || o === skip) continue;
     if(dist2(x, y, o.x, o.y) > r * r) continue;
-    damageZombie(o, dmg, o.x - x, o.y - y, '#FF9A4D');
+    damageZombie(o, dmg * schoolDamage('talisman'), o.x - x, o.y - y, '#FF9A4D');
     if(o.dead || !(burnDps > 0)) continue;
     o.burn = Math.max(o.burn || 0, 2 + G.mods.burntime);
     o.burnDmg = Math.max(o.burnDmg || 0, burnDps * schoolDamage('talisman') * (1 + G.mods.burnmul));
@@ -3788,8 +3789,6 @@ function freezeZombie(z){
 function iceSlam(blk){
   blk.dropped = true;
   if(blk.z) blk.z.iceDrop = 0;
-  const p = G.player;
-  const lv = (p && p.weapons && p.weapons.frost) || 1;
   const base = frostImpactNow() * 2.2;
   const R = 95 * (dB('frost') === 'ice_dao' ? 1.15 : 1);
   G.shake = Math.max(G.shake || 0, 6);
@@ -3797,21 +3796,14 @@ function iceSlam(blk){
   if(fxCount('ring') < 8) FX.ring(blk.x, blk.y, R, '#DCF4FF', { ttl:0.34, w:1.7, fill:false });
   if(fxCount('shard') < 90) FX.shard(blk.x, blk.y, 8, '#DCF4FF');
   Sfx.hit && Sfx.hit();
-  for(let j = 0; j < G.zombies.length; j++){
-    const o = G.zombies[j];
-    if(!o || o.dead || o === blk.z) continue;
+  for(const o of G.zombies.slice()){
+    if(o.dead || o === blk.z || (o.boss && o.defeated)) continue;
     const dx = o.x - blk.x, dy = o.y - blk.y;
     const dd = Math.hypot(dx, dy);
     if(dd > R + o.r) continue;
     damageZombie(o, base, dx, dy, '#BFEAFF');
-    if(!o.dead && !o.frozen) coldAdd(o, 9, true);
+    if(!o.dead && !o.boss && !o.frozen) coldAdd(o, 9, true);
   }
-  const bz2 = G.boss;
-  if(bz2 && !bz2.dead && !bz2.defeated){
-    const dd2 = Math.hypot(bz2.x - blk.x, bz2.y - blk.y);
-    if(dd2 <= R + (bz2.r || 30)) damageZombie(bz2, base, bz2.x - blk.x, bz2.y - blk.y, '#BFEAFF');
-  }
-  void lv;
 }
 
 /* 踹飞：朝远离主角的方向滑出去 */
@@ -3901,11 +3893,11 @@ function unfreezeIce(blk){
 
 /* 滑行中撞人：粗筛 + 命中即计数，不做持续推挤 */
 function iceHit(b){
-  const list = G.zombies;
+  const list = G.zombies.slice();
   const dmgMul = 1.6 * (sB('frost') === 'ice_knock' ? 1.5 : 1) * (dB('frost') === 'ice_dao' ? 1.6 : 1);
   for(let i = 0; i < list.length; i++){
     const o = list[i];
-    if(!o || o.dead || o === b.z || o.frozen) continue;
+    if(o.dead || o.boss || o === b.z || o.frozen) continue;
     const dx = o.x - b.x;
     if(dx > 96 || dx < -96) continue;
     const dy = o.y - b.y;
@@ -4276,6 +4268,13 @@ function pushDmgText(x, y, val, crit, boss){
   });
 }
 
+function subtractEnemyHp(z, damage){
+  const effective = Math.max(0, Math.min(damage, z.hp));
+  if(G.dir && !z.boss) G.dir.deal += effective;
+  z.hp -= damage;
+  return effective;
+}
+
 function damageZombie(z, dmg, kx, ky, col){
   if(z.dead) return;
   const m = G.mods;
@@ -4289,10 +4288,8 @@ function damageZombie(z, dmg, kx, ky, col){
     FX.slash(z.x, z.y - z.r * 0.3, visualRandom() * 6.283, 44 + z.r, '#FFF3C4', { ttl:0.2 });
   }
   if(z.ampT > 0) dmg *= 1.2;
-  if(m.frostamp > 0 && z.slow > 0) dmg *= 1 + m.frostamp;
-  if(G.dir && !z.boss) G.dir.deal += Math.min(dmg, Math.max(0, z.hp));
-  const realDmg = Math.min(dmg, Math.max(0, z.hp));
-  z.hp -= dmg;
+  if(m.frostamp > 0 && (z.slow > 0 || (!z.boss && coldSlowOf(z) > 0))) dmg *= 1 + m.frostamp;
+  const realDmg = subtractEnemyHp(z, dmg);
   z.hitT = 0.12;
   /* 伤害飘字：同一只怪 0.16 秒内的伤害合并成一次，避免刷屏 */
   z.dmgAcc = (z.dmgAcc || 0) + realDmg;

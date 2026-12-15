@@ -794,6 +794,64 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   assert.equal(game.visible('upBtn'), false);
 });
 
+test('ice slam and sliding impact each damage the boss once', () => {
+  const game = loadGame(42);
+  game.spawnBoss();
+  const boss = game.G.boss;
+  boss.idle = false;
+  const before = boss.hp;
+  game.evalGame('iceSlam({ x:G.boss.x, y:G.boss.y })');
+  assert.ok(Math.abs(before - boss.hp - game.evalGame('frostImpactNow() * 2.2')) < 1e-8);
+  const afterSlam = boss.hp;
+  game.evalGame('iceHit({ x:G.boss.x, y:G.boss.y, r:34, dmg:10, hits:[], chain:4, vx:1, vy:0 })');
+  assert.equal(afterSlam - boss.hp, 16);
+});
+
+test('fire seal splash applies global and school damage multipliers once', () => {
+  const game = loadGame(42);
+  const damage = game.evalGame(`
+    G.mods.dmg = 2;
+    G.mods.schools.talisman = { dmg:1.5, cd:1 };
+    const enemy = makeZ('tank', G.altarX, G.altarY, {});
+    const hp = enemy.hp;
+    fuExplode(enemy.x, enemy.y, 30, 5, 0, null);
+    hp - enemy.hp;
+  `);
+  assert.equal(damage, 15);
+});
+
+test('frost vulnerability applies to both chill and legacy slow, without double dipping', () => {
+  const game = loadGame(42);
+  const damage = game.evalGame(`
+    G.mods.frostamp = 0.24;
+    [{}, { cold:1 }, { slow:1 }, { slow:1, cold:1 }].map(status => {
+      const enemy = Object.assign(makeZ('tank', G.altarX, G.altarY, {}), status);
+      const hp = enemy.hp;
+      damageZombie(enemy, 10, 0, 0);
+      return Math.round((hp - enemy.hp) * 10) / 10;
+    });
+  `);
+  assert.deepEqual(Array.from(damage), [10, 12.4, 12.4, 12.4]);
+});
+
+test('the final burn tick counts effective damage only and still triggers the fire death proc', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  game.evalGame(`
+    G.player.weapons = {};
+    G.player.br.big.talisman = 'fu_sun';
+    G.mods.crit = 1;
+    G.spawnT = 10;
+    makeZ('tank', G.altarX + 180, G.altarY, {});
+    Object.assign(makeZ('tank', G.altarX, G.altarY, {}), { hp:0.5, burn:0.01, burnDmg:100 });
+  `);
+  game.update(1 / 60);
+  assert.equal(G.dir.deal, 0.5);
+  assert.equal(G.kills, 1);
+  assert.equal(G.blasts.length, 1);
+  assert.equal(G.zombies[0].hitT, 0);
+});
+
 test('one frost vein hits each enemy and the boss only once across overlapping segments', () => {
   const game = loadGame(42);
   game.evalGame(`
