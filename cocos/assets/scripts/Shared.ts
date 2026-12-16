@@ -12,7 +12,7 @@ interface TrialNode extends WorldPoint {
     color: string;
     progress: number;
 }
-interface TrialState { nodes: TrialNode[]; chosen: TrialNode | null }
+interface TrialState { nodes: TrialNode[]; chosen: TrialNode | null; frostSword: number; fireThunder: number }
 interface MotionPose { frame: number; flip: number; speed: number; moving: boolean }
 interface ElderCast { kind: string; remaining: number }
 interface ArenaState {

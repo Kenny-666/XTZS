@@ -142,3 +142,25 @@ test('each starting school performs its distinct base attack without requiring u
         if(school==='qi') assert.equal(targets[2].hp,10000);
     }
 });
+
+
+test('Cocos frost sword shatters once and fire thunder hits only one extra target', () => {
+    const frost=createArenaCombat(42), fs=frost.state;
+    Object.assign(fs.player,fs.altar);
+    fs.player.weapons.frost=1;
+    const shell={id:1000,x:fs.altar.x+120,y:fs.altar.y,r:14,hp:1000,cooldown:0,frozenFor:1};
+    const side={...shell,id:1001,y:shell.y+75,frozenFor:0};
+    fs.enemies.push(shell,side);
+    step(frost,11);
+    assert.equal(fs.trial.frostSword,1);
+    assert.equal(shell.frozenFor,0);
+    assert.ok(side.hp<1000);
+    const thunder=createArenaCombat(42,'thunder'), ts=thunder.state;
+    Object.assign(ts.player,ts.altar);
+    ts.player.weapons.talisman=1;
+    const enemies=[55,85,115,145,175].map((dx,i)=>({id:2000+i,x:ts.altar.x+dx,y:ts.altar.y,r:14,hp:1000,cooldown:0,burn:1,burnDps:0}));
+    ts.enemies.push(...enemies);
+    step(thunder,1);
+    assert.equal(ts.trial.fireThunder,1);
+    assert.equal(ts.effects.filter(fx=>fx.kind==='thunder').length,4);
+});

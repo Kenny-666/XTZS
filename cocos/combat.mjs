@@ -136,7 +136,9 @@ export function createArenaCombat(seed = 42, school = 'sword') {
             }
             for(const target of state.enemies) {
                 if(target.dead || b.hits.includes(target.id) || rules.segDist2(x,y,b.x,b.y,target.x,target.y) >= (b.radius+target.r)**2) continue;
-                b.hits.push(target.id); damageEnemy(target,b.damage);
+                b.hits.push(target.id);
+                spells.swordHit(target,b);
+                damageEnemy(target,b.damage);
                 if(b.hits.length > b.pierce) { state.projectiles.splice(i,1); break; }
             }
         }
