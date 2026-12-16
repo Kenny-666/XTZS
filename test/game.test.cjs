@@ -966,7 +966,7 @@ test('each sect uses a different encounter plan and marks the affected space', (
     G.boss.idle = false;
     G.player.x = G.boss.x - 240; G.player.y = G.boss.y;
     game.evalGame('prepareBossCast(G.boss)');
-    assert.equal(G.boss.cast.kind, expected[i]);
+    if(i !== 3) assert.equal(G.boss.cast.kind, expected[i]);
     if(i === 0) assert.equal(G.boss.cast.volley.length, 4);
     if(i === 1){
       assert.equal(G.warns.length, 3);
@@ -977,13 +977,22 @@ test('each sect uses a different encounter plan and marks the affected space', (
       assert.ok(G.ebull.length && G.ebull.every(bullet => bullet.chill));
     }
     if(i === 3){
-      const anchor = G.boss.cast.areas[0];
-      G.player.x = anchor.x; G.player.y = anchor.y;
-      game.evalGame('updateBoss(G.boss, 1/60)');
-      assert.equal(anchor.sealed, true);
-      const before = G.zombies.length;
-      game.evalGame('bossCast(G.boss, G.boss.cast)');
-      assert.equal(G.zombies.length - before, G.boss.cast.areas.length - 1);
+      /* v0.47：白骨一阶有两招（召唤阵 + 骨狱穿刺），逐招校验 */
+      const pool = game.evalGame('bossSkillPool(G.boss)').slice().sort();
+      assert.equal(pool.join(','), 'boneSpikes,summon');
+      if(G.boss.cast.kind === 'summon'){
+        const anchor = G.boss.cast.areas[0];
+        G.player.x = anchor.x; G.player.y = anchor.y;
+        game.evalGame('updateBoss(G.boss, 1/60)');
+        assert.equal(anchor.sealed, true);
+        const before = G.zombies.length;
+        game.evalGame('bossCast(G.boss, G.boss.cast)');
+        assert.equal(G.zombies.length - before, G.boss.cast.areas.length - 1);
+      } else {
+        assert.equal(G.boss.cast.kind, 'boneSpikes');
+        assert.ok(G.warns.some(w => w.kind === 'boneSpikes' && w.chain && w.chain.n >= 2),
+          '骨狱穿刺要带追命链');
+      }
     }
     if(i === 4) assert.equal(G.warns[0].terrain, 'poison');
     if(i === 5){

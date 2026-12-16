@@ -1284,22 +1284,29 @@ function cultName(lv){
 const SECTS = [
   { name:'玄剑宗', color:'#3FB6A8', dark:'#1B6B62', accent:'#B7F5EC', ranged:true,
     d1:'剑仆', d2:'御剑弟子', d3:'剑卫', dm:'执剑弟子',
-    boss:{ name:'剑冢长老', skill:'swordLanes', desc:'万剑归宗', hint:'沿剑阵缺口走' } },
+    boss:{ name:'剑冢长老', skill:'swordLanes', desc:'万剑归宗', hint:'沿剑阵缺口走，剑雨落点会连成片',
+      extra:{ id:'swordRain', name:'剑雨覆顶', phase:2 } } },
   { name:'赤霄谷', color:'#E0533D', dark:'#8C2C1E', accent:'#FFC0A3', ranged:true,
     d1:'火工', d2:'掷符弟子', d3:'赤焰卫', dm:'火符弟子',
-    boss:{ name:'赤霄真人', skill:'fireLine', desc:'地火喷涌', hint:'向火线两侧撤开' } },
+    boss:{ name:'赤霄真人', skill:'fireLine', desc:'地火喷涌', hint:'火线两侧撤开，留意脚下火池',
+      extra:{ id:'fireNova', name:'焚天烈狱', phase:2 } } },
   { name:'玄冰宫', color:'#6AA8E8', dark:'#2E5F96', accent:'#CFE9FF', ranged:true,
     d1:'冰傀', d2:'霜女', d3:'寒卫', dm:'冰锥弟子',
-    boss:{ name:'冰魄仙子', skill:'frostFan', desc:'千里冰封', hint:'提前转向，避开冰雾与冻弧' } },
+    boss:{ name:'冰魄仙子', skill:'frostFan', desc:'千里冰封', hint:'避开冰雾与冻弧，霜狱内圈要跑出去',
+      extra:{ id:'frostPrison', name:'霜华绝狱', phase:2 } } },
   { name:'白骨观', color:'#C9C4B4', dark:'#6E6A5C', accent:'#A7E0A0', ranged:true,
     d1:'枯骨兵', d2:'游魂', d3:'骨甲巨尸', dm:'鬼火修士',
-    boss:{ name:'白骨尊者', skill:'summon', desc:'万骨噬心', hint:'靠近阵眼可封住召唤' } },
+    boss:{ name:'白骨尊者', skill:'summon', desc:'万骨噬心', hint:'骨刺会追着你破土，白骨冲锋要走位闪开',
+      extra:{ id:'boneSpikes', name:'骨狱穿刺', phase:1 },
+      extra2:{ id:'soulRush', name:'亡魂白骨冲', phase:2 } } },
   { name:'万毒门', color:'#8B5CF6', dark:'#4C2E96', accent:'#DCC6FF', ranged:true,
     d1:'毒尸', d2:'蛇妖', d3:'蛊兽', dm:'蛊师',
-    boss:{ name:'毒叟', skill:'poisonPool', desc:'腐毒瘴', hint:'毒池亮起时换一块区域' } },
+    boss:{ name:'毒叟', skill:'poisonPool', desc:'腐毒瘴', hint:'毒池亮起就换地，瘴雨会围成一圈',
+      extra:{ id:'poisonRain', name:'万瘴倾盆', phase:2 } } },
   { name:'天音阁', color:'#E8C46A', dark:'#8A6B24', accent:'#FFF3C4', ranged:true,
     d1:'琴奴', d2:'音灵', d3:'鼓卫', dm:'乐师',
-    boss:{ name:'天音长老', skill:'bellRing', desc:'镇魂钟', hint:'留在内圈或离开外圈' } }
+    boss:{ name:'天音长老', skill:'bellRing', desc:'镇魂钟', hint:'钟波断续三叠，贴着圈缝走',
+      extra:{ id:'bellTriple', name:'三叠惊魂钟', phase:2 } } }
 ];
 function sectOf(stage){ return SECTS[Math.floor((stage - 1) / CFG.sectEvery) % SECTS.length]; }
 
@@ -2346,6 +2353,27 @@ const FX = {
     if(fxCount('streak') >= 14) return;
     fxAdd({ k:'streak', x:x, y:y, a:ang, L:len || 60, c:c || '#FFFFFF', t:0, ttl:o.ttl || 0.2, w:o.w || 1 });
   },
+  /* 天降光刃：从上方落下的一道竖光，用于剑雨覆顶 */
+  fall(x, y, h, c, o){
+    o = o || {};
+    if(fxCount('fall') >= 8) return;
+    fxAdd({ k:'fall', x:x, y:y, h:h || 260, c:c || '#EAFBF8', t:0, ttl:o.ttl || 0.32, w:o.w || 1 });
+  },
+  /* 骨刺：从地面破土而出的骨白色尖刺，用于白骨尊者的穿刺与召唤破土 */
+  spike(x, y, n, r, c){
+    if(fxCount('spike') >= 8) return;
+    const cnt = Math.max(3, Math.round((n || 7) * (CFG.fxQ || 1)));
+    const seeds = [];
+    for(let i = 0; i < cnt; i++) seeds.push({ a: visualRandom() * Math.PI * 2, d: 0.15 + visualRandom() * 0.85, h: 0.6 + visualRandom() * 0.8, w: 0.7 + visualRandom() * 0.6 });
+    fxAdd({ k:'spike', x:x, y:y, r:r || 40, c:c || '#F2ECDD', seeds:seeds, t:0, ttl:0.55 });
+  },
+  /* 墨泼：一团不规则淡墨，长老冲锋与剑雨落地后留的余韵 */
+  ink(x, y, r, c){
+    if(fxCount('ink') >= 12) return;
+    const pts = [];
+    for(let i = 0; i < 7; i++) pts.push({ a: visualRandom() * Math.PI * 2, d: 0.25 + visualRandom() * 0.75, s: 0.35 + visualRandom() * 0.65 });
+    fxAdd({ k:'ink', x:x, y:y, r:r || 30, c:c || '#E7E0D0', pts:pts, t:0, ttl:0.5, rot: visualRandom() * 6.28 });
+  },
   /* 打包：环 + 火花 + 屏幕元素闪 + 微震，一次给足手感 */
   burst(x, y, c, pow, o){
     pow = pow || 1;
@@ -2818,6 +2846,61 @@ function drawQiAura(){
   ctx.restore();
 }
 
+/* v0.47：预警圈里的招式记号——一眼看出这一圈是什么招，不用读字 */
+function drawWarnIcon(w, k){
+  const R = Math.min(20, Math.max(8, w.r * 0.34));
+  ctx.save();
+  ctx.translate(w.x, w.y);
+  ctx.globalAlpha = 0.34 + k * 0.46;
+  ctx.strokeStyle = hexA(w.color, 0.95);
+  ctx.lineWidth = 1.7;
+  ctx.lineJoin = 'round';
+  if(w.kind === 'swordRain'){
+    ctx.beginPath(); ctx.moveTo(0, -R); ctx.lineTo(R * 0.24, -R * 0.18); ctx.lineTo(0, R * 0.78); ctx.lineTo(-R * 0.24, -R * 0.18); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-R * 0.46, -R * 0.18); ctx.lineTo(R * 0.46, -R * 0.18); ctx.stroke();
+  } else if(w.kind === 'boneSpikes'){
+    for(let i = -1; i <= 1; i++){
+      ctx.beginPath();
+      ctx.moveTo(i * R * 0.42 - 3.2, R * 0.7);
+      ctx.lineTo(i * R * 0.42, -R * 0.72);
+      ctx.lineTo(i * R * 0.42 + 3.2, R * 0.7);
+      ctx.closePath(); ctx.stroke();
+    }
+  } else if(w.kind === 'bellTriple'){
+    ctx.beginPath(); ctx.moveTo(-R * 0.66, -R * 0.48); ctx.lineTo(R * 0.66, -R * 0.48); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, R * 0.1, R * 0.6, Math.PI, 0);
+    ctx.lineTo(R * 0.6, R * 0.62); ctx.lineTo(-R * 0.6, R * 0.62);
+    ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, R * 0.62); ctx.lineTo(0, R * 0.82); ctx.stroke();
+  } else if(w.kind === 'poisonRain'){
+    for(let i = 0; i < 3; i++){
+      ctx.beginPath(); ctx.arc((i - 1) * R * 0.46, (i % 2 ? -R * 0.16 : R * 0.1), R * 0.15, 0, Math.PI * 2); ctx.stroke();
+    }
+  } else if(w.kind === 'fireNova'){
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 0.9);
+    ctx.quadraticCurveTo(R * 0.58, R * 0.08, 0, R * 0.74);
+    ctx.quadraticCurveTo(-R * 0.58, R * 0.08, 0, -R * 0.9);
+    ctx.stroke();
+    /* 内焰：让轮廓从水滴读成火苗 */
+    ctx.beginPath();
+    ctx.moveTo(0, -R * 0.16);
+    ctx.quadraticCurveTo(R * 0.26, R * 0.26, 0, R * 0.62);
+    ctx.quadraticCurveTo(-R * 0.26, R * 0.26, 0, -R * 0.16);
+    ctx.stroke();
+  } else if(w.kind === 'frostPrison'){
+    for(let i = 0; i < 3; i++){
+      const a2 = i * Math.PI / 3;
+      ctx.beginPath();
+      ctx.moveTo(-Math.cos(a2) * R * 0.62, -Math.sin(a2) * R * 0.62);
+      ctx.lineTo(Math.cos(a2) * R * 0.62, Math.sin(a2) * R * 0.62);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 /* 前景层：环、火花、斩击、光柱、余烬、碎冰 */
 function drawFx(){
   if(!G.fx) return;
@@ -2982,6 +3065,97 @@ function drawFx(){
       ctx.strokeStyle = 'rgba(255,255,255,' + (a * 0.9) + ')';
       ctx.lineWidth = 0.9; ctx.stroke();
       ctx.restore();
+    } else if(f.k === 'fall'){
+      /* 天降光刃：一道白刃自上而下砸到落点，落地炸出亮斑与剑尖 */
+      const drop = Math.min(1, pr * 1.4);
+      const botY = f.y - f.h * (1 - drop);
+      const topY = botY - f.h * 0.85;
+      const w = (14 + 18 * (1 - drop)) * (f.w || 1);
+      ctx.globalAlpha = a * 0.85;
+      /* 外层门派色柔光 */
+      const gw = ctx.createLinearGradient(0, topY, 0, botY);
+      gw.addColorStop(0, hexA(f.c, 0));
+      gw.addColorStop(0.72, hexA(f.c, 0.14));
+      gw.addColorStop(1, hexA(f.c, 0.34));
+      ctx.fillStyle = gw;
+      ctx.fillRect(f.x - w * 1.7, topY, w * 3.4, botY - topY);
+      /* 内芯白刃：越接近落点越亮 */
+      const g2 = ctx.createLinearGradient(0, topY, 0, botY);
+      g2.addColorStop(0, 'rgba(255,255,255,0)');
+      g2.addColorStop(0.55, 'rgba(255,255,255,0.35)');
+      g2.addColorStop(1, 'rgba(255,255,255,0.95)');
+      ctx.fillStyle = g2;
+      ctx.fillRect(f.x - w * 0.5, topY, w, botY - topY);
+      /* 落地这一下要亮：亮斑 + 剑尖 + 地面光晕 */
+      const hitP = Math.max(0, (drop - 0.68) / 0.32);
+      if(hitP > 0){
+        const ka = Math.max(a, 0.5) * hitP;
+        const gy = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, w * 3.2 + 16);
+        gy.addColorStop(0, hexA('#FFFFFF', ka * 0.7));
+        gy.addColorStop(0.45, hexA(f.c, ka * 0.32));
+        gy.addColorStop(1, hexA(f.c, 0));
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = gy;
+        ctx.beginPath(); ctx.ellipse(f.x, f.y, w * 3.2 + 16, (w * 3.2 + 16) * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+        /* 插地的一根细刃 + 尖端亮点，比三角形自然 */
+        const gh = ctx.createLinearGradient(0, f.y - 100, 0, f.y);
+        gh.addColorStop(0, 'rgba(255,255,255,0)');
+        gh.addColorStop(0.62, 'rgba(255,255,255,0.72)');
+        gh.addColorStop(1, 'rgba(255,255,255,0.98)');
+        ctx.globalAlpha = ka;
+        ctx.fillStyle = gh;
+        ctx.fillRect(f.x - 2.6, f.y - 100, 5.2, 100);
+        ctx.beginPath(); ctx.arc(f.x, f.y, 7 * hitP + 2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if(f.k === 'spike'){
+      /* 骨刺：短而尖的象牙白獠牙，成簇破土，根部压暗、尖端透白 */
+      const gr = Math.min(1, f.t * 7);
+      const ease = gr * gr * (3 - 2 * gr);
+      for(let j = 0; j < f.seeds.length; j++){
+        const sd = f.seeds[j];
+        const bx = f.x + Math.cos(sd.a) * f.r * sd.d * 0.6;
+        const by = f.y + Math.sin(sd.a) * f.r * sd.d * 0.4;
+        const hh = f.r * 1.05 * sd.h * ease;
+        const ww = f.r * 0.2 * sd.w * ease + 0.8;
+        const lean = Math.cos(sd.a) * ww * 2.2;
+        ctx.globalAlpha = a * 0.97;
+        const g = ctx.createLinearGradient(bx, by, bx + lean, by - hh);
+        g.addColorStop(0, 'rgba(92,84,68,0.95)');
+        g.addColorStop(0.32, 'rgba(228,218,192,0.98)');
+        g.addColorStop(1, 'rgba(255,255,255,1)');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = 'rgba(38,32,24,0.42)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(bx - ww, by);
+        ctx.lineTo(bx + lean, by - hh);
+        ctx.lineTo(bx + ww, by);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.globalAlpha = a * 0.55;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath(); ctx.moveTo(bx + lean, by - hh); ctx.lineTo(bx + lean * 0.1, by - hh * 0.15); ctx.stroke();
+      }
+      ctx.globalAlpha = a * 0.3;
+      ctx.strokeStyle = 'rgba(228,218,192,0.8)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(f.x, f.y, f.r * 0.95 * ease + 4, f.r * 0.5 * ease + 3, 0, 0, Math.PI * 2); ctx.stroke();
+    } else if(f.k === 'ink'){
+      const gr = Math.min(1, f.t * 5);
+      /* 主墨团 */
+      ctx.globalAlpha = a * 0.3;
+      ctx.fillStyle = f.c;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.3 + gr * 0.5), 0, Math.PI * 2); ctx.fill();
+      /* 边缘碎墨 */
+      for(let j = 0; j < f.pts.length; j++){
+        const pt = f.pts[j];
+        const rr = f.r * pt.s * (0.12 + gr * 0.3);
+        const px2 = f.x + Math.cos(pt.a + f.rot) * f.r * pt.d * gr;
+        const py2 = f.y + Math.sin(pt.a + f.rot) * f.r * pt.d * 0.55 * gr;
+        ctx.globalAlpha = a * 0.26;
+        ctx.beginPath(); ctx.arc(px2, py2, rr, 0, Math.PI * 2); ctx.fill();
+      }
     }
   }
   ctx.globalAlpha = 1;
@@ -3524,8 +3698,13 @@ function update(dt){
       G.blasts.push({ x:w.x, y:w.y, r:w.r, inner:w.inner, t:0, color:w.color });
       G.shake = 9;
       if(GameRules.areaHits(w, p.x, p.y)) hurtPlayer(w.dmg, w.source || '范围攻击');
+      if(w.chill) p.chillT = Math.max(p.chillT, 1.6);
       addParticles(w.x, w.y, 24, w.color, 240, 3.4);
       bossWarnBurst(w);
+      /* v0.47：追命刺——每次爆完都在玩家当下位置再长下一根 */
+      if(w.chain && w.chain.n > 1){
+        G.warns.push(Object.assign({}, w, { x:p.x, y:p.y, t:0, delay:w.chain.gap || 0.42, chain:{ n:w.chain.n - 1, gap:w.chain.gap } }));
+      }
       if(w.terrain) G.hazards.push({ x:w.x, y:w.y, r:w.r, type:w.terrain, life:w.duration, ph:0 });
       if(G.state !== 'playing') return;
     }
@@ -3939,6 +4118,34 @@ function updateBoss(z, dt){
     z.spd *= 1.2;
     banner(z.name + ' 怒起 · 攻势更急');
     addParticles(z.x, z.y, 30, G.sect.accent, 260, 4);
+    /* v0.47：破阶演出——法阵炸开、骨刺破土、顿一帧，再把绝招名写出来 */
+    const sc2 = z.sect || G.sect;
+    FX.bagua(z.x, z.y + z.r * 0.4, z.r * 4.2, sc2.accent, '#FFFFFF', { ttl:0.9 });
+    FX.shock(z.x, z.y + z.r * 0.3, z.r * 6, sc2.accent, { ttl:0.6, w:1.8 });
+    FX.spike(z.x, z.y + z.r * 0.5, 6, z.r * 2.2, sc2.accent);
+    G.hitstop = Math.max(G.hitstop, 0.12);
+    G.shake = Math.max(G.shake, 11);
+    const ex = sc2.boss.extra || sc2.boss.extra2;
+    if(ex) bossCastName(z, '绝招 · ' + ex.name);
+  }
+
+  /* v0.47：亡魂白骨冲——沿锁定方向直撞，路径上留墨影，撞到只吃一次 */
+  if(z.rush){
+    const r = z.rush;
+    r.t -= dt;
+    const sp = 620;
+    moveEntity(z, r.dx * sp * dt, r.dy * sp * dt, z.r);
+    if(visualRandom() < dt * 26) FX.ink(z.x, z.y + 12, z.r * 0.9, '#EFE7D6');
+    const rr = z.r + p.r + 12;
+    if(!r.hit && dist2(z.x, z.y, p.x, p.y) < rr * rr){
+      r.hit = true;
+      hurtPlayer(30, z.name + ' 的亡魂白骨冲');
+      G.shake = Math.max(G.shake, 9);
+      FX.shock(z.x, z.y + 20, z.r * 4, '#E9E2D0', { ttl:0.4, w:1.3 });
+      FX.ink(z.x, z.y + 16, z.r * 1.4, '#EFE7D6');
+    }
+    if(r.t <= 0){ z.rush = null; z.skillCd = 1.0; }
+    return;
   }
 
   const dx = p.x - z.x, dy = p.y - z.y;
@@ -3982,8 +4189,11 @@ function updateBoss(z, dt){
   }
   z.skillCd -= dt;
   if(z.skillCd <= 0){
-    z.skillCd = (z.phase === 2 ? 2.4 : 3.3) * (0.9 + runRandom() * 0.25);
-    prepareBossCast(z);
+    /* v0.47：同场长老越多，单体施法越慢，避免六长老把预警圈铺满 */
+    const squadN = (G.bosses && G.bosses.length) ? G.bosses.length : 1;
+    z.skillCd = (z.phase === 2 ? 2.4 : 3.3) * (0.9 + runRandom() * 0.25) * (1 + 0.34 * (squadN - 1));
+    if(G.warns.length < 16) prepareBossCast(z);
+    else z.skillCd = 0.4;
   }
 }
 
@@ -4021,6 +4231,40 @@ function bossCastCharge(z, kind){
     case 'bellRing':
       for(let i = 0; i < 3; i++) FX.ring(z.x, y0, z.r * (2.0 + i * 0.9), '#FDE68A', { ttl:0.55 + i * 0.1, w:1.4 - i * 0.3, force:true });
       break;
+    /* ---- v0.47 新招前摇：一招一个起手，看得懂要挨什么 ---- */
+    case 'swordRain':
+      /* 头顶聚剑：一圈剑光绕身，再起一道直上天顶的白柱 */
+      FX.rune(z.x, y0, z.r * 3.4, c, 0.8, 8);
+      for(let i = 0; i < 5; i++){
+        const a2 = visualRandom() * 6.283;
+        FX.slash(z.x + Math.cos(a2) * z.r * 2.6, y0 + Math.sin(a2) * z.r * 2.6, a2 + Math.PI / 2, z.r * 2.0, '#FFFFFF', { ttl:0.4 });
+      }
+      FX.pillar(z.x, z.y, z.r * 7.5, '#EAFBF8', 9, { ttl:0.62 });
+      break;
+    case 'fireNova':
+      FX.ember(z.x, y0, 22, '#FF9A4D');
+      FX.crack(z.x, y0, z.r * 2.8, '#FF7A45', 9);
+      FX.ring(z.x, y0, z.r * 3.2, '#FFB067', { ttl:0.6, w:1.6, force:true });
+      break;
+    case 'frostPrison':
+      FX.shard(z.x, y0, 24, '#DCF4FF');
+      FX.ring(z.x, y0, z.r * 3.0, '#BFE9FF', { ttl:0.62, w:1.6, force:true });
+      break;
+    case 'boneSpikes':
+      FX.spike(z.x, y0 + 12, 5, z.r * 2.2, '#F2ECDD');
+      FX.crack(z.x, y0, z.r * 2.4, '#EDE6D6', 7);
+      break;
+    case 'soulRush':
+      FX.spark(z.x, y0, 16, '#E9E2D0', 210, 2.2, 0.42);
+      FX.ring(z.x, y0, z.r * 2.6, '#D8D0BC', { ttl:0.5, w:1.2 });
+      break;
+    case 'poisonRain':
+      FX.ember(z.x, y0, 18, '#9BE15D');
+      FX.ring(z.x, y0, z.r * 3.0, '#A7E07A', { ttl:0.66, w:1.4 });
+      break;
+    case 'bellTriple':
+      for(let i = 0; i < 3; i++) FX.ring(z.x, y0, z.r * (2.2 + i * 1.0), '#FDE68A', { ttl:0.5 + i * 0.14, w:1.5 - i * 0.35, force:true });
+      break;
   }
   FX.pillar(z.x, z.y, z.r * 4.2, c, 10, { ttl:0.55 });
 }
@@ -4040,6 +4284,16 @@ function bossCastBurst(z, cast){
   } else if(cast.kind === 'summon'){
     FX.bagua(z.x, y0, z.r * 3.6, c, '#FDE68A', { ttl:0.8 });
     for(const area of cast.areas) FX.crack(area.x, area.y, 58, c, 6);
+  } else if(cast.kind === 'soulRush'){
+    FX.shock(z.x, y0, z.r * 5.2, '#E9E2D0', { ttl:0.42, w:1.4 });
+    FX.ink(z.x, y0 + 10, z.r * 1.7, '#EFE7D6');
+    FX.spark(z.x, y0, 18, '#F6F0E2', 240, 2.4, 0.42);
+  } else if(cast.kind === 'boneSpikes'){
+    FX.shock(z.x, y0, z.r * 4.4, c, { ttl:0.4, w:1.2 });
+    FX.ink(z.x, y0 + 14, z.r * 1.2, '#E9E2D0');
+  } else if(cast.kind === 'swordRain'){
+    FX.pillar(z.x, z.y, z.r * 9, '#EAFBF8', 16, { ttl:0.5 });
+    FX.shock(z.x, y0, z.r * 5.0, '#DCF7F2', { ttl:0.42, w:1.3 });
   } else {
     FX.shock(z.x, y0, z.r * 4.6, c, { ttl:0.42, w:1.2 });
   }
@@ -4047,7 +4301,30 @@ function bossCastBurst(z, cast){
 
 function bossWarnBurst(w){
   const c = w.color || '#FFFFFF';
-  if(w.kind === 'fireLine' || w.terrain === 'fire'){
+  if(w.kind === 'swordRain'){
+    /* 天降一剑：一道竖光砸下来，落地炸开十字白刃 */
+    FX.fall(w.x, w.y, 320, '#EAFBF8', { ttl:0.34 });
+    FX.slash(w.x, w.y - 6, Math.PI / 2, w.r * 2.2, '#FFFFFF', { ttl:0.26, w:1.3 });
+    FX.slash(w.x, w.y - 2, 0, w.r * 1.5, '#FFFFFF', { ttl:0.24, w:1.0 });
+    FX.shock(w.x, w.y, w.r * 1.2, '#EAFBF8', { ttl:0.34, w:1.0 });
+    FX.ink(w.x, w.y + 10, w.r * 0.7, '#DCEFEA');
+  } else if(w.kind === 'boneSpikes'){
+    /* 骨刺破土：一圈骨白尖刺 + 地裂 */
+    FX.spike(w.x, w.y, 9, w.r * 2.2, '#F2ECDD');
+    FX.crack(w.x, w.y, w.r * 1.1, '#EDE6D6', 6);
+  } else if(w.kind === 'bellTriple'){
+    FX.ring(w.x, w.y, w.r * 1.05, '#FDE68A', { ttl:0.45, w:1.7, force:true });
+    FX.ring(w.x, w.y, w.r * 0.68, '#FFF3C4', { ttl:0.34, w:1.1 });
+  } else if(w.kind === 'poisonRain'){
+    FX.ember(w.x, w.y, 16, '#9BE15D');
+    FX.ring(w.x, w.y, w.r, '#A7E07A', { ttl:0.5, w:1.2 });
+  } else if(w.kind === 'frostPrison'){
+    FX.ice(w.x, w.y, 11, w.r * 0.55, '#BFE9FF');
+    FX.shard(w.x, w.y, 12, '#DCF4FF');
+  } else if(w.kind === 'fireNova'){
+    FX.flame(w.x, w.y, 11, w.r * 0.72, '#FF9A4D');
+    FX.ember(w.x, w.y, 14, '#FFB067');
+  } else if(w.kind === 'fireLine' || w.terrain === 'fire'){
     FX.ember(w.x, w.y, 18, c); FX.crack(w.x, w.y, w.r * 1.05, '#FF9A4D', 7);
   } else if(w.terrain === 'poison'){
     FX.ember(w.x, w.y, 14, '#9BE15D'); FX.ring(w.x, w.y, w.r, '#9BE15D', { ttl:0.5, w:1.2 });
@@ -4058,13 +4335,87 @@ function bossWarnBurst(w){
   }
 }
 
+/* v0.47：长老三招制——主招 + 二阶绝招，同一招不连着放 */
+function bossSkillPool(z){
+  const b = (z.sect || G.sect).boss;
+  const pool = [b.skill];
+  if(b.extra && z.phase >= (b.extra.phase || 1)) pool.push(b.extra.id);
+  if(b.extra2 && z.phase >= (b.extra2.phase || 2)) pool.push(b.extra2.id);
+  return pool;
+}
+function bossSkillName(z, id){
+  const b = (z.sect || G.sect).boss;
+  if(b.extra && id === b.extra.id) return b.extra.name;
+  if(b.extra2 && id === b.extra2.id) return b.extra2.name;
+  return b.desc;
+}
+/* 招式名：长老头顶飘一行「」朱砂字，认得出是哪一招 */
+function bossCastName(z, name){
+  if(!G.texts) G.texts = [];
+  if(G.texts.length > 90) return;
+  G.texts.push({ x:z.x, y:z.y - z.r - 62, vx:0, txt:'「' + name + '」', t:0, ttl:1.25, c:'#F6DE9E', sz:17, castName:true });
+}
+
+/* 新招全部走预警圈，复用统一的圈形提示与结算 */
+function bossExtraWarns(z, kind){
+  const p = G.player;
+  const sc = z.sect || G.sect;
+  const c = (sc && sc.accent) || '#C4B5FD';
+  const src = sc.boss.desc;
+  const out = [];
+  const ph2 = z.phase === 2;
+  function add(x, y, r, delay, dmg, extra){
+    out.push(Object.assign({ x:x, y:y, r:r, delay:delay, dmg:dmg, color:c, source:src, kind:kind }, extra || {}));
+  }
+  if(kind === 'swordRain'){
+    /* 剑雨覆顶：中心一剑，四周错时落下，连成一圈剑冢 */
+    const n = ph2 ? 5 : 4;
+    add(p.x, p.y, 46, 0.95, 20);
+    for(let i = 0; i < n; i++){
+      const a = (Math.PI * 2 / n) * i + 0.4;
+      add(p.x + Math.cos(a) * 104, p.y + Math.sin(a) * 104, 46, 1.12 + i * 0.16, 20);
+    }
+  } else if(kind === 'fireNova'){
+    /* 焚天烈狱：玩家四周火池 + 长老脚下大环，逼你离开原地又不许贴脸 */
+    const n = ph2 ? 5 : 4;
+    for(let i = 0; i < n; i++){
+      const a = (Math.PI * 2 / n) * i + 0.8;
+      add(p.x + Math.cos(a) * 104, p.y + Math.sin(a) * 104, 62, 0.72 + i * 0.1, 22, { terrain:'fire', duration:3.6 });
+    }
+    add(z.x, z.y, 190, 0.6, 24, { inner:132 });
+  } else if(kind === 'frostPrison'){
+    /* 霜华绝狱：脚下冰环两次，先内后外，中间夹一次移位 */
+    add(p.x, p.y, 152, 0.92, 24, { inner:74, chill:true });
+    add(p.x + (z.x - p.x) * 0.22, p.y + (z.y - p.y) * 0.22, 152, 1.26, 22, { inner:74, chill:true });
+  } else if(kind === 'boneSpikes'){
+    /* 骨狱穿刺：第一根长在脚下，之后每爆一次都在玩家当下位置再长一根 */
+    add(p.x, p.y, 48, 0.5, 17, { chain:{ n: ph2 ? 4 : 2, gap:0.42 } });
+  } else if(kind === 'poisonRain'){
+    const n = ph2 ? 5 : 4;
+    for(let i = 0; i < n; i++){
+      const a = (Math.PI * 2 / n) * i + 0.3;
+      add(p.x + Math.cos(a) * 96, p.y + Math.sin(a) * 96, 64, 0.7 + i * 0.12, 19, { terrain:'poison', duration:3.6 });
+    }
+  } else if(kind === 'bellTriple'){
+    /* 三叠惊魂钟：一圈套一圈，越外越晚，逐层挤*/
+    for(let i = 0; i < 3; i++) add(p.x, p.y, 138 + i * 44, 0.9 + i * 0.36, 23, { inner:40 + i * 44 });
+  }
+  return out;
+}
+
 function prepareBossCast(z){
   const p = G.player;
   const sect = z.sect || G.sect;
-  const kind = sect.boss.skill;
+  const pool = bossSkillPool(z);
+  let kind = pool[(runRandom() * pool.length) | 0];
+  if(pool.length > 1 && kind === z.lastSkill) kind = pool[(pool.indexOf(kind) + 1) % pool.length];
+  z.lastSkill = kind;
   const angle = Math.atan2(p.y - z.y, p.x - z.x);
   z.castSequence = (z.castSequence || 0) + 1;
+
   bossCastCharge(z, kind);
+  bossCastName(z, bossSkillName(z, kind));
+
   if(kind === 'swordLanes' || kind === 'frostFan'){
     const widen = kind === 'swordLanes' && G.swordTrial?.chosen?.name === '破阵' && !G.swordTrial.widened;
     if(widen) G.swordTrial.widened = true;
@@ -4072,10 +4423,21 @@ function prepareBossCast(z){
   } else if(kind === 'summon'){
     const anchors = GameRules.bossAreas(kind, z.x, z.y, angle, z.phase);
     z.cast = { kind, remaining:1.4, areas:anchors.filter(area => !circleHitsWall(area.x, area.y, 24)) };
-  } else {
+  } else if(kind === 'soulRush'){
+    /* 亡魂白骨冲：先把方向钉死，前摇结束直线撞出去，路径上留一串墨影 */
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    for(let i = 0; i < 5; i++) FX.ink(z.x + dx * (60 + i * 52), z.y + dy * (60 + i * 52) + 8, 24, '#E9E2D0');
+    z.cast = { kind, remaining:0.62, rush:{ dx:dx, dy:dy } };
+  } else if(kind === 'fireLine' || kind === 'poisonPool' || kind === 'bellRing'){
     for(const area of GameRules.bossAreas(kind, p.x, p.y, angle, z.phase)){
       if(area.terrain && isWallAt(area.x, area.y)) continue;
       G.warns.push({ ...area, kind:kind, t:0, delay:area.delay || 1.15, dmg:kind === 'bellRing' ? 27 : 23, color:sect.accent, source:sect.boss.desc });
+    }
+    z.cast = { kind, remaining:0.55 };
+  } else {
+    for(const area of bossExtraWarns(z, kind)){
+      if(area.terrain && isWallAt(area.x, area.y)) continue;
+      G.warns.push(Object.assign({ t:0 }, area));
     }
     z.cast = { kind, remaining:0.55 };
   }
@@ -4096,7 +4458,14 @@ function bossCast(z, cast){
       if(area.sealed) continue;
       makeZ('walker', area.x, area.y, {});
       if(z.phase === 2) makeZ('runner', area.x + 24, area.y, {});
+      /* v0.47：阵眼破土而出，站在上面的人被骨刺扎一下 */
+      FX.spike(area.x, area.y, 7, 62, '#F2ECDD');
+      const pp = G.player;
+      if(pp && dist2(area.x, area.y, pp.x, pp.y) < 72 * 72) hurtPlayer(14, z.name + ' 的骨刺破土');
     }
+  } else if(cast.kind === 'soulRush'){
+    z.rush = { dx:cast.rush.dx, dy:cast.rush.dy, t:0.52, hit:false };
+    Sfx.boss();
   }
 }
 
@@ -5030,19 +5399,25 @@ function drawComboBadge(){
   ctx.restore();
 }
 
-/* v0.46：屏幕下方的状态属性栏——只列有实际加成的项，窄屏自动换行 */
+/* v0.46：屏幕下方的状态属性栏——八项全显，没加成的项淡一档占位 */
 function drawStatBar(){
   if(G.state !== 'playing' || !G.player) return;
   const p = G.player, m = G.mods || {};
-  const items = [{ k:'气血', v:Math.ceil(Math.max(0, p.hp)) + '/' + p.maxHp, c:'#FF9C8A' }];
   const arm = 1 - (m.armor || 1);
-  if(arm > 0.002) items.push({ k:'罡气', v:'-' + Math.round(arm * 100) + '%', c:'#8FD8FF' });
-  if((m.dmg || 1) > 1.002) items.push({ k:'伤害', v:'+' + Math.round(((m.dmg || 1) - 1) * 100) + '%', c:'#FFD98A' });
-  if((m.cd || 1) < 0.998) items.push({ k:'攻速', v:'+' + Math.round((1 / (m.cd || 1) - 1) * 100) + '%', c:'#B9F5D0' });
-  if((m.move || 1) > 1.002) items.push({ k:'身法', v:'+' + Math.round(((m.move || 1) - 1) * 100) + '%', c:'#C4B5FD' });
-  if((m.xp || 1) > 1.002) items.push({ k:'悟性', v:'+' + Math.round(((m.xp || 1) - 1) * 100) + '%', c:'#9FE8D8' });
-  if((m.pierce || 0) > 0) items.push({ k:'破罡', v:'+' + Math.round(m.pierce), c:'#FFB15A' });
-  if((m.regen || 0) > 0) items.push({ k:'回春', v:'+' + (Math.round(m.regen * 10) / 10) + '/s', c:'#8CF0B0' });
+  const dmgP = ((m.dmg || 1) - 1) * 100;
+  const spdP = (1 / (m.cd || 1) - 1) * 100;
+  const movP = ((m.move || 1) - 1) * 100;
+  const xpP = ((m.xp || 1) - 1) * 100;
+  const items = [
+    { k:'气血', v:Math.ceil(Math.max(0, p.hp)) + '/' + p.maxHp, c:'#FF9C8A', on:true },
+    { k:'罡气', v:'-' + Math.max(0, Math.round(arm * 100)) + '%', c:'#8FD8FF', on:arm > 0.002 },
+    { k:'伤害', v:'+' + Math.max(0, Math.round(dmgP)) + '%', c:'#FFD98A', on:dmgP > 0.2 },
+    { k:'攻速', v:'+' + Math.max(0, Math.round(spdP)) + '%', c:'#B9F5D0', on:spdP > 0.2 },
+    { k:'身法', v:'+' + Math.max(0, Math.round(movP)) + '%', c:'#C4B5FD', on:movP > 0.2 },
+    { k:'悟性', v:'+' + Math.max(0, Math.round(xpP)) + '%', c:'#9FE8D8', on:xpP > 0.2 },
+    { k:'破罡', v:'+' + Math.max(0, Math.round(m.pierce || 0)), c:'#FFB15A', on:(m.pierce || 0) > 0 },
+    { k:'回春', v:'+' + (Math.round((m.regen || 0) * 10) / 10) + '/s', c:'#8CF0B0', on:(m.regen || 0) > 0 }
+  ];
 
   const small = vw < 520;
   const fs = small ? 10 : 11, padX = small ? 6 : 9, gap = small ? 6 : 9, h = small ? 16 : 18;
@@ -5082,9 +5457,9 @@ function drawStatBar(){
       const it = cell.it;
       const kw = mw(it.k);
       ctx.textAlign = 'left';
-      ctx.fillStyle = hexA(it.c, 0.85);
+      ctx.fillStyle = hexA(it.c, it.on ? 0.9 : 0.42);
       ctx.fillText(it.k, x, y);
-      ctx.fillStyle = '#F2F8FB';
+      ctx.fillStyle = it.on ? '#F2F8FB' : '#7E8D96';
       ctx.fillText(it.v, x + kw + 4, y);
       x += cell.w;
     }
@@ -7250,6 +7625,7 @@ function draw(){
     ctx.strokeStyle = hexA(w.color, 0.55 + k * 0.35);
     ctx.lineWidth = 3;
     drawEncounterArea(w); ctx.stroke();
+    drawWarnIcon(w, k);
   }
   for(let i = 0; i < G.blasts.length; i++){
     const b = G.blasts[i];
@@ -7717,7 +8093,7 @@ function drawIceOn(z, in3d){
     ctx.textAlign = 'center';
     ctx.fillStyle = tx.c;
     ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 7;
-    if(tx.player){
+    if(tx.player || tx.castName){
       ctx.lineWidth = 3.5;
       ctx.strokeStyle = 'rgba(8,10,14,0.85)';
       ctx.strokeText(tx.txt, tx.x, tx.y);
@@ -7819,6 +8195,18 @@ function drawBoss(z, s, in3d){
         drawEncounterArea(area); ctx.fill(); ctx.stroke();
       }
     }
+    /* v0.47：聚能环——整套前摇都看得见，越接近释放越亮越胀 */
+    const prog = Math.max(0, Math.min(1, 1 - (z.cast.remaining || 0) / 1.4));
+    const pulse = 0.55 + 0.45 * Math.sin(G.time * 14);
+    const rr = z.r * (1.5 + 0.95 * prog);
+    ctx.globalAlpha = 0.45 + 0.55 * prog;
+    ctx.strokeStyle = hexA(s.accent, 0.6 * pulse);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(z.x, z.y + z.r * 0.4, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = hexA('#FFFFFF', 0.3 * pulse);
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(z.x, z.y + z.r * 0.4, rr * 0.7, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
   if(!in3d){
