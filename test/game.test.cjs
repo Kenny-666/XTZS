@@ -59,7 +59,7 @@ function element(className = '') {
   };
 }
 
-function loadGame(seed = 12345, search = '', storage, start = true) {
+function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
   const nodes = new Map();
   for (const [tag] of markup.matchAll(/<[a-z][^<>]*\bid="[^"]+"[^<>]*>/gi)) {
     const [, id] = tag.match(/\sid="([^"]+)"/);
@@ -156,7 +156,7 @@ test('3D preview loads only on request and keeps the run playable if the bundle 
 });
 
 test('the 3D showcase preserves the seeded map and props and opens at a paused elder encounter', () => {
-  const standard = loadGame(10, '?seed=42&auto=1', undefined, false);
+  const standard = loadGame(10, '?campaign=1&seed=42&auto=1', undefined, false);
   const showcase = loadGame(99, '?seed=42&auto=1&renderer=3d&showcase=elder', undefined, false);
   assert.deepEqual(Array.from(showcase.grid()), Array.from(standard.grid()));
   assert.equal(JSON.stringify(showcase.props()), JSON.stringify(standard.props()));
@@ -448,7 +448,7 @@ test('guided first-stage sample reaches the altar and awards only once using fix
 });
 
 test('seeded opening campaign settles through stage six and advances to the mixed encounter', () => {
-  const game = loadGame(42, '?seed=42');
+  const game = loadGame(42, '?campaign=1&seed=42');
   const { G } = game;
   const startingWeapons = { ...G.player.weapons };
   const dt = 1 / 60;
@@ -583,7 +583,7 @@ test('guided horde respects remaining capacity and a pending blast is cleared on
 
 
 test('frame profiling exposes separate timing metrics and omits background samples', () => {
-  const game = loadGame(42, '?profile=1');
+  const game = loadGame(42, '?campaign=1&profile=1');
   game.evalGame('profileFrame(1/60, 2, 4); profileFrame(1/30, 7, 10); document.hidden = true; profileFrame(5, 900, 900)');
   const profile = game.getFrameProfile();
   assert.equal(profile.samples, 2);
@@ -744,9 +744,10 @@ test('late enemy weights keep all eligible types selectable and unified capacity
 test('reload after claiming a stage reward restores the next stage and the same card stream', () => {
   const cells = new Map();
   const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value), removeItem:key => cells.delete(key) };
-  const game = loadGame(42, '', storage);
+  const game = loadGame(42, '?campaign=1', storage);
   game.G.pendingLevels = 2;
   game.G.score = 250;
+  game.G.rareDraws = 12;
   game.G.stageKills = 400;
   Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
   game.G.player.regenAcc = 0.9;
@@ -754,13 +755,14 @@ test('reload after claiming a stage reward restores the next stage and the same 
   game.click('btnStageAd');
   game.chooseSkill();
   game.click('btnNextStage');
-  const resumed = loadGame(42, '', storage, false);
+  const resumed = loadGame(42, '?campaign=1', storage, false);
   assert.equal(resumed.visible('btnContinueRun'), true);
   resumed.click('btnContinueRun');
   assert.equal(resumed.G.stage, 2);
   assert.equal(resumed.G.stageTime, 0);
   assert.equal(resumed.G.pendingLevels, 2);
   assert.equal(resumed.G.score, 250);
+  assert.equal(resumed.G.rareDraws, 12);
   assert.equal(resumed.G.stageKills, 0);
   assert.equal(resumed.G.stageKills, game.G.stageKills);
   assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
@@ -781,17 +783,19 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const legacy = JSON.parse(cells.get(key));
   assert.equal(Object.hasOwn(legacy, 'stageCarry'), false);
   legacy.stageCarry = 400;
+  delete legacy.rareDraws;
   cells.set(key, JSON.stringify(legacy));
-  const legacyRun = loadGame(42, '', storage, false);
+  const legacyRun = loadGame(42, '?campaign=1', storage, false);
   legacyRun.click('btnContinueRun');
   assert.equal(legacyRun.G.stage, 2);
   assert.equal(legacyRun.G.stageKills, 0);
+  assert.equal(legacyRun.G.rareDraws, 0);
   assert.equal(Object.hasOwn(legacyRun.G, 'stageCarry'), false);
 });
 
 test('unavailable or corrupted checkpoint storage does not block a run', () => {
   const storage = { getItem:() => '{broken', setItem:() => { throw Error('unavailable'); } };
-  const game = loadGame(42, '', storage);
+  const game = loadGame(42, '?campaign=1', storage);
   assert.equal(game.visible('btnContinueRun'), false);
   game.stageClear();
   game.click('btnNextStage');
@@ -1124,7 +1128,7 @@ test('pilot encounters keep a sword lane open and warn before the fire line igni
 
 test('five-school first-stage pacing samples', { skip: !process.env.XTZS_BALANCE_TRIAL }, () => {
   const priorities = { dmg:85, cd:80, armor:75, regen:70, move:60 };
-  for(const mode of ['', '?reinforcements=spaced']) for(const seed of [42,43,44]) for(const weapon of ['sword','talisman','frost','thunder','qi']){
+  for(const mode of ['?campaign=1', '?reinforcements=spaced']) for(const seed of [42,43,44]) for(const weapon of ['sword','talisman','frost','thunder','qi']){
     const game = loadGame(seed, mode);
     game.evalGame("G.pickWeapon = '" + weapon + "'");
     game.startRun(seed);
@@ -1317,6 +1321,23 @@ test('the standard and Maskoff number sets keep pressure and healing distinct', 
   assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 45; bossTotalHp()'));
 });
 
+test('Start opens the default 2D trial with paired weapons and leaves campaign storage untouched', () => {
+  let writes = 0;
+  const storage = { getItem(){ throw Error('trial must not read campaign saves'); }, setItem(){ writes++; }, removeItem(){ writes++; } };
+  const game = loadGame(42,'?seed=42',storage,false);
+  game.click('btnStart');
+  assert.equal(game.G.state,'pick');
+  game.evalGame("pickPath('sword')");
+  assert.deepEqual({ ...game.G.player.weapons },{ sword:1,frost:1 });
+  assert.equal(game.evalGame('currentStageGoal().seconds'),180);
+  assert.equal(game.G.swordTrial.nodes.length,2);
+  assert.equal(game.evalGame('animatedActors'),true);
+  game.stageClear();
+  game.click('btnNextStage');
+  assert.equal(game.G.state,'pick');
+  assert.equal(writes,0);
+});
+
 test('sword trial nodes are reachable, exclusive, and widen only the next sword volley', () => {
   for(const seed of [1, 2, 42, 99, 1234]){
     const game = loadGame(seed, '?trial=sword&renderer=3d');
@@ -1411,7 +1432,7 @@ const swordTrialRun = campaignMode === 'sword-trial';
 const campaignVariant = extendedCampaign && campaignMode !== 'all' ? campaignMode : 'default';
 // The long Canvas bot is opt-in; the short trial remains a separate CI case.
 test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !(swordTrialRun || extendedCampaign) }, () => {
-  const game = loadGame(42, swordTrialRun ? '?trial=sword' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '');
+  const game = loadGame(42, swordTrialRun ? '' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '?campaign=1');
   const g = game.G;
   const clears = [];
   const lastStage = swordTrialRun ? 1 : extendedCampaign ? game.CFG.stageCount : 6;

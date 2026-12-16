@@ -485,12 +485,11 @@
         开始逃亡
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
-      <button type="button" class="btn secondary" id="btnSwordTrial">玄剑宗试炼（2D）</button>
       <button type="button" class="btn secondary" id="btnContinueRun" hidden>继续上局</button>
       <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
       <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
     </div>
-    <div class="st-copy"><span id="stageCountIntro"></span> · 门派逐关叠加 · 方向不对点右下角 ⟳</div>
+    <div class="st-copy"><span id="stageCountIntro"></span> · 方向不对点右下角 ⟳</div>
   </div>
   <div class="st-art">
     <svg viewBox="0 0 400 400" fill="none">
@@ -1021,10 +1020,150 @@ const ActorMotion = (() => {
     return { windup:0, recovery:Number.isFinite(releasedAt) ? clamp(1 - (time - releasedAt) / RECOVERY) : 0 };
   }
 
-  return { createTracker, elderPose, steps:STEPS };
+  const castLengths = { sword:0.24, talisman:0.28, frost:0.32, thunder:0.30, qi:0.25 };
+
+  function createHeroTracker(){
+    const states = new WeakMap();
+    function get(actor){
+      if(!states.has(actor)) states.set(actor,{ speed:0, drift:0, view:'front', flip:1, angle:Math.PI/2, phase:0, wake:[], wakeDistance:0, skill:null });
+      return states.get(actor);
+    }
+    return {
+      travel(actor,dx,dy,dt){
+        if(dt <= 0) return;
+        const pose = get(actor), distance = Math.hypot(dx,dy);
+        const speed = clamp(distance / dt / 250);
+        pose.speed += (speed - pose.speed) * (1 - Math.exp(-dt * (speed > pose.speed ? 13 : 8)));
+        pose.drift += (pose.speed - pose.drift) * (1 - Math.exp(-dt * 7));
+        for(const point of pose.wake) point.age += dt;
+        while(pose.wake.length && pose.wake[0].age > 0.24) pose.wake.shift();
+        if(distance < 0.02 || distance > 64) return;
+        const angle = Math.atan2(dy,dx);
+        const change = angle - pose.angle;
+        pose.angle += Math.atan2(Math.sin(change),Math.cos(change)) * (1 - Math.exp(-dt * 17));
+        const side = pose.view === 'side' ? 0.84 : 1.18;
+        if(Math.abs(dx) > Math.abs(dy)*side){ pose.view = 'side'; pose.flip = dx < 0 ? -1 : 1; }
+        else { pose.view = dy < 0 ? 'back' : 'front'; pose.flip = 1; }
+        pose.phase = (pose.phase + distance / 66) % 1;
+        pose.wakeDistance += distance;
+        if(pose.wakeDistance >= 9){
+          pose.wakeDistance %= 9;
+          pose.wake.push({ x:actor.x,y:actor.y,age:0 });
+          if(pose.wake.length > 10) pose.wake.shift();
+        }
+      },
+      cast(actor,kind,angle,time){
+        if(!Object.hasOwn(castLengths,kind)) return;
+        const pose = get(actor);
+        if(pose.skill?.kind === kind && time - pose.skill.time < 0.08) return;
+        pose.skill = { kind,angle,time,duration:castLengths[kind] };
+      },
+      sample(actor,time){
+        const pose = get(actor), skill = pose.skill;
+        const elapsed = skill ? (time - skill.time) / skill.duration : 1;
+        return { ...pose, skill:elapsed >= 0 && elapsed < 1 ? skill : null, castProgress:clamp(elapsed) };
+      },
+      reset(actor){ states.delete(actor); },
+    };
+  }
+
+  return { createTracker, createHeroTracker, elderPose, steps:STEPS };
 })();
 if(typeof module !== 'undefined' && module.exports) module.exports = ActorMotion;
 /* ACTOR_MOTION_END */
+/* HERO_RIG_START */
+/* Original Canvas character art. Local origin is the rider's stance on the blade. */
+const HeroRig = (() => {
+  const ink = '#101e2b', silk = '#e5f1e7', jade = '#3d8e86', shade = '#37636c';
+  const skin = '#efc79f', gold = '#e2b875', hair = '#182936';
+
+  function poseFor(motion, reduced){
+    const side = motion.view === 'side', back = motion.view === 'back';
+    const bank = reduced ? 0 : motion.speed;
+    const air = reduced ? 0 : Math.sin(motion.phase * Math.PI * 2) * bank;
+    const cast = motion.skill ? 1 - motion.castProgress : 0;
+    const angle = motion.skill?.angle || 0;
+    const aim = side ? Math.cos(angle)*motion.flip : Math.cos(angle);
+    const reach = { sword:21,talisman:12,frost:16,thunder:11,qi:8 }[motion.skill?.kind] || 0;
+    const raise = { sword:8,talisman:20,frost:7,thunder:29,qi:13 }[motion.skill?.kind] || 0;
+    const travel = side ? bank*8 : Math.cos(motion.angle)*bank*4;
+    const drift = reduced ? 0 : motion.drift;
+    return { side,back, hipX:travel*0.44, hipY:-37+bank*4,
+      chestX:travel+aim*cast*4, chestY:-58+bank*5,
+      reach:reach*cast, raise:raise*cast, direction:side ? 1 : aim < -0.15 ? -1 : 1,
+      paired:motion.skill?.kind === 'qi', cloth:drift*19 + air*2.6,
+      hair:drift*17 + air*2.1 };
+  }
+
+  function draw(ctx,motion,reduced){
+    const p=poseFor(motion,reduced);
+    const {side,back,hipX:hx,hipY:hy,chestX:cx,chestY:cy}=p;
+    const half=side?10:16;
+    function shape(color, trace, edge = ink, width = 1.6){
+      ctx.beginPath(); trace(); ctx.closePath(); ctx.fillStyle=color; ctx.fill();
+      if(edge){ ctx.strokeStyle=edge; ctx.lineWidth=width; ctx.stroke(); }
+    }
+    function line(color,width,trace){
+      ctx.beginPath(); trace(); ctx.strokeStyle=color; ctx.lineWidth=width; ctx.stroke();
+    }
+    const M=(x,y)=>ctx.moveTo(x,y), L=(x,y)=>ctx.lineTo(x,y);
+    const Q=(x,y,a,b)=>ctx.quadraticCurveTo(x,y,a,b);
+    const C=(x,y,a,b,c,d)=>ctx.bezierCurveTo(x,y,a,b,c,d);
+    ctx.save(); ctx.lineJoin='round'; ctx.lineCap='round';
+
+    // Long back panels and sash follow the pelvis instead of translating with the head.
+    const tail = side ? -p.cloth : -Math.cos(motion.angle)*p.cloth;
+    shape('#315762',()=>{ M(cx-half,cy-1); Q(hx-21,hy-8,hx-15,hy+6); C(hx-24,hy+13,hx-23+tail,-14,hx-31+tail,-12); Q(hx-13+tail,-6,hx+1,-16); L(hx+16,hy-3); L(cx+half,cy); });
+    shape('#54988e',()=>{ M(hx-3,hy+1); C(hx-13,hy+8,hx-12+tail,-17,hx-27+tail,-16); Q(hx-17+tail,-8,hx-10+tail,-10); C(hx+1,-14,hx+8,hy+9,hx+7,hy+2); });
+    const feet=side ? [-15,14] : [-10,10];
+    for(let i=0;i<2;i++){
+      const foot=feet[i], knee=foot*0.64+hx*0.6+(side ? 5 : 0);
+      line(ink,10,()=>{M(hx+foot*0.4,hy);Q(knee,-22,foot,-4);});
+      line(i ? '#617984' : '#3e5965',6,()=>{M(hx+foot*0.4,hy);Q(knee,-22,foot,-4);});
+      shape('#223746',()=>{M(foot-4,-9);L(foot+4,-9);Q(foot+4,-3,foot+7,-2);L(foot+7,0);L(foot-6,0);});
+    }
+
+    function arm(s,far){
+      const sx=cx+s*half*0.76, active=s===p.direction||p.paired;
+      const depth=far?0.7:1;
+      const ex=sx+s*(7+(active?p.reach*0.27:0))*depth, ey=cy+12-(active?p.raise*0.58:0);
+      const wx=ex+s*(4+(active?p.reach*0.73:0))*depth, wy=ey+9-(active?p.raise*0.88:0);
+      const hue=far||back?'#67918e':silk;
+      shape(hue,()=>{M(sx-5,cy-2);Q(ex-8,ey-5,wx-5,wy-4);L(wx+5,wy-4);Q(wx+9,wy+2,wx+3,wy+6);Q(ex-1,ey+10,sx+5,cy+7);});
+      line(far?shade:jade,2.5,()=>{M(wx-5,wy-3);Q(wx,wy,wx+5,wy-3);});
+      shape(skin,()=>{M(wx-3,wy-2);Q(wx-4,wy+2,wx,wy+4);Q(wx+4,wy+4,wx+4,wy-1);Q(wx+2,wy-5,wx-3,wy-2);},ink,1);
+    }
+    if(side) arm(-1,true);
+    shape(back?'#bddad0':silk,()=>{M(cx-6,cy-5); Q(cx-half-2,cy-5,cx-half,cy+3); Q(hx-12,hy-7,hx-8,hy); Q(hx-4,hy+6,hx+11,hy+2); Q(hx+17,hy-8,cx+half,cy+2); Q(cx+half+1,cy-5,cx+6,cy-5);});
+    shape(jade,()=>{M(hx-9,hy-2);Q(hx+1,hy+2,hx+13,hy-3);L(hx+12,hy+3);Q(hx+1,hy+7,hx-9,hy+4);});
+    line(gold,1.5,()=>{M(hx-8,hy);Q(hx+1,hy+4,hx+11,hy);});
+    if(!back){
+      shape('#aecac1',()=>{M(cx+6,cy-4);Q(cx+half,cy-2,cx+half-1,cy+3);L(hx+11,hy-1);L(hx+4,hy);Q(cx+10,cy+8,cx+6,cy-4);},null);
+      line(shade,3,()=>{M(cx-7,cy-5);L(cx+3,cy+4);L(hx-4,hy-2);M(cx+6,cy-5);L(cx-1,cy+1);});
+      line('#faf8e9',1,()=>{M(cx-5,cy-4);L(cx+4,cy+4);L(hx-2,hy-3);});
+      line(gold,1.2,()=>{M(hx+6,hy+4);Q(hx+8+tail*.32,hy+13,hx+5+tail*.62,hy+19);});
+    } else {
+      line('#6c9b91',2,()=>{M(cx,cy-4);Q(cx+2,cy+5,hx,hy-1);});
+    }
+    if(!side) arm(-1,false);
+    arm(1,false);
+
+    const headX=cx+(side?2:0), headY=cy-13;
+    const plume=side?-p.hair:-Math.cos(motion.angle)*p.hair;
+    shape(hair,()=>{M(headX-5,headY-5);C(headX-16+plume,headY+1,headX-12+plume,cy+11,headX-18+plume,cy+15);Q(headX-4+plume,cy+13,headX,cy+1);L(headX+4,headY+1);});
+    shape(back?hair:skin,()=>{ M(headX-7,headY-4); Q(headX-9,headY-11,headX,headY-11); Q(headX+8,headY-11,headX+8,headY-3); L(headX+(side?10:7),headY); Q(headX+7,headY+8,headX+1,headY+8); Q(headX-7,headY+7,headX-7,headY-4); });
+    shape(hair,()=>{M(headX-8,headY+2);Q(headX-11,headY-9,headX-4,headY-12);Q(headX+6,headY-15,headX+9,headY-5);Q(headX+4,headY-4,headX,headY-7);Q(headX-4,headY-6,headX-8,headY+2);});
+    shape('#293e47',()=>{M(headX-4,headY-11);Q(headX-5,headY-19,headX,headY-19);Q(headX+5,headY-18,headX+4,headY-11);});
+    line(gold,2.1,()=>{M(headX-5,headY-13);L(headX+6,headY-14);});
+    line('#79bcac',1.1,()=>{M(headX-6,headY-9);Q(headX-9,headY+1,headX-13+plume,cy+9);});
+    if(!back) line(ink,1.1,()=>{M(headX+2,headY-1);L(headX+5,headY-1);if(!side){M(headX-4,headY-1);L(headX-2,headY-1);}});
+    ctx.restore();
+  }
+
+  return { poseFor,draw };
+})();
+if(typeof module !== 'undefined' && module.exports) module.exports = HeroRig;
+/* HERO_RIG_END */
 
 /* =====================================================================
    数值配置：改这里就能调平衡，和设计文档的「数值总表」一一对应
@@ -1073,8 +1212,9 @@ const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
-const swordTrial = trialMode === 'sword';
+const swordTrial = trialMode === 'sword' || (!trialMode && !['campaign','renderer','stage','balance','latehp','encounters','director','reinforcements'].some(key => pageOptions.has(key)));
 const animatedActors = pageOptions.get('motion') !== 'classic' && (swordTrial || pageOptions.get('motion') === 'actors');
+const heroMotion = ActorMotion.createHeroTracker();
 const actorTracker = ActorMotion.createTracker();
 const elderReleases = new WeakMap();
 const legacyDirector = pageOptions.get('director') === 'legacy';
@@ -1095,7 +1235,7 @@ function updateMotionButton(){
   button.textContent = '动效：' + (reducedMotion ? '减弱' : '完整');
 }
 updateMotionButton();
-document.getElementById('stageCountIntro').textContent = '共 ' + CFG.stageCount + ' 关';
+document.getElementById('stageCountIntro').textContent = swordTrial ? '玄剑宗 · 守关、破阵、撤离' : '共 ' + CFG.stageCount + ' 关 · 门派逐关叠加';
 
 /* 修为名：等级 1-25 */
 /* 修为名（v0.12：40 级，六段） */
@@ -1752,7 +1892,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
+  return !swordTrial && !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
 }
 function readCheckpoint(){
   if(!checkpointEnabled()) return null;
@@ -1773,15 +1913,16 @@ function readCheckpoint(){
       !Object.entries(schools).every(([id, mod]) => Object.hasOwn(WDEF,id) && mod && positive(mod.dmg) && positive(mod.cd)) ||
       !numericMap(data.player.cds) || !numericMap(data.upgradesTaken) || !data.lastPicks.every(id => typeof id === 'string')) return null;
     delete data.stageCarry;
+    if(!Number.isSafeInteger(data.rareDraws) || data.rareDraws < 0) data.rareDraws = 0;
     return data;
   }catch(err){ return null; }
 }
 function saveCheckpoint(stage){
   if(stage > CFG.stageCount || !checkpointEnabled()) return;
-  const { seed, pickWeapon, cardDraws, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
+  const { seed, pickWeapon, cardDraws, rareDraws, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
   const { hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } = G.player;
   try{
-    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, seed, pickWeapon:pickWeapon || 'sword', cardDraws,
+    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, seed, pickWeapon:pickWeapon || 'sword', cardDraws, rareDraws,
       time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks,
       player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } }));
   }catch(err){ banner('浏览器无法保存进度 · 本局可继续'); }
@@ -1845,6 +1986,7 @@ function startStage(){
   p.inv = 1.2;
   p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0;
   G.lastPX = p.x;
+  heroMotion.reset(p);
   G.swordTrial = swordTrial && st === 1 ? GameRules.createSwordTrial(CFG,grid,p) : null;
   if(G.swordTrial){
     const partner = { sword:'frost', frost:'sword', talisman:'thunder', thunder:'talisman' }[focusKey()];
@@ -3131,11 +3273,14 @@ function update(dt){
   const spd = p.speed * G.mods.move * (chilled ? 0.60 : 1);
   const vx = spd * p.sdx, vy = spd * p.sdy;
   if(im !== 0){
+    const ox = p.x, oy = p.y;
     moveEntity(p, vx * dt, 0, p.r);
     moveEntity(p, 0, vy * dt, p.r);
     if(p.sdx > 0.02) p.face = 1; else if(p.sdx < -0.02) p.face = -1;
     p.mvx = p.sdx; p.mvy = p.sdy; p.moving = true;
+    if(animatedActors) heroMotion.travel(p,p.x-ox,p.y-oy,dt);
   }
+  if(animatedActors && im === 0) heroMotion.travel(p,0,0,dt);
   /* v0.19：不再有横向封锁，长老未死时只靠「法阵不开」拦人 */
 
   if(!G.exitOn) updateHazards(dt);
@@ -3937,6 +4082,7 @@ function killBoss(z){
 function fireBullets(id, st, target){
   const p = G.player;
   const base = Math.atan2(target.y - p.y, target.x - p.x);
+  if(animatedActors && id === 'sword') heroMotion.cast(p,id,base,G.time);
   let count = (st.count || 1) + (id === 'sword' ? G.mods.swordextra : 0) + (id === 'frost' && sB('frost') === 'ice_full' ? 1 : 0);
   const splitUsed = [];
   for(let i = 0; i < count; i++){
@@ -4023,6 +4169,7 @@ function castChain(st){
     if(tg) fireBullets('sword', WDEF.sword.stats(G.player.weapons.sword), tg);
   }
   if(pts.length > 1){
+    if(animatedActors) heroMotion.cast(p,'thunder',Math.atan2(pts[1].y-p.y,pts[1].x-p.x),G.time);
     G.bolts.push({ pts: pts, ttl: 0.2 + 0.1 * k, t: 0, k: k, hits: hits.slice(0, 1 + Math.round(2 * k)) });
     G.shake = Math.max(G.shake, 2 + 5 * k);
     /* 紫电回归：恢复紫色电弧，但仍不做全屏闪光（用户明确要求不要满屏闪） */
@@ -4099,6 +4246,7 @@ function updateQiAura(st, dt){
     }
   }
   if(hits > 0){
+    if(animatedActors) heroMotion.cast(p,'qi',0,G.time);
     if(G.mods.novaheal > 0) healPlayer(G.mods.novaheal * Math.min(hits, 3));
     G.qiSnd = (G.qiSnd || 0) - dt;
     if(G.qiSnd <= 0){ G.qiSnd = 0.11; Sfx.hit(); }
@@ -4185,6 +4333,7 @@ function updateFu(st, dt){
       home:0, turnLeft:0, tgtId:null, curving:0,
       blast:fuBlast(st), burn:st.burn, kind:'talisman'
     });
+    if(animatedActors) heroMotion.cast(p,'talisman',a,G.time);
     f.cd = schoolInterval('talisman', cdMax);
     f.flash = 1;
     Sfx.shoot();
@@ -4507,6 +4656,7 @@ function castFrostVein(st){
               deep:bB('frost') === 'ice_world',
               lv:lv };
   G.iceVeins.push(v);
+  if(animatedActors) heroMotion.cast(p,'frost',ang,G.time);
   Sfx.shoot();
   if(fxCount('shard') < 90) FX.shard(p.x, p.y, 3, '#DCF4FF');
   if(fxCount('ring') < 8) FX.ring(p.x, p.y, 26, '#CFE9FF', { ttl:0.22, w:0.9, fill:false });
@@ -5468,6 +5618,7 @@ function finishLevelUp(free, continueBatch = true){
 /* ================= 开局择道（选起始流派） ================= */
 function openPathPick(){
   G.state = 'pick';
+  document.getElementById('pathSub').textContent = swordTrial ? '先选起手功法 · 剑冰、火雷自动配对 · 阵眼可跳过' : '先选一门起手，其他功法可在升级时继续修习';
   const box = document.getElementById('pathCards');
   box.innerHTML = '';
   PATHS.forEach(function(pt){
@@ -6553,8 +6704,47 @@ function fjSword(p, view, WW, flip, lift, tilt){
   ctx.restore();
 }
 
+function drawHeroWake(p,pose,lift){
+  if(reducedMotion || lowGraphics || !pose.wake.length) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for(let i=0;i<pose.wake.length;i++){
+    const point = pose.wake[i], next = pose.wake[i+1] || {x:p.x,y:p.y};
+    const alpha = Math.max(0,1-point.age/0.24);
+    ctx.strokeStyle = 'rgba(109,231,206,' + (alpha*0.32) + ')';
+    ctx.lineWidth = 1 + alpha*4;
+    ctx.beginPath(); ctx.moveTo(point.x,point.y+2-lift); ctx.lineTo(next.x,next.y+2-lift); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawHeroCast(p,pose,lift){
+  const skill = pose.skill;
+  if(!skill) return;
+  const progress = pose.castProgress, opacity = (1-progress)*(reducedMotion ? 0.54 : 0.85);
+  const color = WDEF[skill.kind].color;
+  ctx.save();
+  ctx.translate(p.x,p.y-lift-23);
+  ctx.strokeStyle = hexA(color,opacity); ctx.fillStyle = hexA(color,opacity); ctx.lineWidth = 2.1;
+  if(skill.kind === 'qi'){
+    ctx.beginPath(); ctx.ellipse(0,23,18+progress*12,9+progress*6,0,0,Math.PI*2); ctx.stroke();
+  } else {
+    ctx.rotate(skill.angle);
+    if(skill.kind === 'sword'){
+      ctx.beginPath(); ctx.arc(3,0,22,-0.98,-0.98+1.9*Math.min(1,progress*4+0.35)); ctx.stroke();
+    } else if(skill.kind === 'talisman'){
+      ctx.strokeRect(15,-4,13,8); ctx.fillRect(19,-1,4,2);
+    } else if(skill.kind === 'frost'){
+      ctx.beginPath(); ctx.moveTo(25,0); ctx.lineTo(17,-6); ctx.lineTo(10,0); ctx.lineTo(17,6); ctx.closePath(); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.moveTo(8,0); ctx.lineTo(17,-5); ctx.lineTo(16,2); ctx.lineTo(27,-2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawHero(p){
-  if(!HERO.ready){
+  if(!animatedActors && !HERO.ready){
     ctx.fillStyle = '#e8f4ff';
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#38bdf8';
@@ -6569,22 +6759,26 @@ function drawHero(p){
     view = 'side';
     flip = (p.face < 0) ? -1 : 1;   // 侧图朝右
   }
+  const motion = animatedActors ? heroMotion.sample(p,G.time) : null;
+  if(motion){ view=motion.view; flip=motion.flip; }
   const img = HERO[view];
-  if(!img) return;
+  if(!motion && !img) return;
 
   const HH = Math.round(Math.min(90, Math.max(66, 90 * (vh / 720))));  // 世界单位身高
-  const WW = HH * (img.width / img.height);
-  const motion = animatedActors ? actorTracker.sample(p,G.time,!p.moving) : null;
-  const sp = motion && !reducedMotion ? motion.speed : Math.min(1, Math.hypot(mx, my));                          // 0..1 推程
-  const lift = FJ.lift + Math.sin(G.time * 2.2) * FJ.float;            // 剑身离地
-  const tilt = Math.sin(G.time * 1.5) * 0.007 + (view === 'side' ? -sp * FJ.tiltMax : 0);
+  const WW = HH * (motion ? (view === 'side' ? 0.91 : 0.84) : img.width / img.height);
+  const sp = motion ? motion.speed : Math.min(1, Math.hypot(mx, my));
+  const lift = FJ.lift + (reducedMotion ? 0 : Math.sin(G.time*2.2)*FJ.float + sp*2.6);
+  const bank = motion ? Math.cos(motion.angle)*flip : 1;
+  const tilt = reducedMotion ? 0 : Math.sin(G.time*1.5)*0.007 - sp*FJ.tiltMax*(view === 'side' ? bank : 0.38);
+  const castLean = motion?.skill && !reducedMotion ? Math.cos(motion.skill.angle)*flip*(1-motion.castProgress)*0.11 : 0;
+  if(motion) drawHeroWake(p,motion,lift);
 
   fjShadow(p, view, WW);
   fjGlow(p);
   fjSword(p, view, WW, flip, lift, tilt);
 
   /* 剑光尾迹 */
-  if(p.moving && (!p.trT || G.time - p.trT > 0.055)){
+  if(!animatedActors && !reducedMotion && p.moving && (!p.trT || G.time - p.trT > 0.055)){
     p.trT = G.time;
     G.particles.push({
       x: p.x - mx * WW * 0.35,
@@ -6599,21 +6793,15 @@ function drawHero(p){
 
   /* 人站在剑上：整体随速度前倾，浮沉带一点错相 */
   ctx.save();
-  ctx.translate(p.x, p.y + 6 - lift);
-  ctx.rotate(tilt * (view === 'side' ? 0.55 : 0.3) + Math.sin(G.time * 2.2 + 1.1) * 0.006);
+  ctx.translate(p.x, p.y + (motion ? (view === 'side' ? 2 : 2 + WW * 0.095) : 6) - lift);
+  ctx.rotate(tilt * (view === 'side' ? 0.55 : 0.3) + castLean + (reducedMotion ? 0 : Math.sin(G.time * 2.2 + 1.1) * 0.006));
   ctx.scale(flip, 1);
-  if(motion && !reducedMotion && !lowGraphics){
-    const split = Math.round(img.height * 0.67), torso = HH * split / img.height;
-    const hem = HH - torso;
-    const sway = Math.sin(G.time * 5) * (1.4 + 2.4 * motion.speed) - 4 * motion.speed;
-    ctx.save();
-    ctx.translate(0,-hem);
-    ctx.transform(1,0,sway / hem,1,0,0);
-    ctx.drawImage(img,0,split,img.width,img.height - split,-WW / 2,0,WW,hem);
-    ctx.restore();
-    ctx.drawImage(img,0,0,img.width,split,-WW / 2,-HH,WW,torso);
+  if(motion){
+    ctx.scale(HH/91,HH/91);
+    HeroRig.draw(ctx,motion,reducedMotion);
   } else ctx.drawImage(img, -WW / 2, -HH, WW, HH);
   ctx.restore();
+  if(motion) drawHeroCast(p,motion,lift);
 }
 
 function draw(){
@@ -7610,16 +7798,8 @@ document.getElementById('btnPauseGraphics').addEventListener('click', function()
   resize();
 });
 syncGraphicsButton();
-document.getElementById('btnSwordTrial').hidden = swordTrial || preview3dRequested;
-document.getElementById('btnSwordTrial').addEventListener('click', function(){
-  const params = new URLSearchParams();
-  params.set('trial','sword');
-  if(pageOptions.has('seed')) params.set('seed',pageOptions.get('seed'));
-  params.set('auto','1'); params.set('path','1');
-  location.search = params.toString();
-});
 document.getElementById('btnStart').addEventListener('click', function(){
-  if('ontouchstart' in window || navigator.maxTouchPoints > 0) goFullscreen();
+  if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
   openPathPick();
 });
 document.getElementById('btnContinueRun').addEventListener('click', resumeCheckpoint);
