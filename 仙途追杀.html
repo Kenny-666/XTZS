@@ -6881,7 +6881,7 @@ function drawIceOn(z, in3d){
     ctx.strokeStyle = 'rgba(252,250,244,' + (al * (0.62 + 0.20 * k)) + ')';
     ctx.lineWidth = BW + 3.4 + 2.0 * k; ctx.stroke(p2);
     /* 墨线本体：粗、实、纯黑 */
-    ctx.strokeStyle = 'rgba(6,6,5,' + Math.min(1, al * 1.9) + ')';
+    ctx.strokeStyle = 'rgba(6,6,5,' + Math.min(0.78, al * 1.5) + ')';
     ctx.lineWidth = BW; ctx.stroke(p2);
     /* 第二股错位墨线：飞白，比主线细、断开感更强 */
     ctx.strokeStyle = 'rgba(14,14,12,' + (al * 0.70) + ')';
@@ -6908,7 +6908,7 @@ function drawIceOn(z, in3d){
       ctx.strokeStyle = 'rgba(250,248,240,' + (al * 0.52) + ')';
       ctx.lineWidth = 6.2 + 2.6 * k;
       for(const fp of paths) ctx.stroke(fp);
-      ctx.strokeStyle = 'rgba(8,8,6,' + Math.min(1, al * 1.9) + ')';
+      ctx.strokeStyle = 'rgba(8,8,6,' + Math.min(0.78, al * 1.5) + ')';
       ctx.lineWidth = 3.6 + 1.8 * k;
       for(const fp of paths) ctx.stroke(fp);
     }
@@ -6928,7 +6928,7 @@ function drawIceOn(z, in3d){
         }
         ctx.strokeStyle = 'rgba(250,248,240,' + (al * 0.6) + ')';
         ctx.lineWidth = 10 + 5 * k; ctx.stroke(col);
-        ctx.strokeStyle = 'rgba(8,8,6,' + al + ')';
+        ctx.strokeStyle = 'rgba(8,8,6,' + Math.min(0.78, al * 1.5) + ')';
         ctx.lineWidth = 6.0 + 3.4 * k; ctx.stroke(col);
         /* 落地墨迹：椭圆墨块，边缘额外压一圈白 */
         ctx.fillStyle = 'rgba(248,246,238,' + (al * 0.34) + ')';
@@ -6945,14 +6945,14 @@ function drawIceOn(z, in3d){
       ctx.strokeStyle = 'rgba(250,248,242,' + (al * 0.55) + ')';
       ctx.lineWidth = 3.4;
       ctx.beginPath(); ctx.arc(pt.x, pt.y, rr + 4.6, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = 'rgba(8,8,6,' + Math.min(1, al * 1.9) + ')';
+      ctx.strokeStyle = 'rgba(8,8,6,' + Math.min(0.78, al * 1.5) + ')';
       ctx.lineWidth = (4.2 + 2.2 * k);
       ctx.beginPath(); ctx.arc(pt.x, pt.y, rr + 3.0, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = 'rgba(8,8,6,' + Math.min(1, al * 1.9) + ')';
+      ctx.fillStyle = 'rgba(8,8,6,' + Math.min(0.78, al * 1.5) + ')';
       ctx.beginPath(); ctx.arc(pt.x, pt.y, rr, 0, Math.PI * 2); ctx.fill();
       /* v0.39.2：落点放射黑电——一圈向外炸开的尖锐墨刺，取代原来的紫色冲击环 */
       {
-        const inkA = Math.min(1, al * 1.7);
+        const inkA = Math.min(0.74, al * 1.35);
         const rays = 6 + Math.round(2 * k);
         const base = visualRandom() * Math.PI * 2;
         const tips = [];
