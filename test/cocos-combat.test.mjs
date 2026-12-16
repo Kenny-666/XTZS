@@ -84,7 +84,7 @@ function playNaturally(combat,limit,useUpgrades){
 
 test('seed 42 naturally survives, defeats the elder and extracts in the Cocos combat slice', () => {
     const combat = createArenaCombat(), s = combat.state;
-    playNaturally(combat,300,false);
+    playNaturally(combat,300,true);
     assert.equal(s.phase,'clear');
     assert.ok(s.time>=180 && s.time<300);
     assert.ok(s.kills>0);

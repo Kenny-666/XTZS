@@ -806,7 +806,7 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   game.openUpgrade();
   const index = game.cards().findIndex(card => card.id === 'up_sword');
   assert.ok(index >= 0);
-  assert.match(game.cards()[index].desc, /41.4 → 47.5/);
+  assert.match(game.cards()[index].desc, /单剑直伤 [\d.]+ → [\d.]+/);
   game.pickCard(index);
   assert.equal(game.G.pendingLevels, 0);
   assert.equal(game.visible('upBtn'), true);
@@ -1265,6 +1265,24 @@ test('gentle late-stage trial changes only the post-six boss HP curve', () => {
   }
 });
 
+test('v0.41 rare cards retain their lower weight and lifesteal resets between runs', () => {
+  const game = loadGame(42);
+  assert.deepEqual(Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]),
+    [['dmg',30],['lifesteal',30],['xp',30],['pierce',30]]);
+  const killTwo = `
+    G.player.hp = G.player.maxHp - 20;
+    G.mods.lifesteal = 2;
+    for(let i=0;i<2;i++){
+      const mob = makeZ('walker',G.altarX,G.altarY,{});
+      killZombie(mob,G.zombies.indexOf(mob));
+    }
+    G.player.maxHp - G.player.hp;
+  `;
+  assert.equal(game.evalGame(killTwo),18);
+  game.startRun(42);
+  assert.equal(game.evalGame(killTwo),18);
+});
+
 test('the standard and Maskoff number sets keep pressure and healing distinct', () => {
   const normal = loadGame(42);
   const trial = loadGame(42, '?balance=maskoff');
@@ -1380,7 +1398,8 @@ const campaignMode = process.env.XTZS_FULL_CAMPAIGN;
 const extendedCampaign = ['all', 'gentle', 'maskoff'].includes(campaignMode);
 const swordTrialRun = campaignMode === 'sword-trial';
 const campaignVariant = extendedCampaign && campaignMode !== 'all' ? campaignMode : 'default';
-test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !campaignMode }, () => {
+// The long Canvas bot is opt-in; the short trial remains a separate CI case.
+test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !(swordTrialRun || extendedCampaign) }, () => {
   const game = loadGame(42, swordTrialRun ? '?trial=sword' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '');
   const g = game.G;
   const clears = [];

@@ -242,8 +242,8 @@ const GameRules = (() => {
   }
 
   function swordStats(lv){
-    return { cd: Math.max(0.13, 0.36 - 0.035 * (lv - 1)), dmg: 26 + 7 * (lv - 1), spd: 880,
-                 pierce: 3 + Math.floor(lv / 3), count: 1 + Math.floor(lv / 4), spread: 0.06,
+    return { cd: Math.max(0.26, 0.52 - 0.028 * (lv - 1)), dmg: 26 + 4 * (lv - 1), spd: 880,
+                 pierce: 3 + Math.floor(lv / 3), count: 1 + Math.floor(lv / 5), spread: 0.06,
                  color:'#B7F5FF', r: 4, life: 1.1 };
   }
 

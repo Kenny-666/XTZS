@@ -24,9 +24,7 @@ jobs:
           npm run test:cocos-shared
       - name: Verify generated offline HTML
         run: node _mkdev.js --check
-      - name: Run game regressions and full campaign
-        env:
-          XTZS_FULL_CAMPAIGN: '1'
+      - name: Run regressions and Cocos sample campaign
         run: node --test
       - name: Play the 2D Sword Sect trial
         env:

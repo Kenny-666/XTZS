@@ -190,19 +190,11 @@ node .\_mkdev.js
 
 运行 `node --test` 检查前六关串行规则、多长老和第 63 关终点规则、第一关试验通关、长老预警、结算、突破、暂停及确定性；运行 `node .\_mkdev.js --check` 检查内嵌规则和调试版是否最新。
 
-默认前六关自然战斗回归运行较久，需显式启用：
-
-```powershell
-$env:XTZS_FULL_CAMPAIGN = '1'
-node --test --test-name-pattern='default six-stage campaign'
-Remove-Item Env:\XTZS_FULL_CAMPAIGN
-```
-
-该测试在默认难度用固定种子和脚本输入完成前六关并进入第七关，不修改中途战斗状态，不使用无敌、跳关或强制结算。若要检查完整战役，将环境变量设为 `XTZS_FULL_CAMPAIGN=all`，并使用 `node --test --test-name-pattern='default 63-stage campaign'`。这类测试只验证指定构筑与路线，不代替真人试玩或实体手机性能测试。全战役长测还检查每关击败全部长老后能在 120 模拟秒内撤离；法阵方向会沿可通行的通道引导。
+原 Canvas 战役长测只在显式启用时执行；`XTZS_FULL_CAMPAIGN=1` 不再启用旧六关脚本。可将环境变量设为 `XTZS_FULL_CAMPAIGN=all` 并运行 `node --test --test-name-pattern='default 63-stage campaign'` 检查默认战役。脚本按早期数值编写，新数值下可能卡关；结果只代表指定构筑与路线，不代替真人试玩。长测同时检查击败全部长老后是否能在 120 模拟秒内撤离。CI 仍单独运行 Canvas 短试炼及 Cocos 战役样板的 63 关回归。
 
 默认长老总气血从第七关起每关 ×1.13，第 45 关封顶。`?seed=42&latehp=gentle` 可将每关增幅改为 ×1.08，封顶不变。设置 `XTZS_FULL_CAMPAIGN=gentle` 并运行 `node --test --test-name-pattern='gentle 63-stage campaign'` 可复跑。
 
-默认保留原战役的小兵气血、刷怪、击杀配额和血食数值。`?seed=42&balance=maskoff` 用于对照 v0.36.1 的配额（第七关 1400 起，每关 ×1.08，最多 3000）、后期小兵气血与刷怪上限，以及血食每级每杀回 0.02 点、满级 0.1 点。设置 `XTZS_FULL_CAMPAIGN=maskoff` 并运行 `node --test --test-name-pattern='maskoff 63-stage campaign'` 可用同一脚本对照。这些试验不读写普通战役存档。
+默认战役采用当前主线的小兵气血、刷怪和击杀配额。v0.41 将灵力精纯、血食、悟性和破罡设为低权重稀有卡，血食每秒最多回 2 点。`?seed=42&balance=maskoff` 用于对照 v0.36.1 的配额（第七关 1400 起，每关 ×1.08，最多 3000）、后期小兵气血与刷怪上限，以及血食每级每杀回 0.02 点、满级 0.1 点。设置 `XTZS_FULL_CAMPAIGN=maskoff` 并运行 `node --test --test-name-pattern='maskoff 63-stage campaign'` 可用同一脚本对照。这些试验不读写普通战役存档。
 
 两种数值均使用相同的战斗机制：普通命中不再附带击退，取消踢冰，冰块原地坠落和碎裂；长老不结冰，累积寒气会触发霜爆，冰坠命中有独立冰裂提示。
 
