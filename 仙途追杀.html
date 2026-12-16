@@ -761,7 +761,95 @@ const GameRules = (() => {
     };
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock };
+  function buildArena(config, random){
+    const { COLS, ROWS } = config;
+    const grid = new Uint8Array(COLS * ROWS);
+    const ri = (lo,hi) => lo + Math.floor(random() * (hi - lo + 1));
+    function carve(x0, y0, w, h){
+      for(let y = Math.max(0, y0); y < Math.min(ROWS, y0 + h); y++)
+        for(let x = Math.max(0, x0); x < Math.min(COLS, x0 + w); x++)
+          grid[y * COLS + x] = 1;
+    }
+    const cx = COLS >> 1, cy = ROWS >> 1;
+
+    /* 中央大广场：半径 20 瓦的巨大空场，长老在这里降临，法阵也是出口 */
+    for(let y = 0; y < ROWS; y++){
+      for(let x = 0; x < COLS; x++){
+        const ddx = x - cx, ddy = y - cy;
+        if(ddx * ddx + ddy * ddy <= 400) grid[y * COLS + x] = 1;
+      }
+    }
+    /* 十字主道：东西、南北各 13 瓦宽，一直通到外环 */
+    carve(2, cy - 6, COLS - 4, 13);
+    carve(cx - 6, 2, 13, ROWS - 4);
+    /* 外环走廊：距边 3 瓦、宽 6 瓦，四面围一圈，保证任何位置都有绕行路 */
+    carve(3, 3, COLS - 6, 6);
+    carve(3, ROWS - 9, COLS - 6, 6);
+    carve(3, 3, 6, ROWS - 6);
+    carve(COLS - 9, 3, 6, ROWS - 6);
+    /* 四象限大厅：各挖一块 17×18 的大开间，直接并进主道，不再走窄廊 */
+    const halls = [
+      { x: 7,  y: 8,  w: 17, h: 18 },
+      { x: 56, y: 8,  w: 17, h: 18 },
+      { x: 7,  y: 38, w: 17, h: 18 },
+      { x: 56, y: 38, w: 17, h: 18 }
+    ];
+    for(let i = 0; i < halls.length; i++){
+      const hl = halls[i];
+      carve(hl.x, hl.y, hl.w, hl.h);
+    }
+
+    /* 散布石台：只留 8 个 2 瓦小墩，全部远离广场，不挡路 */
+    for(let i = 0; i < 8; i++){
+      const w = 2, h = 2;
+      const bx = ri(5, COLS - 7), by = ri(5, ROWS - 7);
+      if(bx <= 7 && by >= cy - 2 && by <= cy + 1) continue;
+      const ddx = bx - cx, ddy = by - cy;
+      if(ddx * ddx + ddy * ddy < 484) continue;
+      let solid = true;
+      for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) if(!grid[y * COLS + x]) solid = false;
+      if(!solid) continue;
+      for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) grid[y * COLS + x] = 0;
+    }
+
+    return grid;
+  }
+
+  function isWallTile(config, grid, tx, ty){
+    const { COLS, ROWS } = config;
+    if(tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
+    return grid[ty * COLS + tx] === 0;
+  }
+
+  function circleHitsWall(config, grid, x, y, r){
+    const { TILE } = config;
+    const x0 = Math.floor((x - r) / TILE), x1 = Math.floor((x + r) / TILE);
+    const y0 = Math.floor((y - r) / TILE), y1 = Math.floor((y + r) / TILE);
+    for(let ty = y0; ty <= y1; ty++){
+      for(let tx = x0; tx <= x1; tx++){
+        if(!isWallTile(config, grid, tx, ty)) continue;
+        const rx0 = tx * TILE, ry0 = ty * TILE, rx1 = rx0 + TILE, ry1 = ry0 + TILE;
+        const nx = Math.max(rx0, Math.min(x, rx1));
+        const ny = Math.max(ry0, Math.min(y, ry1));
+        const dx = x - nx, dy = y - ny;
+        if(dx * dx + dy * dy < r * r) return true;
+      }
+    }
+    return false;
+  }
+
+  function moveEntity(config,grid,e,dx,dy,r){
+    if(dx !== 0){
+      const nx = e.x + dx;
+      if(!circleHitsWall(config,grid,nx, e.y, r)) e.x = nx;
+    }
+    if(dy !== 0){
+      const ny = e.y + dy;
+      if(!circleHitsWall(config,grid,e.x, ny, r)) e.y = ny;
+    }
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
@@ -1089,56 +1177,10 @@ let mapRandom = Math.random;
 const visualRandom = Math.random;
 function ri(a, b, random = mapRandom){ return a + Math.floor(random() * (b - a + 1)); }
 function inB(x, y){ return x >= 0 && y >= 0 && x < COLS && y < ROWS; }
-function carve(x0, y0, w, h){
-  for(let y = Math.max(0, y0); y < Math.min(ROWS, y0 + h); y++)
-    for(let x = Math.max(0, x0); x < Math.min(COLS, x0 + w); x++)
-      grid[y * COLS + x] = 1;
-}
-
 function genMap(bossStage){
-  grid = new Uint8Array(COLS * ROWS);
+  grid = GameRules.buildArena(CFG,mapRandom);
   chests = [];
   const cx = COLS >> 1, cy = ROWS >> 1;
-
-  /* 中央大广场：半径 20 瓦的巨大空场，长老在这里降临，法阵也是出口 */
-  for(let y = 0; y < ROWS; y++){
-    for(let x = 0; x < COLS; x++){
-      const ddx = x - cx, ddy = y - cy;
-      if(ddx * ddx + ddy * ddy <= 400) grid[y * COLS + x] = 1;
-    }
-  }
-  /* 十字主道：东西、南北各 13 瓦宽，一直通到外环 */
-  carve(2, cy - 6, COLS - 4, 13);
-  carve(cx - 6, 2, 13, ROWS - 4);
-  /* 外环走廊：距边 3 瓦、宽 6 瓦，四面围一圈，保证任何位置都有绕行路 */
-  carve(3, 3, COLS - 6, 6);
-  carve(3, ROWS - 9, COLS - 6, 6);
-  carve(3, 3, 6, ROWS - 6);
-  carve(COLS - 9, 3, 6, ROWS - 6);
-  /* 四象限大厅：各挖一块 17×18 的大开间，直接并进主道，不再走窄廊 */
-  const halls = [
-    { x: 7,  y: 8,  w: 17, h: 18 },
-    { x: 56, y: 8,  w: 17, h: 18 },
-    { x: 7,  y: 38, w: 17, h: 18 },
-    { x: 56, y: 38, w: 17, h: 18 }
-  ];
-  for(let i = 0; i < halls.length; i++){
-    const hl = halls[i];
-    carve(hl.x, hl.y, hl.w, hl.h);
-  }
-
-  /* 散布石台：只留 8 个 2 瓦小墩，全部远离广场，不挡路 */
-  for(let i = 0; i < 8; i++){
-    const w = 2, h = 2;
-    const bx = ri(5, COLS - 7), by = ri(5, ROWS - 7);
-    if(bx <= 7 && by >= cy - 2 && by <= cy + 1) continue;
-    const ddx = bx - cx, ddy = by - cy;
-    if(ddx * ddx + ddy * ddy < 484) continue;
-    let solid = true;
-    for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) if(!grid[y * COLS + x]) solid = false;
-    if(!solid) continue;
-    for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) grid[y * COLS + x] = 0;
-  }
 
   startX = 6 * TILE;
   escapeX = W - 6 * TILE;
@@ -1361,27 +1403,9 @@ function updateHazards(dt){
   }
 }
 
-function isWallTile(tx, ty){
-  if(tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
-  return grid[ty * COLS + tx] === 0;
-}
+function isWallTile(tx, ty){ return GameRules.isWallTile(CFG,grid,tx,ty); }
 function isWallAt(x, y){ return isWallTile(Math.floor(x / TILE), Math.floor(y / TILE)); }
-
-function circleHitsWall(x, y, r){
-  const x0 = Math.floor((x - r) / TILE), x1 = Math.floor((x + r) / TILE);
-  const y0 = Math.floor((y - r) / TILE), y1 = Math.floor((y + r) / TILE);
-  for(let ty = y0; ty <= y1; ty++){
-    for(let tx = x0; tx <= x1; tx++){
-      if(!isWallTile(tx, ty)) continue;
-      const rx0 = tx * TILE, ry0 = ty * TILE, rx1 = rx0 + TILE, ry1 = ry0 + TILE;
-      const nx = Math.max(rx0, Math.min(x, rx1));
-      const ny = Math.max(ry0, Math.min(y, ry1));
-      const dx = x - nx, dy = y - ny;
-      if(dx * dx + dy * dy < r * r) return true;
-    }
-  }
-  return false;
-}
+function circleHitsWall(x, y, r){ return GameRules.circleHitsWall(CFG,grid,x,y,r); }
 
 let exitRoute = null;
 function buildExitRoute(){
@@ -1912,16 +1936,7 @@ function segDist2(ax, ay, bx, by, px, py){
   return (px - cx) * (px - cx) + (py - cy) * (py - cy);
 }
 
-function moveEntity(e, dx, dy, r){
-  if(dx !== 0){
-    const nx = e.x + dx;
-    if(!circleHitsWall(nx, e.y, r)) e.x = nx;
-  }
-  if(dy !== 0){
-    const ny = e.y + dy;
-    if(!circleHitsWall(e.x, ny, r)) e.y = ny;
-  }
-}
+function moveEntity(e, dx, dy, r){ GameRules.moveEntity(CFG,grid,e,dx,dy,r); }
 
 function nearestZombie(x, y, range, exclude){
   let best = null, bd = range * range;

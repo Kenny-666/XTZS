@@ -5,11 +5,14 @@ interface Weighted {
     w: number;
 }
 interface WorldPoint { x: number; y: number }
+interface ArenaConfig { TILE: number; COLS: number; ROWS: number }
 interface MotionPose { frame: number; flip: number; speed: number; moving: boolean }
 
 export const gameRules = rules.gameRules as {
     randomStream(seed: string | number, purpose: string): () => number;
     drawWeighted<T extends Weighted>(pool: T[], count: number, random: () => number): T[];
+    buildArena(config: ArenaConfig, random: () => number): Uint8Array;
+    moveEntity(config: ArenaConfig, grid: Uint8Array, entity: WorldPoint, dx: number, dy: number, radius: number): void;
     createSimulationClock(): { reset(): void; advance(seconds: number, state: { hitstop: number }, update: (dt: number) => void): void };
 };
 export const actorMotion = rules.actorMotion as {

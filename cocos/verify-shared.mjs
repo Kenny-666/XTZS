@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import gameRules from '../game-rules.js';
 import actorMotion from '../actor-motion.js';
 
@@ -20,4 +21,20 @@ function sample(rules, motion) {
 const sourceResult = sample(gameRules,actorMotion);
 assert.deepEqual(sourceResult,{ picks:['b','d','e','c'], frame:2, steps:[0.12 / 60, 1 / 60] });
 assert.deepEqual(sample(shared.gameRules,shared.actorMotion),sourceResult);
-console.log('Cocos shared JS parity:',sourceResult);
+const config = { TILE:44, COLS:80, ROWS:62 };
+const baselines = [
+    [42,1,'fa80c4985af71b2f36c8f77e922ab411836d9ede1fe900c9c1f08eb80f64977e'],
+    [42,2,'05e603b540116e851b4484e7c9ef3c388959a3693f7101b4cbfa238a560342f3'],
+    [99,63,'938a559df533c0b7109e94b83e4c58f9d5cd794522c1d4bda6b36458ff70849b'],
+];
+for(const rules of [gameRules,shared.gameRules]){
+    for(const [seed,stage,expected] of baselines){
+        const grid = rules.buildArena(config,rules.randomStream(seed,'map:' + stage));
+        assert.equal(createHash('sha256').update(grid).digest('hex'),expected);
+    }
+    const grid = rules.buildArena(config,rules.randomStream(42,'map:1'));
+    const actor = { x:6 * 44 + 20,y:31 * 44 };
+    rules.moveEntity(config,grid,actor,-actor.x,6,13);
+    assert.deepEqual(actor,{ x:6 * 44 + 20,y:31 * 44 + 6 });
+}
+console.log('Cocos shared JS parity:',sourceResult,'and three pre-migration map fixtures');

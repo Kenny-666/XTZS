@@ -161,7 +161,7 @@ node .\_mkdev.js
 
 ### Cocos Creator 移植起点
 
-运行 `npm run test:cocos-shared` 可生成并验证 Cocos 用 ES 模块。用 Cocos Creator 3.8 打开 `cocos` 项目目录，创建带 Canvas 和 Label 的场景，将 `RuleParity` 组件挂到节点并绑定 Label；预览应显示 `b / d / e / c` 和步态帧 `2`。当前只移植了可复用规则、60 Hz 模拟时钟和动作取样，组件本身尚未在 Creator 编辑器验证。
+运行 `npm run test:cocos-shared` 可生成并验证 Cocos 用 ES 模块。用 Cocos Creator 3.8 打开 `cocos` 项目目录，创建带 Canvas 和 Label 的场景，将 `RuleParity` 组件挂到节点并绑定 Label；预览应显示 `b / d / e / c` 和步态帧 `2`。可复用模块还包括原版地图生成和圆形碰撞；三个种子／关卡组合已与迁移前的地图逐字节对照。可在 Canvas 下创建一个 1280×720、锚点居中的 UI 节点并挂载 `ArenaPreview`，用 WASD、方向键或拖动测试原版地图中的移动和碰撞。此组件使用 Cocos Graphics 绘制占位画面，不是可玩的战役；组件本身尚未在 Creator 编辑器验证。
 
 整体迁移仍需把战斗和关卡从 HTML 拆成可独立执行的模块，再接 Cocos 精灵与特效、HUD、触控、声音、读档和微信小游戏发布。替换旧入口前，应对照固定种子的战斗、选卡、试炼、断点续玩和战役结果，并在微信开发者工具及 iOS／安卓真机验收。现有 Canvas 版仍为完整可玩版本。
 
