@@ -113,3 +113,32 @@ test('Cocos upgrade offers are seeded, pause combat and consume exactly one earn
     }
     assert.deepEqual(offers[0],offers[1]);
 });
+
+
+test('each starting school performs its distinct base attack without requiring upgrades', () => {
+    assert.throws(()=>createArenaCombat(42,'missing'),RangeError);
+    for(const school of ['talisman','frost','thunder','qi']) {
+        const combat=createArenaCombat(42,school), s=combat.state;
+        assert.deepEqual(s.player.weapons,{ [school]:1 });
+        Object.assign(s.player,s.altar);
+        const targets=[55,80,125].map((dx,i)=>({ id:1000+i,x:s.player.x+dx,y:s.player.y,r:14,hp:10000,cooldown:0 }));
+        s.enemies.push(...targets);
+        step(combat,1);
+        assert.ok(s.effects.some(fx=>fx.kind===school));
+        assert.ok(targets[0].hp<10000);
+        assert.equal(s.projectiles.some(shot=>!shot.hostile),false);
+        if(school==='talisman') {
+            assert.equal(targets[0].burn,2);
+            const hp=targets[0].hp;
+            step(combat,15);
+            assert.ok(targets[0].hp<hp);
+        }
+        if(school==='thunder') assert.equal(targets[2].hp,10000-rules.schoolStats('thunder',1).dmg);
+        if(school==='frost') {
+            assert.equal(targets[0].cold,1);
+            step(combat,110);
+            assert.ok(targets[0].frozenFor>0);
+        }
+        if(school==='qi') assert.equal(targets[2].hp,10000);
+    }
+});

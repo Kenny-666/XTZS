@@ -27,6 +27,11 @@ export class TrialBootstrap extends Component {
         this.button('选 2', 0, () => preview.selectSecond());
         this.button('选 3', 96, () => preview.selectThird());
         this.button('重开', 192, () => preview.restart());
+        this.button('剑', -192, () => preview.selectSchool('sword'), 70);
+        this.button('火', -96, () => preview.selectSchool('talisman'), 70);
+        this.button('冰', 0, () => preview.selectSchool('frost'), 70);
+        this.button('雷', 96, () => preview.selectSchool('thunder'), 70);
+        this.button('罡', 192, () => preview.selectSchool('qi'), 70);
     }
 
     private attach(name: string): Node {
@@ -36,7 +41,7 @@ export class TrialBootstrap extends Component {
         return node;
     }
 
-    private button(text: string, offset: number, click: () => void): void {
+    private button(text: string, offset: number, click: () => void, bottom = 16): void {
         const node = this.attach(text);
         node.getComponent(UITransform)?.setContentSize(96,48);
         const labelNode = new Node('Caption');
@@ -47,7 +52,7 @@ export class TrialBootstrap extends Component {
         labelNode.getComponent(UITransform)?.setContentSize(96,48);
         const position = node.addComponent(Widget);
         position.isAlignBottom = position.isAlignHorizontalCenter = true;
-        position.bottom = 16;
+        position.bottom = bottom;
         position.horizontalCenter = offset;
         position.updateAlignment();
         node.addComponent(Button);

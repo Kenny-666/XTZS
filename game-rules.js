@@ -256,7 +256,38 @@ const GameRules = (() => {
     return Math.round(base + extra);
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf };
+  function talismanStats(lv){
+    return { cd: Math.max(0.50, 1.10 - 0.0446 * (lv - 1)),
+             dmg: 12 + 1.692 * (lv - 1),
+             count: 2 + Math.floor((lv - 1) / 3.25),
+             blast: 50 + 3.6 * (lv - 1),
+             burn: 4 + 1.0 * (lv - 1),
+             spd: 900, spread: 0.02,
+             color:'#FF9A4D', r: 6, life: 0.85 };
+  }
+
+  function frostStats(lv){
+    return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
+             dmg: 2 + 0.25 * (lv - 1),
+             chill: lv >= 8 ? 2 : 1,
+             count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
+             veinLen: 220 + 14 * (lv - 1),
+             spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
+             color:'#8FD8FF', r: 6, life: 1.2 };
+  }
+
+  function thunderStats(lv){
+    return { cd: Math.max(0.6, 1.9 - 0.16 * (lv - 1)), dmg: 16 + 8 * (lv - 1), chain: 2 + lv, range: 560 };
+  }
+
+  function qiStats(lv){
+    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 16 + 5 * (lv - 1), radius: 96 + 4 * (lv - 1) };
+  }
+
+  const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };
+  function schoolStats(id,lv){ return schoolStatsById[id](lv); }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;

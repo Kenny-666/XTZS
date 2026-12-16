@@ -1,5 +1,10 @@
 import { _decorator, Color, Component, EventKeyboard, EventTouch, Game, game, Graphics, Input, input, KeyCode, Label, UITransform, Vec2 } from 'cc';
-import { actorMotion, createArenaCombat, gameRules } from './Shared';
+import { actorMotion, createArenaCombat, gameRules, type School } from './Shared';
+
+const schoolColors: Record<School, Color> = {
+    sword:new Color(183,245,255), talisman:new Color(255,154,77), frost:new Color(143,216,255),
+    thunder:new Color(196,181,253), qi:new Color(240,166,255),
+};
 import { ActorSprites } from './ActorSprites';
 
 const { ccclass, property } = _decorator;
@@ -66,7 +71,10 @@ export class ArenaPreview extends Component {
     selectSecond(): void { this.combat.chooseUpgrade(1); }
     selectThird(): void { this.combat.chooseUpgrade(2); }
 
-    restart(): void { this.combat = createArenaCombat(); this.resetInput(); }
+    private startingSchool: School = 'sword';
+
+    selectSchool(school: School): void { this.startingSchool = school; this.restart(); }
+    restart(): void { this.combat = createArenaCombat(42,this.startingSchool); this.resetInput(); }
 
     private keyDown(event: EventKeyboard): void {
         if (event.keyCode === KeyCode.KEY_R) { this.restart(); return; }
@@ -115,7 +123,7 @@ export class ArenaPreview extends Component {
     private paint(): void {
         const g = this.graphics, ui = this.getComponent(UITransform);
         if (!g || !ui) return;
-        const { config, grid, player, trial, time, enemies, projectiles } = this.combat.state;
+        const { config, grid, player, trial, time, enemies, projectiles, effects } = this.combat.state;
         const { TILE: tile, COLS: cols, ROWS: rows } = config;
         const w = ui.width, h = ui.height;
         const cx = Math.max(0, Math.min(cols * tile - w, player.x - w / 2));
@@ -158,6 +166,13 @@ export class ArenaPreview extends Component {
                     g.moveTo(x,y); g.lineTo(x + Math.cos(angle)*330,y - Math.sin(angle)*330); g.stroke();
                 }
             }
+        }
+        for (const effect of effects) {
+            const fromX = projectX(effect.x), fromY = projectY(effect.y);
+            g.strokeColor = schoolColors[effect.kind]; g.lineWidth = effect.kind === 'frost' ? 5 : 2;
+            if (effect.to) { g.moveTo(fromX,fromY); g.lineTo(projectX(effect.to.x),projectY(effect.to.y)); }
+            else g.circle(fromX,fromY,effect.radius);
+            g.stroke();
         }
         for (const bolt of projectiles) {
             g.fillColor = bolt.hostile ? hostile : sword;

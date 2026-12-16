@@ -1,4 +1,5 @@
 import rules from '../game-rules.js';
+import { createTrialSpells, schoolNames } from './spells.mjs';
 
 const config = { TILE:44, COLS:80, ROWS:62 };
 
@@ -11,19 +12,21 @@ const UPGRADES = [
     { id:'armor', title:'护体罡气', description:'受伤 -12%', cap:6, weight:95 },
 ];
 
-export function createArenaCombat(seed = 42) {
+export function createArenaCombat(seed = 42, school = 'sword') {
+    if(!Object.hasOwn(schoolNames,school)) throw new RangeError('Unknown starting school');
     const grid = rules.buildArena(config, rules.randomStream(seed, 'map:1'));
     const rng = rules.randomStream(seed, 'combat:1');
     const cardsRandom = rules.randomStream(seed,'cards');
-    const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0, level:1, xp:0, xpNeed:15, swordLevel:1 };
+    const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0, level:1, xp:0, xpNeed:15, swordLevel:school === 'sword' ? 1 : 0, weapons:{ [school]:1 } };
     const trial = rules.createSwordTrial(config, grid, player);
     const altar = { x:1782, y:1386 };
     const state = { config, grid, player, trial, altar, time:0, kills:0, hitstop:0,
-        enemies:[], projectiles:[], phase:'survive', notice:'', pendingLevels:0, offer:[], score:0 };
-    const taken = { sword:1, dmg:0, cd:0, armor:0 };
+        enemies:[], projectiles:[], effects:[], phase:'survive', notice:'', pendingLevels:0, offer:[], score:0 };
+    const taken = { dmg:0, cd:0, armor:0 };
     let damageScale = 1, cooldownScale = 1, armorScale = 1;
     const clock = rules.createSimulationClock();
-    let id = 0, spawnCd = 0, swordCd = 0, boss, exitStay = 0;
+    let id = 0, spawnCd = 0, boss, exitStay = 0;
+    const spells = createTrialSpells(state, damageEnemy, shot);
 
     function spawn(x, y, elder = false) {
         const r = elder ? 34 : 14;
@@ -33,7 +36,7 @@ export function createArenaCombat(seed = 42) {
         return entity;
     }
     function shot(origin, angle, hostile) {
-        const sword = rules.swordStats(player.swordLevel);
+        const sword = rules.swordStats(player.weapons.sword || 1);
         const speed = hostile ? 205 : sword.spd;
         state.projectiles.push({ x:origin.x,y:origin.y, vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
             life:hostile ? 7 : sword.life, radius:hostile ? 10 : sword.r, damage:hostile ? 16 : sword.dmg*0.88*damageScale, pierce:sword.pierce, hostile, hits:[] });
@@ -54,6 +57,11 @@ export function createArenaCombat(seed = 42) {
             player.hp = Math.min(player.maxHp,player.hp+8);
             state.pendingLevels++;
         }
+    }
+    function damageEnemy(target,amount) {
+        if(target.dead) return;
+        target.hp -= amount;
+        if(target.hp <= 0) { target.dead = true; rewardKill(); }
     }
     function tick(dt, dx, dy) {
         if(state.phase === 'dead' || state.phase === 'clear') return;
@@ -85,18 +93,9 @@ export function createArenaCombat(seed = 42) {
             spawn(player.x+420*Math.cos(angle),player.y+420*Math.sin(angle));
             spawnCd = state.phase === 'elder' ? 2.2 : 0.85;
         }
-        swordCd -= dt;
-        if(swordCd <= 0) {
-            const target = rules.nearestEnemy(state.enemies,player.x,player.y,310,null);
-            if(target) {
-                const sword = rules.swordStats(player.swordLevel);
-                const direction = Math.atan2(target.y-player.y,target.x-player.x);
-                for(let i=0;i<sword.count;i++) shot(player,direction+(i-(sword.count-1)/2)*0.16,false);
-                swordCd = sword.cd*cooldownScale;
-            }
-            else swordCd = 0;
-        }
+        spells.update(dt,damageScale,cooldownScale);
         for(const enemy of state.enemies) {
+            if(enemy.dead || enemy.frozenFor > 0) continue;
             const dx = player.x-enemy.x, dy = player.y-enemy.y, distance = Math.hypot(dx,dy) || 1;
             if(enemy.cast) {
                 enemy.cast.remaining -= dt;
@@ -107,7 +106,8 @@ export function createArenaCombat(seed = 42) {
                 }
             } else {
                 const speed = enemy.elder ? (distance > 205 ? 82 : 0) : 83;
-                rules.moveEntity(config,grid,enemy,dx/distance*speed*dt,dy/distance*speed*dt,enemy.r);
+                const step = speed*dt*(enemy.chillFor > 0 ? 0.62 : 1);
+                rules.moveEntity(config,grid,enemy,dx/distance*step,dy/distance*step,enemy.r);
                 enemy.cooldown -= dt;
                 if(enemy.elder && enemy.cooldown <= 0 && distance < 550) {
                     enemy.sequence = (enemy.sequence || 0)+1;
@@ -136,14 +136,13 @@ export function createArenaCombat(seed = 42) {
             }
             for(const target of state.enemies) {
                 if(target.dead || b.hits.includes(target.id) || rules.segDist2(x,y,b.x,b.y,target.x,target.y) >= (b.radius+target.r)**2) continue;
-                b.hits.push(target.id); target.hp -= b.damage;
-                if(target.hp <= 0) { target.dead = true; rewardKill(); }
+                b.hits.push(target.id); damageEnemy(target,b.damage);
                 if(b.hits.length > b.pierce) { state.projectiles.splice(i,1); break; }
             }
         }
         if(boss?.dead) {
             state.phase = 'exit'; state.notice = '法阵已开 · 返回中央撤离';
-            state.enemies.length = 0; state.projectiles.length = 0;
+            state.enemies.length = 0; state.projectiles.length = 0; state.effects.length = 0;
         } else {
             for(let i=state.enemies.length-1;i>=0;i--) if(state.enemies[i].dead) state.enemies.splice(i,1);
         }
@@ -157,8 +156,14 @@ export function createArenaCombat(seed = 42) {
         },
         openUpgrade() {
             if(!state.pendingLevels || state.offer.length || !['survive','elder'].includes(state.phase)) return false;
-            state.offer = rules.drawWeighted(UPGRADES.filter(card => taken[card.id] < card.cap)
-                .map(card => ({ ...card, w:card.weight })),3,cardsRandom);
+            const upgrades = UPGRADES.filter(card => card.id === 'sword' ? player.swordLevel > 0 && player.swordLevel < card.cap : taken[card.id] < card.cap)
+                .map(card => ({ ...card, w:card.weight }));
+            for(const [id,title] of Object.entries(schoolNames)){
+                if(id === 'sword' && player.swordLevel) continue;
+                const level = player.weapons[id] || 0;
+                if(level < 14) upgrades.push({ id, title:level ? title + '精进' : '新修 · ' + title, description:level ? '功法升一层' : '习得功法', w:level ? 130 : 60 });
+            }
+            state.offer = rules.drawWeighted(upgrades,3,cardsRandom);
             if(!state.offer.length) return false;
             clock.reset();
             return true;
@@ -169,8 +174,10 @@ export function createArenaCombat(seed = 42) {
             if(!card) return false;
             state.offer = [];
             state.pendingLevels--;
-            taken[card.id]++;
-            if(card.id === 'sword') player.swordLevel++;
+            if(Object.hasOwn(schoolNames,card.id)) {
+                player.weapons[card.id] = (player.weapons[card.id] || 0)+1;
+                player.swordLevel = player.weapons.sword || 0;
+            } else taken[card.id]++;
             if(card.id === 'dmg') damageScale *= 1.18;
             if(card.id === 'cd') cooldownScale *= 0.87;
             if(card.id === 'armor') armorScale *= 0.88;

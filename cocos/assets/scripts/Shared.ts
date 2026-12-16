@@ -18,7 +18,7 @@ interface ElderCast { kind: string; remaining: number }
 interface ArenaState {
     config: ArenaConfig;
     grid: Uint8Array;
-    player: WorldPoint & { hp: number; maxHp: number; level: number; xp: number; xpNeed: number };
+    player: WorldPoint & { hp: number; maxHp: number; level: number; xp: number; xpNeed: number; weapons: Partial<Record<School, number>> };
     pendingLevels: number;
     offer: { title: string; description: string }[];
     trial: TrialState;
@@ -28,9 +28,11 @@ interface ArenaState {
     notice: string;
     enemies: (WorldPoint & { r: number; elder: boolean; releasedAt?: number; cast: (ElderCast & { volley: number[] }) | null })[];
     projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
+    effects: (WorldPoint & { kind: School; radius: number; ttl: number; to?: WorldPoint })[];
 }
 
-export const createArenaCombat = rules.createArenaCombat as (seed?: number) => {
+export type School = 'sword' | 'talisman' | 'frost' | 'thunder' | 'qi';
+export const createArenaCombat = rules.createArenaCombat as (seed?: number, school?: School) => {
     state: ArenaState;
     advance(seconds: number, x: number, y: number): void;
     resetClock(): void;
