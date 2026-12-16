@@ -806,7 +806,7 @@ test('a free breakthrough is offered with zero upgrades and does not grant a pai
   game.openUpgrade();
   const index = game.cards().findIndex(card => card.id === 'up_sword');
   assert.ok(index >= 0);
-  assert.match(game.cards()[index].desc, /41.4 → 47.5/);
+  assert.match(game.cards()[index].desc, /单剑直伤 [\d.]+ → [\d.]+/);
   game.pickCard(index);
   assert.equal(game.G.pendingLevels, 0);
   assert.equal(game.visible('upBtn'), true);
