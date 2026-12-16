@@ -37,6 +37,53 @@ const ActorMotion = (() => {
     return { windup:0, recovery:Number.isFinite(releasedAt) ? clamp(1 - (time - releasedAt) / RECOVERY) : 0 };
   }
 
-  return { createTracker, elderPose, steps:STEPS };
+  const castLengths = { sword:0.24, talisman:0.28, frost:0.32, thunder:0.30, qi:0.25 };
+
+  function createHeroTracker(){
+    const states = new WeakMap();
+    function get(actor){
+      if(!states.has(actor)) states.set(actor,{ speed:0, drift:0, view:'front', flip:1, angle:Math.PI/2, phase:0, wake:[], wakeDistance:0, skill:null });
+      return states.get(actor);
+    }
+    return {
+      travel(actor,dx,dy,dt){
+        if(dt <= 0) return;
+        const pose = get(actor), distance = Math.hypot(dx,dy);
+        const speed = clamp(distance / dt / 250);
+        pose.speed += (speed - pose.speed) * (1 - Math.exp(-dt * (speed > pose.speed ? 13 : 8)));
+        pose.drift += (pose.speed - pose.drift) * (1 - Math.exp(-dt * 7));
+        for(const point of pose.wake) point.age += dt;
+        while(pose.wake.length && pose.wake[0].age > 0.24) pose.wake.shift();
+        if(distance < 0.02 || distance > 64) return;
+        const angle = Math.atan2(dy,dx);
+        const change = angle - pose.angle;
+        pose.angle += Math.atan2(Math.sin(change),Math.cos(change)) * (1 - Math.exp(-dt * 17));
+        const side = pose.view === 'side' ? 0.84 : 1.18;
+        if(Math.abs(dx) > Math.abs(dy)*side){ pose.view = 'side'; pose.flip = dx < 0 ? -1 : 1; }
+        else { pose.view = dy < 0 ? 'back' : 'front'; pose.flip = 1; }
+        pose.phase = (pose.phase + distance / 66) % 1;
+        pose.wakeDistance += distance;
+        if(pose.wakeDistance >= 9){
+          pose.wakeDistance %= 9;
+          pose.wake.push({ x:actor.x,y:actor.y,age:0 });
+          if(pose.wake.length > 10) pose.wake.shift();
+        }
+      },
+      cast(actor,kind,angle,time){
+        if(!Object.hasOwn(castLengths,kind)) return;
+        const pose = get(actor);
+        if(pose.skill?.kind === kind && time - pose.skill.time < 0.08) return;
+        pose.skill = { kind,angle,time,duration:castLengths[kind] };
+      },
+      sample(actor,time){
+        const pose = get(actor), skill = pose.skill;
+        const elapsed = skill ? (time - skill.time) / skill.duration : 1;
+        return { ...pose, skill:elapsed >= 0 && elapsed < 1 ? skill : null, castProgress:clamp(elapsed) };
+      },
+      reset(actor){ states.delete(actor); },
+    };
+  }
+
+  return { createTracker, createHeroTracker, elderPose, steps:STEPS };
 })();
 if(typeof module !== 'undefined' && module.exports) module.exports = ActorMotion;
