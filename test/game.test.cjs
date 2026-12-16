@@ -747,6 +747,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const game = loadGame(42, '?campaign=1', storage);
   game.G.pendingLevels = 2;
   game.G.score = 250;
+  game.G.rareDraws = 12;
   game.G.stageKills = 400;
   Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
   game.G.player.regenAcc = 0.9;
@@ -761,6 +762,7 @@ test('reload after claiming a stage reward restores the next stage and the same 
   assert.equal(resumed.G.stageTime, 0);
   assert.equal(resumed.G.pendingLevels, 2);
   assert.equal(resumed.G.score, 250);
+  assert.equal(resumed.G.rareDraws, 12);
   assert.equal(resumed.G.stageKills, 0);
   assert.equal(resumed.G.stageKills, game.G.stageKills);
   assert.deepEqual({ ...resumed.G.player.weapons }, { ...game.G.player.weapons });
@@ -781,11 +783,13 @@ test('reload after claiming a stage reward restores the next stage and the same 
   const legacy = JSON.parse(cells.get(key));
   assert.equal(Object.hasOwn(legacy, 'stageCarry'), false);
   legacy.stageCarry = 400;
+  delete legacy.rareDraws;
   cells.set(key, JSON.stringify(legacy));
   const legacyRun = loadGame(42, '?campaign=1', storage, false);
   legacyRun.click('btnContinueRun');
   assert.equal(legacyRun.G.stage, 2);
   assert.equal(legacyRun.G.stageKills, 0);
+  assert.equal(legacyRun.G.rareDraws, 0);
   assert.equal(Object.hasOwn(legacyRun.G, 'stageCarry'), false);
 });
 
@@ -1265,10 +1269,21 @@ test('gentle late-stage trial changes only the post-six boss HP curve', () => {
   }
 });
 
-test('v0.41 rare cards retain their lower weight and lifesteal resets between runs', () => {
+test('v0.42 rare cards climb a weight ladder and only join after the 10th draw', () => {
   const game = loadGame(42);
-  assert.deepEqual(Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]),
-    [['dmg',30],['lifesteal',30],['xp',30],['pierce',30]]);
+  const rareWeights = () => Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]);
+  game.G.rareDraws = 1;
+  assert.deepEqual(rareWeights(), []);
+  game.G.rareDraws = 10;
+  assert.deepEqual(rareWeights(), []);
+  game.G.rareDraws = 11;
+  assert.deepEqual(rareWeights(), [['dmg',2],['lifesteal',2],['xp',2],['pierce',2]]);
+  game.G.rareDraws = 16;
+  assert.deepEqual(rareWeights(), [['dmg',12],['lifesteal',12],['xp',12],['pierce',12]]);
+  game.G.rareDraws = 22;
+  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  game.G.rareDraws = 80;
+  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
   const killTwo = `
     G.player.hp = G.player.maxHp - 20;
     G.mods.lifesteal = 2;

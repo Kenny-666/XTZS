@@ -194,7 +194,7 @@ node .\_mkdev.js
 
 默认长老总气血从第七关起每关 ×1.13，第 45 关封顶。`?seed=42&latehp=gentle` 可将每关增幅改为 ×1.08，封顶不变。设置 `XTZS_FULL_CAMPAIGN=gentle` 并运行 `node --test --test-name-pattern='gentle 63-stage campaign'` 可复跑。
 
-默认战役采用当前主线的小兵气血、刷怪和击杀配额。v0.41 将灵力精纯、血食、悟性和破罡设为低权重稀有卡，血食每秒最多回 2 点。`?seed=42&balance=maskoff` 用于对照 v0.36.1 的配额（第七关 1400 起，每关 ×1.08，最多 3000）、后期小兵气血与刷怪上限，以及血食每级每杀回 0.02 点、满级 0.1 点。设置 `XTZS_FULL_CAMPAIGN=maskoff` 并运行 `node --test --test-name-pattern='maskoff 63-stage campaign'` 可用同一脚本对照。这些试验不读写普通战役存档。
+默认战役采用当前主线的小兵气血、刷怪和击杀配额。v0.42 中，灵力精纯、血食、悟性和破罡不出现在前 10 次战斗选卡中，此后每次权重增加 2，最高 24；血食每秒最多回 2 点。`?seed=42&balance=maskoff` 用于对照 v0.36.1 的配额（第七关 1400 起，每关 ×1.08，最多 3000）、后期小兵气血与刷怪上限，以及血食每级每杀回 0.02 点、满级 0.1 点。设置 `XTZS_FULL_CAMPAIGN=maskoff` 并运行 `node --test --test-name-pattern='maskoff 63-stage campaign'` 可用同一脚本对照。这些试验不读写普通战役存档。
 
 两种数值均使用相同的战斗机制：普通命中不再附带击退，取消踢冰，冰块原地坠落和碎裂；长老不结冰，累积寒气会触发霜爆，冰坠命中有独立冰裂提示。
 
