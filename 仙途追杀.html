@@ -231,7 +231,7 @@
   }
 /* ===== v0.17 手动升级徽章：升级攒着，想点时再点 ===== */
 #upBtn{
-  position:fixed; right:calc(10px + var(--safe-right, 0px)); top:40%; z-index:60;
+  position:fixed; right:calc(10px + var(--safe-right, 0px)); top:50%; z-index:60;
   display:flex; flex-direction:column; align-items:center; justify-content:center;
   width:9.6vh; height:9.6vh; min-width:58px; min-height:58px; border-radius:50%;
   background:radial-gradient(circle at 50% 38%, rgba(122,224,196,.30), rgba(8,24,22,.86));
@@ -4970,7 +4970,7 @@ function drawComboBadge(){
   const tier = G.combo >= 50 ? 3 : G.combo >= 25 ? 2 : G.combo >= 10 ? 1 : 0;
   const col = ['#E8C46A', '#FFD98A', '#FFB15A', '#FF7A5E'][tier];
   const R = 22 + Math.min(6, G.combo * 0.09);
-  const cx = 22 + R, cy = Math.max(vh * 0.21, 152) + R + 4;
+  const cx = 22 + R, cy = vh * 0.23 + R + 4;
   ctx.save();
   ctx.globalAlpha = fade;
   ctx.textBaseline = 'middle';
@@ -5021,9 +5021,10 @@ function drawDpsPanel(){
   }
   if(!rows.length) return;
   const maxV = Math.max(1, G.dps.peak || 1);
-  const narrow = vw < 520;
-  const BW = narrow ? 108 : 150, BH = narrow ? 12 : 15, GAP = narrow ? 5 : 8;
-  const x0 = vw - 18 - BW, y0 = Math.max(vh * 0.21, 152);   /* v0.44：贴右边缘，压在时钟下方、升级按钮上方 */
+  /* v0.45：扁屏或窄屏都收一档，保证五门全开时也不会顶到 50% 处的升级钮 */
+  const narrow = vw < 520 || vh < 560;
+  const BW = narrow ? 108 : 150, BH = narrow ? 12 : 15, GAP = narrow ? 4 : 8;
+  const x0 = vw - 18 - BW, y0 = vh * 0.23;
   ctx.save();
   ctx.textBaseline = 'middle';
   /* 标题贴条右端，合计贴数值列 */
@@ -5051,6 +5052,13 @@ function drawDpsPanel(){
       ctx.strokeStyle = hexA(r.c, 0.9); ctx.lineWidth = 1;
       roundRectPath(x0 + BW - bw, y, bw, BH, 4); ctx.stroke();
     }
+    /* 名称底板：条被填满时靠一层左侧暗渐变保证白字看得清 */
+    const shieldW = Math.min(BW, narrow ? 62 : 74);
+    const sg = ctx.createLinearGradient(x0, 0, x0 + shieldW, 0);
+    sg.addColorStop(0, 'rgba(3,7,10,.62)');
+    sg.addColorStop(1, 'rgba(3,7,10,0)');
+    ctx.fillStyle = sg;
+    roundRectPath(x0, y, shieldW, BH, 4); ctx.fill();
     /* 名称在条内左端 */
     ctx.font = '700 ' + (narrow ? 10 : 12) + 'px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'left';
