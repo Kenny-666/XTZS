@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import rules from '../game-rules.js';
 import { createArenaCombat } from '../cocos/combat.mjs';
+import motion from '../actor-motion.js';
 
 function step(combat, count, x = 0, y = 0) {
     for(let i=0;i<count;i++) combat.advance(1/60,x,y);
@@ -39,6 +40,7 @@ test('Cocos slice widens the elder volley once, clears threats, and requires a s
     assert.equal(elder.cast.volley.length,2);
     step(combat,50);
     assert.ok(state.projectiles.some(projectile=>projectile.hostile));
+    assert.ok(motion.elderPose(elder.cast,elder.releasedAt,state.time).recovery > 0);
     elder.cooldown=0;
     step(combat,1);
     assert.equal(elder.cast.volley.length,4);

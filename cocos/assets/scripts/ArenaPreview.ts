@@ -1,5 +1,6 @@
 import { _decorator, Color, Component, EventKeyboard, EventTouch, Game, game, Graphics, Input, input, KeyCode, Label, UITransform, Vec2 } from 'cc';
 import { actorMotion, createArenaCombat, gameRules } from './Shared';
+import { ActorSprites } from './ActorSprites';
 
 const { ccclass, property } = _decorator;
 const hostile = new Color(255, 170, 105), enemyColor = new Color(103, 179, 148);
@@ -20,9 +21,15 @@ export class ArenaPreview extends Component {
     private touchOrigin = new Vec2();
     private stick = new Vec2();
     private graphics: Graphics | null = null;
+    private actors: ActorSprites | null = null;
+    private facingX = 0;
+    private facingY = 1;
+
+    onDestroy(): void { this.actors?.dispose(); }
 
     onEnable(): void {
         this.graphics = this.getComponent(Graphics) || this.addComponent(Graphics);
+        this.actors ??= new ActorSprites(this.node);
         input.on(Input.EventType.KEY_DOWN, this.keyDown, this);
         input.on(Input.EventType.KEY_UP, this.keyUp, this);
         input.on(Input.EventType.TOUCH_START, this.touchStart, this);
@@ -91,8 +98,11 @@ export class ArenaPreview extends Component {
     update(dt: number): void {
         const x = this.stick.x + this.has(KeyCode.KEY_D, KeyCode.ARROW_RIGHT) - this.has(KeyCode.KEY_A, KeyCode.ARROW_LEFT);
         const y = this.stick.y + this.has(KeyCode.KEY_S, KeyCode.ARROW_DOWN) - this.has(KeyCode.KEY_W, KeyCode.ARROW_UP);
+        const { x: beforeX, y: beforeY } = this.combat.state.player;
         this.combat.advance(dt,x,y);
         const state = this.combat.state;
+        const dx = state.player.x - beforeX, dy = state.player.y - beforeY;
+        if (Math.hypot(dx,dy) > 0.01) { this.facingX = dx; this.facingY = dy; }
         const text = state.phase === 'clear' ? '试炼完成 · R 重开' : state.phase === 'dead' ? '试炼失败 · R 重开'
             : state.phase === 'survive' ? ['守关 ' + Math.max(0,Math.ceil(180 - state.time)) + ' 秒', state.notice].filter(Boolean).join(' · ') : state.notice;
         const progress = `气血 ${Math.ceil(state.player.hp)}/${state.player.maxHp} · 修为 ${state.player.level} 级 ${state.player.xp}/${state.player.xpNeed} · 斩杀 ${state.kills}`;
@@ -132,11 +142,16 @@ export class ArenaPreview extends Component {
                 g.stroke();
             }
         }
+        this.actors?.begin();
         for (const enemy of enemies) {
             const x = projectX(enemy.x), y = projectY(enemy.y);
             if (x < -w / 2 - 80 || x > w / 2 + 80 || y < -h / 2 - 80 || y > h / 2 + 80) continue;
-            g.fillColor = enemy.elder ? hostile : enemyColor;
-            g.circle(x,y,enemy.r); g.fill();
+            const pose = enemy.elder ? actorMotion.elderPose(enemy.cast,enemy.releasedAt,time) : null;
+            const tilt = pose ? pose.windup * 12 - pose.recovery * 8 : 0;
+            if (!this.actors?.draw(enemy,enemy.elder ? 'elder' : 'walker',x,y,time,player.x-enemy.x,0,tilt)) {
+                g.fillColor = enemy.elder ? hostile : enemyColor;
+                g.circle(x,y,enemy.r); g.fill();
+            }
             if (enemy.cast) {
                 g.strokeColor = hostile; g.lineWidth = 2;
                 for (const angle of enemy.cast.volley) {
@@ -152,7 +167,10 @@ export class ArenaPreview extends Component {
         const px = projectX(player.x), py = projectY(player.y);
         const lean = pose.flip * pose.speed * 6;
         g.fillColor = sword; g.moveTo(px - 23, py - 3); g.lineTo(px + 26, py); g.lineTo(px + 16, py + 4); g.close(); g.fill();
-        g.fillColor = robe; g.moveTo(px - 10, py + 3); g.lineTo(px + lean, py + 28); g.lineTo(px + 11, py + 3); g.close(); g.fill();
-        g.circle(px + lean, py + 30, 5); g.fill();
+        if (!this.actors?.draw(player,'hero',px,py,time,this.facingX,this.facingY,-pose.speed*7)) {
+            g.fillColor = robe; g.moveTo(px - 10, py + 3); g.lineTo(px + lean, py + 28); g.lineTo(px + 11, py + 3); g.close(); g.fill();
+            g.circle(px + lean, py + 30, 5); g.fill();
+        }
+        this.actors?.end();
     }
 }

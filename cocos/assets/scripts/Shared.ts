@@ -14,6 +14,7 @@ interface TrialNode extends WorldPoint {
 }
 interface TrialState { nodes: TrialNode[]; chosen: TrialNode | null }
 interface MotionPose { frame: number; flip: number; speed: number; moving: boolean }
+interface ElderCast { kind: string; remaining: number }
 interface ArenaState {
     config: ArenaConfig;
     grid: Uint8Array;
@@ -25,7 +26,7 @@ interface ArenaState {
     kills: number;
     phase: 'survive' | 'elder' | 'exit' | 'clear' | 'dead';
     notice: string;
-    enemies: (WorldPoint & { r: number; elder: boolean; cast: { volley: number[] } | null })[];
+    enemies: (WorldPoint & { r: number; elder: boolean; releasedAt?: number; cast: (ElderCast & { volley: number[] }) | null })[];
     projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
 }
 
@@ -49,4 +50,5 @@ export const gameRules = rules.gameRules as {
 };
 export const actorMotion = rules.actorMotion as {
     createTracker(): { sample(actor: WorldPoint, time: number, stopped?: boolean): MotionPose };
+    elderPose(cast: ElderCast | null, releasedAt: number | undefined, time: number): { windup: number; recovery: number };
 };

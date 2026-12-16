@@ -103,6 +103,7 @@ export function createArenaCombat(seed = 42) {
                 if(enemy.cast.remaining <= 0) {
                     for(const angle of enemy.cast.volley) shot(enemy,angle,true);
                     enemy.cast = null;
+                    enemy.releasedAt = state.time;
                 }
             } else {
                 const speed = enemy.elder ? (distance > 205 ? 82 : 0) : 83;
@@ -112,7 +113,7 @@ export function createArenaCombat(seed = 42) {
                     enemy.sequence = (enemy.sequence || 0)+1;
                     const gap = trial.chosen?.name === '破阵' && !trial.widened ? 2 : 1;
                     if(gap === 2) trial.widened = true;
-                    enemy.cast = { remaining:0.65, volley:rules.bossVolley('swordLanes',Math.atan2(dy,dx),enemy.hp<1500?2:1,enemy.sequence,gap) };
+                    enemy.cast = { kind:'swordLanes', remaining:0.65, volley:rules.bossVolley('swordLanes',Math.atan2(dy,dx),enemy.hp<1500?2:1,enemy.sequence,gap) };
                     enemy.cooldown = 3.3;
                 } else if(!enemy.elder && enemy.cooldown <= 0 && distance < enemy.r+player.r) {
                     enemy.cooldown = 0.75; hurt(8);
