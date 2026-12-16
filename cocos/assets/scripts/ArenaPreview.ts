@@ -14,8 +14,7 @@ export class ArenaPreview extends Component {
     status: Label | null = null;
 
     private tracker = actorMotion.createTracker();
-    private time = 0;
-    private hitstop = { hitstop: 0 };
+    private lastStatus = '';
     private keys = new Set<KeyCode>();
     private touchId: number | null = null;
     private touchOrigin = new Vec2();
@@ -51,10 +50,25 @@ export class ArenaPreview extends Component {
         this.keys.clear(); this.touchId = null; this.stick.set(0, 0); this.combat.resetClock();
     }
 
-    private setStatus(text: string): void { if (this.status) this.status.string = text; }
+    private setStatus(text: string): void {
+        if (this.status && text !== this.lastStatus) { this.status.string = text; this.lastStatus = text; }
+    }
+
+    openUpgrade(): void { if (this.combat.openUpgrade()) this.resetInput(); }
+    selectFirst(): void { this.combat.chooseUpgrade(0); }
+    selectSecond(): void { this.combat.chooseUpgrade(1); }
+    selectThird(): void { this.combat.chooseUpgrade(2); }
+
+    restart(): void { this.combat = createArenaCombat(); this.resetInput(); }
 
     private keyDown(event: EventKeyboard): void {
-        if (event.keyCode === KeyCode.KEY_R) { this.combat = createArenaCombat(); this.resetInput(); return; }
+        if (event.keyCode === KeyCode.KEY_R) { this.restart(); return; }
+        if (event.keyCode === KeyCode.KEY_E) { this.openUpgrade(); return; }
+        if (this.combat.state.offer.length) {
+            const index = [KeyCode.DIGIT_1, KeyCode.DIGIT_2, KeyCode.DIGIT_3].indexOf(event.keyCode);
+            if (index >= 0) this.combat.chooseUpgrade(index);
+            return;
+        }
         this.keys.add(event.keyCode);
     }
     private keyUp(event: EventKeyboard): void { this.keys.delete(event.keyCode); }
@@ -81,7 +95,10 @@ export class ArenaPreview extends Component {
         const state = this.combat.state;
         const text = state.phase === 'clear' ? '试炼完成 · R 重开' : state.phase === 'dead' ? '试炼失败 · R 重开'
             : state.phase === 'survive' ? ['守关 ' + Math.max(0,Math.ceil(180 - state.time)) + ' 秒', state.notice].filter(Boolean).join(' · ') : state.notice;
-        this.setStatus(`${text} · 气血 ${state.player.hp}/${state.player.maxHp} · 斩杀 ${state.kills}`);
+        const progress = `气血 ${Math.ceil(state.player.hp)}/${state.player.maxHp} · 修为 ${state.player.level} 级 ${state.player.xp}/${state.player.xpNeed} · 斩杀 ${state.kills}`;
+        const cards = state.offer.map((card, i) => `${i + 1}. ${card.title}（${card.description}）`).join('\n');
+        const upgrade = state.pendingLevels && (state.phase === 'survive' || state.phase === 'elder') ? ` · E 选卡 ×${state.pendingLevels}` : '';
+        this.setStatus(cards ? `${progress}\n${cards}` : `${text} · ${progress}${upgrade}`);
         this.paint();
     }
 

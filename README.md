@@ -161,7 +161,7 @@ node .\_mkdev.js
 
 ### Cocos Creator 移植起点
 
-运行 `npm run test:cocos-shared` 可生成并验证 Cocos 用 ES 模块。用 Cocos Creator 3.8 打开 `cocos` 项目目录，创建带 Canvas 和 Label 的场景，将 `RuleParity` 组件挂到节点并绑定 Label；预览应显示 `b / d / e / c` 和步态帧 `2`。可复用模块还包括原版地图生成和圆形碰撞；三个种子／关卡组合已与迁移前的地图逐字节对照。可在 Canvas 下创建一个 1280×720、锚点居中的 UI 节点并挂载 `ArenaPreview`，用 WASD、方向键或拖动测试原版地图中的移动和碰撞。可绑定状态 Label，沿出生点前方找到两处阵眼，停留 3 秒触发；离开清零、完成后互斥，规则与 Canvas 共用。该组件用 Cocos Graphics 绘制占位画面，已接入自动飞剑、追兵、阵眼奖励、长老剑阵和法阵撤离，键盘 `R` 重开。它是单关战斗样板，不是原版战斗的完整移植：尚未接入五门选卡、原画动画图集、存档或 63 关流程。`node --test test/cocos-combat.test.mjs` 验证不依赖引擎的战斗内核；Creator 编辑器内运行和微信构建仍需验证。
+运行 `npm run test:cocos-shared` 可生成并验证 Cocos 用 ES 模块。用 Cocos Creator 3.8 打开 `cocos` 项目目录，创建带 Canvas 和 Label 的场景，将 `RuleParity` 组件挂到节点并绑定 Label；预览应显示 `b / d / e / c` 和步态帧 `2`。可复用模块还包括原版地图生成和圆形碰撞；三个种子／关卡组合已与迁移前的地图逐字节对照。另建 1280×720 的 Canvas 场景，将 `TrialBootstrap` 挂到 Canvas 节点即可生成战场、状态栏和触控选卡按钮；不需再挂 `ArenaPreview`。用 WASD、方向键或拖动走位，`E` 或 **升级** 打开选卡，`1`–`3` 或对应按钮选择，`R` 或 **重开**重置。阵眼停留、离开清零及互斥规则与 Canvas 共用。试炼已接入自动飞剑、追兵、阵眼奖励、长老剑阵和法阵撤离；成长复用原版修为曲线与种子加权抽取，现只包含飞剑和三种被动。画面仍使用 Cocos Graphics 占位，不是完整移植；五门功法、原画动画图集、存档和 63 关流程尚未接入。`node --test test/cocos-combat.test.mjs` 验证不依赖引擎的战斗内核；Creator 编辑器内运行和微信构建仍需验证。
 
 整体迁移仍需把战斗和关卡从 HTML 拆成可独立执行的模块，再接 Cocos 精灵与特效、HUD、触控、声音、读档和微信小游戏发布。替换旧入口前，应对照固定种子的战斗、选卡、试炼、断点续玩和战役结果，并在微信开发者工具及 iOS／安卓真机验收。现有 Canvas 版仍为完整可玩版本。
 

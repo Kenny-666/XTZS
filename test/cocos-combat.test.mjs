@@ -77,3 +77,37 @@ test('seed 42 naturally survives, defeats the elder and extracts in the Cocos co
     assert.ok(s.time>=180 && s.time<300);
     assert.ok(s.kills>0);
 });
+
+
+test('Cocos upgrade offers are seeded, pause combat and consume exactly one earned choice', () => {
+    const offers = [];
+    for(let i=0;i<2;i++) {
+        const combat = createArenaCombat(42), s = combat.state;
+        assert.equal(combat.openUpgrade(),false);
+        Object.assign(s.player,s.altar);
+        for(let j=0;j<2;j++) s.enemies.push({ id:888+j,x:s.player.x+100+j*35,y:s.player.y,r:14,hp:10,cooldown:0 });
+        step(combat,15);
+        assert.equal(s.player.level,2);
+        assert.equal(s.player.xpNeed,rules.xpNeedOf(2));
+        assert.equal(s.pendingLevels,1);
+        assert.equal(combat.openUpgrade(),true);
+        assert.equal(combat.openUpgrade(),false);
+        assert.equal(s.offer.length,3);
+        offers.push(s.offer.map(c=>c.id));
+        const time = s.time;
+        step(combat,120,1,0);
+        assert.equal(s.time,time);
+        assert.equal(combat.chooseUpgrade(9),false);
+        const sword = s.offer.findIndex(card=>card.id==='sword');
+        assert.ok(sword>=0);
+        assert.equal(combat.chooseUpgrade(sword),true);
+        assert.equal(combat.chooseUpgrade(sword),false);
+        assert.equal(s.player.swordLevel,2);
+        assert.equal(s.pendingLevels,0);
+        s.enemies.push({ id:890,x:s.player.x+100,y:s.player.y,r:14,hp:100,cooldown:0 });
+        step(combat,42);
+        assert.ok(s.projectiles.some(p=>p.damage===rules.swordStats(2).dmg*0.88));
+        assert.ok(s.time>time);
+    }
+    assert.deepEqual(offers[0],offers[1]);
+});

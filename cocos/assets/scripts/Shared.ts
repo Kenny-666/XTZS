@@ -17,7 +17,9 @@ interface MotionPose { frame: number; flip: number; speed: number; moving: boole
 interface ArenaState {
     config: ArenaConfig;
     grid: Uint8Array;
-    player: WorldPoint & { hp: number; maxHp: number };
+    player: WorldPoint & { hp: number; maxHp: number; level: number; xp: number; xpNeed: number };
+    pendingLevels: number;
+    offer: { title: string; description: string }[];
     trial: TrialState;
     time: number;
     kills: number;
@@ -31,6 +33,8 @@ export const createArenaCombat = rules.createArenaCombat as (seed?: number) => {
     state: ArenaState;
     advance(seconds: number, x: number, y: number): void;
     resetClock(): void;
+    openUpgrade(): boolean;
+    chooseUpgrade(index: number): boolean;
 };
 
 export const gameRules = rules.gameRules as {

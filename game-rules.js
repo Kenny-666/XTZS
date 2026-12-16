@@ -247,7 +247,16 @@ const GameRules = (() => {
                  color:'#B7F5FF', r: 4, life: 1.1 };
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats };
+  function xpNeedOf(lv){
+    /* v0.19.3：前期便宜、后期陡，让开局两级来得快、后段自然收敛 */
+    /* v0.37：前 15 级保持原公式，16 级起叠立方惩罚项，配合每关一次广告免费升级，
+       让 169 次升级（全功法+全被动）落在第 61~63 关 */
+    const base = 4 + 13 * Math.pow(lv, 1.30);
+    const extra = lv > 15 ? 0.045 * Math.pow(lv - 15, 3) : 0;
+    return Math.round(base + extra);
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;

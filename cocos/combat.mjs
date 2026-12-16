@@ -1,18 +1,27 @@
 import rules from '../game-rules.js';
 
 const config = { TILE:44, COLS:80, ROWS:62 };
-const sword = rules.swordStats(1);
+
 const ACTIVE_CAP = 30;
 const TRIAL_TIME = 180;
+const UPGRADES = [
+    { id:'sword', title:'飞剑精进', description:'飞剑升一层', cap:14, weight:150 },
+    { id:'dmg', title:'灵力精纯', description:'伤害 +18%', cap:8, weight:95 },
+    { id:'cd', title:'丹田吐纳', description:'出招间隔 -13%', cap:8, weight:95 },
+    { id:'armor', title:'护体罡气', description:'受伤 -12%', cap:6, weight:95 },
+];
 
 export function createArenaCombat(seed = 42) {
     const grid = rules.buildArena(config, rules.randomStream(seed, 'map:1'));
     const rng = rules.randomStream(seed, 'combat:1');
-    const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0 };
+    const cardsRandom = rules.randomStream(seed,'cards');
+    const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0, level:1, xp:0, xpNeed:15, swordLevel:1 };
     const trial = rules.createSwordTrial(config, grid, player);
     const altar = { x:1782, y:1386 };
     const state = { config, grid, player, trial, altar, time:0, kills:0, hitstop:0,
-        enemies:[], projectiles:[], phase:'survive', notice:'' };
+        enemies:[], projectiles:[], phase:'survive', notice:'', pendingLevels:0, offer:[], score:0 };
+    const taken = { sword:1, dmg:0, cd:0, armor:0 };
+    let damageScale = 1, cooldownScale = 1, armorScale = 1;
     const clock = rules.createSimulationClock();
     let id = 0, spawnCd = 0, swordCd = 0, boss, exitStay = 0;
 
@@ -24,15 +33,27 @@ export function createArenaCombat(seed = 42) {
         return entity;
     }
     function shot(origin, angle, hostile) {
+        const sword = rules.swordStats(player.swordLevel);
         const speed = hostile ? 205 : sword.spd;
         state.projectiles.push({ x:origin.x,y:origin.y, vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
-            life:hostile ? 7 : sword.life, radius:hostile ? 10 : sword.r, hostile, hits:[] });
+            life:hostile ? 7 : sword.life, radius:hostile ? 10 : sword.r, damage:hostile ? 16 : sword.dmg*0.88*damageScale, pierce:sword.pierce, hostile, hits:[] });
     }
     function hurt(damage) {
         if(player.inv > 0) return;
-        player.hp = Math.max(0,player.hp - damage);
+        player.hp = Math.max(0,player.hp - damage*armorScale);
         player.inv = 0.6;
         if(!player.hp) state.phase = 'dead';
+    }
+    function rewardKill() {
+        state.kills++;
+        if(state.phase === 'elder') { state.score += 16; return; }
+        player.xp += 8;
+        while(player.xp >= player.xpNeed) {
+            player.xp -= player.xpNeed;
+            player.xpNeed = rules.xpNeedOf(++player.level);
+            player.hp = Math.min(player.maxHp,player.hp+8);
+            state.pendingLevels++;
+        }
     }
     function tick(dt, dx, dy) {
         if(state.phase === 'dead' || state.phase === 'clear') return;
@@ -67,7 +88,12 @@ export function createArenaCombat(seed = 42) {
         swordCd -= dt;
         if(swordCd <= 0) {
             const target = rules.nearestEnemy(state.enemies,player.x,player.y,310,null);
-            if(target) { shot(player,Math.atan2(target.y-player.y,target.x-player.x),false); swordCd = sword.cd; }
+            if(target) {
+                const sword = rules.swordStats(player.swordLevel);
+                const direction = Math.atan2(target.y-player.y,target.x-player.x);
+                for(let i=0;i<sword.count;i++) shot(player,direction+(i-(sword.count-1)/2)*0.16,false);
+                swordCd = sword.cd*cooldownScale;
+            }
             else swordCd = 0;
         }
         for(const enemy of state.enemies) {
@@ -102,16 +128,16 @@ export function createArenaCombat(seed = 42) {
             }
             if(b.hostile) {
                 if(rules.segDist2(x,y,b.x,b.y,player.x,player.y) < (b.radius+player.r)**2) {
-                    hurt(16); state.projectiles.splice(i,1);
+                    hurt(b.damage); state.projectiles.splice(i,1);
                     if(state.phase === 'dead') return;
                 }
                 continue;
             }
             for(const target of state.enemies) {
                 if(target.dead || b.hits.includes(target.id) || rules.segDist2(x,y,b.x,b.y,target.x,target.y) >= (b.radius+target.r)**2) continue;
-                b.hits.push(target.id); target.hp -= sword.dmg*0.88;
-                if(target.hp <= 0) { target.dead = true; state.kills++; }
-                if(b.hits.length > sword.pierce) { state.projectiles.splice(i,1); break; }
+                b.hits.push(target.id); target.hp -= b.damage;
+                if(target.hp <= 0) { target.dead = true; rewardKill(); }
+                if(b.hits.length > b.pierce) { state.projectiles.splice(i,1); break; }
             }
         }
         if(boss?.dead) {
@@ -124,8 +150,30 @@ export function createArenaCombat(seed = 42) {
     return {
         state,
         advance(seconds,x,y) {
+            if(state.offer.length) return;
             const length = Math.max(1,Math.hypot(x,y));
             clock.advance(seconds,state,dt => tick(dt,x/length,y/length));
+        },
+        openUpgrade() {
+            if(!state.pendingLevels || state.offer.length || !['survive','elder'].includes(state.phase)) return false;
+            state.offer = rules.drawWeighted(UPGRADES.filter(card => taken[card.id] < card.cap)
+                .map(card => ({ ...card, w:card.weight })),3,cardsRandom);
+            if(!state.offer.length) return false;
+            clock.reset();
+            return true;
+        },
+        chooseUpgrade(index) {
+            if(!Number.isInteger(index)) return false;
+            const card = state.offer[index];
+            if(!card) return false;
+            state.offer = [];
+            state.pendingLevels--;
+            taken[card.id]++;
+            if(card.id === 'sword') player.swordLevel++;
+            if(card.id === 'dmg') damageScale *= 1.18;
+            if(card.id === 'cd') cooldownScale *= 0.87;
+            if(card.id === 'armor') armorScale *= 0.88;
+            return true;
         },
         resetClock() { clock.reset(); },
     };
