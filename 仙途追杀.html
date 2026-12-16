@@ -169,6 +169,11 @@
     background:linear-gradient(90deg,#3FB6A8,rgba(63,182,168,0));}
   .st-tip{font-size:12px;line-height:2;color:#8FA3A9;letter-spacing:1px;}
   .start-col .btns{display:flex;flex-direction:column;gap:12px;margin-top:24px;}
+  .start-col .start-settings{display:flex;gap:8px;}
+  .start-col .start-settings .btn{flex:1;min-width:0;justify-content:center;padding:0 6px;white-space:nowrap;}
+  .start-col .trial-note{display:block;font-size:11px;letter-spacing:0;color:#ADC3C7;}
+  #stage.compact .overlay.start{overflow-y:auto;align-items:safe center;}
+  #stage.compact .start-col{min-width:min(208px,100%);}
   .st-copy{font-size:10px;letter-spacing:1px;color:#4E5F66;margin-top:16px;}
   /* 右侧剑阵装饰 */
   .st-art{position:absolute;right:5vw;top:50%;transform:translateY(-50%);
@@ -486,8 +491,11 @@
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
       <button type="button" class="btn secondary" id="btnContinueRun" hidden>继续上局</button>
-      <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
-      <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
+      <button type="button" class="btn secondary" id="btnSwordTrial"><span>玄剑宗试炼（2D）<small class="trial-note">单关 · 不影响战役存档</small></span></button>
+      <div class="start-settings">
+        <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
+        <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
+      </div>
     </div>
     <div class="st-copy"><span id="stageCountIntro"></span> · 方向不对点右下角 ⟳</div>
   </div>
@@ -1229,8 +1237,8 @@ const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
-const swordTrial = trialMode === 'sword' || (!trialMode && !['campaign','renderer','stage','balance','latehp','encounters','director','reinforcements'].some(key => pageOptions.has(key)));
-const animatedActors = pageOptions.get('motion') !== 'classic' && (swordTrial || pageOptions.get('motion') === 'actors');
+let swordTrial = trialMode === 'sword';
+const animatedActors = pageOptions.get('motion') !== 'classic';
 const heroMotion = ActorMotion.createHeroTracker();
 const actorTracker = ActorMotion.createTracker();
 const elderReleases = new WeakMap();
@@ -1909,7 +1917,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !swordTrial && !window.__dbg && !pageOptions.has('auto') && !pageOptions.has('trial') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
+  return !swordTrial && !window.__dbg && !pageOptions.has('auto') && (!pageOptions.has('trial') || trialMode === 'sword') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
 }
 function readCheckpoint(){
   if(!checkpointEnabled()) return null;
@@ -7813,10 +7821,15 @@ document.getElementById('btnPauseGraphics').addEventListener('click', function()
   resize();
 });
 syncGraphicsButton();
-document.getElementById('btnStart').addEventListener('click', function(){
+function chooseStartMode(isTrial){
+  swordTrial = isTrial;
   if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
   openPathPick();
-});
+}
+document.getElementById('btnStart').addEventListener('click', function(){ chooseStartMode(false); });
+const swordTrialButton = document.getElementById('btnSwordTrial');
+swordTrialButton.hidden = preview3dRequested;
+swordTrialButton.addEventListener('click', function(){ chooseStartMode(true); });
 document.getElementById('btnContinueRun').addEventListener('click', resumeCheckpoint);
 document.getElementById('btnSound').addEventListener('click', function(){
   const on = Sfx.toggle();

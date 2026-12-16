@@ -1321,11 +1321,33 @@ test('the standard and Maskoff number sets keep pressure and healing distinct', 
   assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 45; bossTotalHp()'));
 });
 
-test('Start opens the default 2D trial with paired weapons and leaves campaign storage untouched', () => {
-  let writes = 0;
-  const storage = { getItem(){ throw Error('trial must not read campaign saves'); }, setItem(){ writes++; }, removeItem(){ writes++; } };
-  const game = loadGame(42,'?seed=42',storage,false);
-  game.click('btnStart');
+test('Start opens the 63-stage campaign and uses its existing checkpoints', () => {
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value), removeItem:key => cells.delete(key) };
+  for (const search of ['', '?trial=sword']) {
+    const game = loadGame(42,search,storage,false);
+    game.click('btnStart');
+    game.click('pathCards',0);
+    assert.equal(game.CFG.stageCount,63);
+    assert.deepEqual({ ...game.evalGame('currentStageGoal()') },{ quota:1000,seconds:360 });
+    assert.equal(Object.keys(game.G.player.weapons).length,1);
+    assert.ok(!game.G.swordTrial);
+    game.stageClear();
+    game.click('btnNextStage');
+    const resumed = loadGame(42,'',storage,false);
+    assert.equal(resumed.visible('btnContinueRun'),true);
+    resumed.click('btnContinueRun');
+    assert.equal(resumed.G.stage,2);
+  }
+});
+
+test('the separate 2D trial button pairs weapons without accessing campaign storage', () => {
+  let reads = 0, writes = 0;
+  const storage = { getItem(){ reads++; return null; }, setItem(){ writes++; }, removeItem(){ writes++; } };
+  const game = loadGame(42,'',storage,false);
+  const menuReads = reads;
+  assert.equal(game.visible('btnSwordTrial'),true);
+  game.click('btnSwordTrial');
   assert.equal(game.G.state,'pick');
   game.evalGame("pickPath('sword')");
   assert.deepEqual({ ...game.G.player.weapons },{ sword:1,frost:1 });
@@ -1335,7 +1357,9 @@ test('Start opens the default 2D trial with paired weapons and leaves campaign s
   game.stageClear();
   game.click('btnNextStage');
   assert.equal(game.G.state,'pick');
+  assert.equal(reads,menuReads);
   assert.equal(writes,0);
+  assert.equal(loadGame(42,'?renderer=3d',undefined,false).visible('btnSwordTrial'),false);
 });
 
 test('sword trial nodes are reachable, exclusive, and widen only the next sword volley', () => {
@@ -1432,7 +1456,11 @@ const swordTrialRun = campaignMode === 'sword-trial';
 const campaignVariant = extendedCampaign && campaignMode !== 'all' ? campaignMode : 'default';
 // The long Canvas bot is opt-in; the short trial remains a separate CI case.
 test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !(swordTrialRun || extendedCampaign) }, () => {
-  const game = loadGame(42, swordTrialRun ? '' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '?campaign=1');
+  const game = loadGame(42, swordTrialRun ? '?seed=42' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '?campaign=1', undefined, !swordTrialRun);
+  if(swordTrialRun){
+    game.click('btnSwordTrial');
+    game.evalGame("pickPath('sword')");
+  }
   const g = game.G;
   const clears = [];
   const lastStage = swordTrialRun ? 1 : extendedCampaign ? game.CFG.stageCount : 6;
