@@ -124,10 +124,6 @@
   .card.up{background:#12241F;box-shadow:inset 0 0 0 2px #3FB6A8;}
   .card.new{background:#201A33;box-shadow:inset 0 0 0 2px #8B5CF6;}
   .card.pas{background:#221D12;box-shadow:inset 0 0 0 2px #E8C46A;}
-  #comboTxt{position:fixed;left:50%;top:13%;transform:translateX(-50%);z-index:40;pointer-events:none;
-    font-size:30px;letter-spacing:3px;font-weight:700;color:#FFD98A;
-    text-shadow:0 0 12px rgba(240,180,41,0.65),0 2px 6px rgba(0,0,0,0.8);}
-  #comboTxt.hidden{display:none;}
   .card.break{background:#2B2410;box-shadow:inset 0 0 0 2px #F0B429,0 0 24px rgba(240,180,41,0.22);}
   .card.break .c-name{color:#FFD98A;}
   .card.break .badge{box-shadow:inset 0 0 0 4px #F0B429;}
@@ -557,8 +553,6 @@
 </div>
 
 <!-- 升级 -->
-<div id="comboTxt" class="hidden"></div>
-
 <div id="levelOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="强化">
   <div class="panel p-level">
     <div class="p-tag" id="lvTag">修为突破</div>
@@ -4969,6 +4963,53 @@ function dpsTick(dt){
 }
 function dpsOf(school){ return (G.dps && G.dps.smooth && G.dps.smooth[school]) || 0; }
 
+/* v0.44：连杀改成左侧墨印徽记——小圆环 + 数字，取代原来屏幕中央的大字 */
+function drawComboBadge(){
+  if(G.state !== 'playing' || !G.player || G.combo < 3) return;
+  const fade = Math.min(1, G.comboT / 0.7);
+  const tier = G.combo >= 50 ? 3 : G.combo >= 25 ? 2 : G.combo >= 10 ? 1 : 0;
+  const col = ['#E8C46A', '#FFD98A', '#FFB15A', '#FF7A5E'][tier];
+  const R = 22 + Math.min(6, G.combo * 0.09);
+  const cx = 22 + R, cy = Math.max(vh * 0.21, 152) + R + 4;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  /* 墨底 */
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(8,12,16,.55)'; ctx.fill();
+  /* 底环 */
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = 'rgba(140,160,170,.26)';
+  ctx.beginPath(); ctx.arc(cx, cy, R - 1.4, 0, Math.PI * 2); ctx.stroke();
+  /* 剩余连杀时间弧 */
+  const frac = Math.max(0, Math.min(1, G.comboT / 1.5));
+  ctx.strokeStyle = col;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, R - 1.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
+  /* 廿五连以上：外圈慢转短弧 */
+  if(tier >= 2){
+    ctx.strokeStyle = hexA(col, 0.62);
+    ctx.lineWidth = 1.8;
+    for(let i = 0; i < 6; i++){
+      const a0 = (G.time || 0) * 0.9 + i * Math.PI / 3;
+      ctx.beginPath(); ctx.arc(cx, cy, R + 6, a0, a0 + Math.PI / 7); ctx.stroke();
+    }
+  }
+  /* 数字 */
+  const n = String(G.combo);
+  ctx.font = '800 ' + Math.round(R * (n.length > 2 ? 0.72 : 0.88)) + 'px system-ui, -apple-system, sans-serif';
+  ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 3;
+  ctx.strokeText(n, cx, cy + 1);
+  ctx.fillStyle = col;
+  ctx.fillText(n, cx, cy + 1);
+  /* 小字 */
+  ctx.font = '600 9px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = 'rgba(214,232,240,.6)';
+  ctx.fillText('连斩', cx, cy + R + (tier >= 2 ? 16 : 9));
+  ctx.restore();
+}
+
 function drawDpsPanel(){
   if(G.state !== 'playing' || !G.player) return;
   dpsInit();
@@ -4980,49 +5021,52 @@ function drawDpsPanel(){
   }
   if(!rows.length) return;
   const maxV = Math.max(1, G.dps.peak || 1);
-  const BW = 150, BH = 15, GAP = 8;
-  const x0 = 18, y0 = Math.max(vh * 0.40, 190);
+  const narrow = vw < 520;
+  const BW = narrow ? 108 : 150, BH = narrow ? 12 : 15, GAP = narrow ? 5 : 8;
+  const x0 = vw - 18 - BW, y0 = Math.max(vh * 0.21, 152);   /* v0.44：贴右边缘，压在时钟下方、升级按钮上方 */
   ctx.save();
   ctx.textBaseline = 'middle';
-  /* 标题 */
+  /* 标题贴条右端，合计贴数值列 */
   ctx.font = '700 11px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(190,214,228,.62)';
-  ctx.fillText('功法 DPS', x0, y0 - 14);
+  ctx.fillText('功法 DPS', x0 + BW, y0 - 14);
   let total = 0;
   for(const r of rows) total += r.v;
-  ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(226,240,248,.9)';
-  ctx.fillText('合计 ' + Math.round(total) + '/s', x0 + BW + 46, y0 - 14);
+  ctx.fillText('合计 ' + Math.round(total) + '/s', x0 - 14, y0 - 14);
   for(let i = 0; i < rows.length; i++){
     const r = rows[i], y = y0 + i * (BH + GAP);
     const ratio = Math.min(1, r.v / maxV);
     ctx.fillStyle = 'rgba(6,10,14,.66)';
     roundRectPath(x0, y, BW, BH, 4); ctx.fill();
     if(ratio > 0.004){
-      const g = ctx.createLinearGradient(x0, 0, x0 + BW * ratio, 0);
-      g.addColorStop(0, hexA(r.c, 0.40));
-      g.addColorStop(1, hexA(r.c, 0.98));
+      /* 条形从右往左生长，贴边更稳 */
+      const bw = Math.max(4, BW * ratio);
+      const g = ctx.createLinearGradient(x0 + BW, 0, x0 + BW - bw, 0);
+      g.addColorStop(0, hexA(r.c, 0.98));
+      g.addColorStop(1, hexA(r.c, 0.40));
       ctx.fillStyle = g;
-      roundRectPath(x0, y, Math.max(4, BW * ratio), BH, 4); ctx.fill();
+      roundRectPath(x0 + BW - bw, y, bw, BH, 4); ctx.fill();
       ctx.strokeStyle = hexA(r.c, 0.9); ctx.lineWidth = 1;
-      roundRectPath(x0, y, Math.max(4, BW * ratio), BH, 4); ctx.stroke();
+      roundRectPath(x0 + BW - bw, y, bw, BH, 4); ctx.stroke();
     }
-    /* 名称（条内左）+ 数值（条外右） */
-    ctx.font = '700 12px system-ui, -apple-system, sans-serif';
+    /* 名称在条内左端 */
+    ctx.font = '700 ' + (narrow ? 10 : 12) + 'px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'left';
     const nm = (WDEF[r.k] && WDEF[r.k].name) || r.k;
-    ctx.fillStyle = 'rgba(6,12,16,.85)';
-    ctx.fillText(nm, x0 + 5, y + BH / 2 + 0.5);
+    ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
+    ctx.strokeText(nm, x0 + (narrow ? 6 : 8), y + BH / 2 + 0.5);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(nm, x0 + 5, y + BH / 2 + 0.5);
-    ctx.font = '700 13px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
+    ctx.fillText(nm, x0 + 8, y + BH / 2 + 0.5);
+    /* 数值在条左侧，右对齐成一列 */
+    ctx.font = '700 ' + (narrow ? 11 : 13) + 'px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'right';
     const txt = Math.round(r.v).toLocaleString() + '/s';
-    ctx.strokeText(txt, x0 + BW + 8, y + BH / 2 + 0.5);
+    ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
+    ctx.strokeText(txt, x0 - 14, y + BH / 2 + 0.5);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(txt, x0 + BW + 8, y + BH / 2 + 0.5);
+    ctx.fillText(txt, x0 - 14, y + BH / 2 + 0.5);
   }
   ctx.restore();
 }
@@ -7623,18 +7667,8 @@ function drawIceOn(z, in3d){
   }
   /* v0.35：取消全屏白闪与元素色闪（太晃眼），只保留受伤时的边缘红晕 */
 
-  /* 连杀计数 */
-  {
-    const el = document.getElementById('comboTxt');
-    if(el){
-      if(G.combo >= 3){
-        if(el.className === 'hidden') el.className = '';
-        el.textContent = '连杀 ×' + G.combo + (G.combo >= 50 ? '  杀气冲霄' : '');
-        el.style.opacity = String(Math.min(1, G.comboT / 0.7));
-        el.style.transform = 'translateX(-50%) scale(' + (1 + Math.min(0.22, G.combo * 0.003)).toFixed(3) + ')';
-      } else if(el.className !== 'hidden'){ el.className = 'hidden'; }
-    }
-  }
+  /* 连杀徽记（v0.44：左侧墨印，替代原来中央的大字） */
+  drawComboBadge();
 
   drawDpsPanel();
   drawJoy();
