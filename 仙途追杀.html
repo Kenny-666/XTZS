@@ -444,14 +444,12 @@
       <rect x="0" y="0" width="160" height="44" rx="12" fill="#121A1F" fill-opacity=".85" stroke="#3A4A50" stroke-width="2"/>
       <use href="#i-skull" x="14" y="12" width="20" height="20"/>
       <text class="scv" id="scoreTxt" x="44" y="29">0</text>
-      <text class="dim" id="killTxt" x="160" y="64" text-anchor="end">斩杀 0</text>
-    </g>
+      </g>
 
     <!-- 关卡进度 -->
     <!-- 时间与难度 -->
     <g id="clockG" transform="translate(1096,104)">
       <text class="dim" id="clockTxt" x="0" y="0">00:00</text>
-      <text class="dim" id="diffTxt" x="0" y="16">难度 1.00</text>
     </g>
 
     <g id="distG" transform="translate(450,686)">
@@ -3269,6 +3267,13 @@ function update(dt){
     G.comboT -= dt;
     if(G.comboT <= 0){ G.combo = 0; G.comboTier = 0; }
   }
+  if(G.healT > 0){
+    G.healT -= dt;
+    if(G.healT <= 0){
+      if(G.healAcc >= 0.5) pushPlayerText('+' + Math.round(G.healAcc), '#77EBA0', 22);
+      G.healAcc = 0;
+    }
+  }
   for(let i = G.texts.length - 1; i >= 0; i--){
     const tx = G.texts[i];
     tx.t += dt;
@@ -3861,10 +3866,24 @@ function updateSpawning(dt){
   if(!G.bossSpawned && tsec > 155 && !G.hordeDone['c']){ G.hordeDone['c'] = true; horde(50, '血月将至'); }
 }
 
+/* v0.46：主角身上的增减血飘字 */
+function pushPlayerText(txt, col, size){
+  if(!G.player) return;
+  if(G.texts.length > 96) G.texts.shift();
+  G.texts.push({
+    x: G.player.x + (visualRandom() - 0.5) * 30,
+    y: G.player.y - 70,
+    vx: (visualRandom() - 0.5) * 18,
+    txt: txt, t: 0, ttl: 0.85, c: col, sz: size || 18, player: true
+  });
+}
+
 function healPlayer(amount){
   const p = G.player;
   const restored = Math.max(0, Math.min(amount, p.maxHp - p.hp));
   p.hp += restored;
+  /* v0.46：回血飘字先在 0.4 秒窗口里攒着，避免每帧刷屏 */
+  if(restored > 0){ G.healAcc = (G.healAcc || 0) + restored; if(!(G.healT > 0)) G.healT = 0.4; }
   if(G.stageReport) G.stageReport.healed += restored;
 }
 
@@ -3875,6 +3894,7 @@ function hurtPlayer(dmg, source){
   const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
   if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
   p.hp -= lost;
+  pushPlayerText('-' + Math.max(1, Math.round(lost)), '#FF7A66', 24);
   dirOnHurt(lost, p.maxHp);
   p.inv = 0.70;
   G.shake = 7; G.hitFlash = 0.6;
@@ -5010,6 +5030,68 @@ function drawComboBadge(){
   ctx.restore();
 }
 
+/* v0.46：屏幕下方的状态属性栏——只列有实际加成的项，窄屏自动换行 */
+function drawStatBar(){
+  if(G.state !== 'playing' || !G.player) return;
+  const p = G.player, m = G.mods || {};
+  const items = [{ k:'气血', v:Math.ceil(Math.max(0, p.hp)) + '/' + p.maxHp, c:'#FF9C8A' }];
+  const arm = 1 - (m.armor || 1);
+  if(arm > 0.002) items.push({ k:'罡气', v:'-' + Math.round(arm * 100) + '%', c:'#8FD8FF' });
+  if((m.dmg || 1) > 1.002) items.push({ k:'伤害', v:'+' + Math.round(((m.dmg || 1) - 1) * 100) + '%', c:'#FFD98A' });
+  if((m.cd || 1) < 0.998) items.push({ k:'攻速', v:'+' + Math.round((1 / (m.cd || 1) - 1) * 100) + '%', c:'#B9F5D0' });
+  if((m.move || 1) > 1.002) items.push({ k:'身法', v:'+' + Math.round(((m.move || 1) - 1) * 100) + '%', c:'#C4B5FD' });
+  if((m.xp || 1) > 1.002) items.push({ k:'悟性', v:'+' + Math.round(((m.xp || 1) - 1) * 100) + '%', c:'#9FE8D8' });
+  if((m.pierce || 0) > 0) items.push({ k:'破罡', v:'+' + Math.round(m.pierce), c:'#FFB15A' });
+  if((m.regen || 0) > 0) items.push({ k:'回春', v:'+' + (Math.round(m.regen * 10) / 10) + '/s', c:'#8CF0B0' });
+
+  const small = vw < 520;
+  const fs = small ? 10 : 11, padX = small ? 6 : 9, gap = small ? 6 : 9, h = small ? 16 : 18;
+  const maxW = vw - (small ? 28 : 60);
+  ctx.save();
+  ctx.font = '600 ' + fs + 'px system-ui, -apple-system, sans-serif';
+  ctx.textBaseline = 'middle';
+  /* 量宽兜底：测试环境的 canvas mock 可能没有 measureText */
+  const mw = (t) => {
+    try { const r = ctx.measureText(t); if(r && typeof r.width === 'number') return r.width; } catch(e){}
+    return String(t).length * fs * 0.62;
+  };
+  /* 先量宽，按行打包 */
+  const rows = []; let row = [], rowW = 0;
+  for(const it of items){
+    const w = mw(it.k + ' ' + it.v) + padX * 2 + gap;
+    if(row.length && rowW + w > maxW){ rows.push({ items: row, w: rowW - gap }); row = []; rowW = 0; }
+    row.push({ it: it, w: w }); rowW += w;
+  }
+  if(row.length) rows.push({ items: row, w: rowW - gap });
+  if(rows.length > 2){ rows.length = 2; }
+
+  const rowH = h + 4, blockH = rows.length * rowH + 6;
+  const baseY = vh - (small ? 150 : 100), topY = baseY - blockH + 10 + h / 2;
+  const boxW = Math.max(...rows.map(r => r.w)) + 22;
+  const x0 = (vw - boxW) / 2;
+  /* 底板 */
+  ctx.fillStyle = 'rgba(6,10,14,.52)';
+  roundRectPath(x0, baseY - blockH + 4, boxW, blockH, blockH / 2 > 10 ? 10 : blockH / 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,146,158,.22)'; ctx.lineWidth = 1;
+  roundRectPath(x0, baseY - blockH + 4, boxW, blockH, blockH / 2 > 10 ? 10 : blockH / 2); ctx.stroke();
+  /* 逐行绘制 */
+  rows.forEach((r, ri) => {
+    let x = (vw - r.w) / 2;
+    const y = topY + ri * rowH;
+    for(const cell of r.items){
+      const it = cell.it;
+      const kw = mw(it.k);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = hexA(it.c, 0.85);
+      ctx.fillText(it.k, x, y);
+      ctx.fillStyle = '#F2F8FB';
+      ctx.fillText(it.v, x + kw + 4, y);
+      x += cell.w;
+    }
+  });
+  ctx.restore();
+}
+
 function drawDpsPanel(){
   if(G.state !== 'playing' || !G.player) return;
   dpsInit();
@@ -5945,7 +6027,6 @@ function syncHud(dt){
     hudEl('xpFill').setAttribute('width', 236 * Math.max(0, Math.min(1, p.xp / p.xpNeed)));
   }
   if(G.score !== HUD_STATE.score){ HUD_STATE.score = G.score; hudEl('scoreTxt').textContent = G.score; }
-  if(G.kills !== HUD_STATE.kills){ HUD_STATE.kills = G.kills; hudEl('killTxt').textContent = '斩杀 ' + G.kills; }
   const lvTxt = cultName(p.level) + ' · ' + p.level;
   if(lvTxt !== HUD_STATE.lv){ HUD_STATE.lv = lvTxt; hudEl('lvBadge').textContent = lvTxt; }
   const parts = [];
@@ -5964,8 +6045,6 @@ function syncHud(dt){
     cel.textContent = cTxt;
     cel.setAttribute('fill', secs > 90 ? '#E8C46A' : '#7A8B90');
   }
-  const dTxt = '难度 ' + dk2.toFixed(2);
-  if(dTxt !== HUD_STATE.diff){ HUD_STATE.diff = dTxt; hudEl('diffTxt').textContent = dTxt; }
 
   const s = G.sect || SECTS[0];
   const stTxt = G.endless ? '无尽第 ' + G.endless.wave + ' 波 · ' + s.name : '第 ' + G.stage + ' 关 · ' + s.name;
@@ -7638,6 +7717,11 @@ function drawIceOn(z, in3d){
     ctx.textAlign = 'center';
     ctx.fillStyle = tx.c;
     ctx.shadowColor = 'rgba(0,0,0,0.75)'; ctx.shadowBlur = 7;
+    if(tx.player){
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(8,10,14,0.85)';
+      ctx.strokeText(tx.txt, tx.x, tx.y);
+    }
     if(tx.crit){
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(120,60,0,0.85)';
@@ -7679,6 +7763,7 @@ function drawIceOn(z, in3d){
   drawComboBadge();
 
   drawDpsPanel();
+  drawStatBar();
   drawJoy();
   drawDirHud();
 }
