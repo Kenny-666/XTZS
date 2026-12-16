@@ -1357,8 +1357,10 @@ const WDEF = {
   sword: {
     name:'飞剑', tag:'御剑', color:'#7CE7FF',
     stats:function(lv){
-      return { cd: Math.max(0.13, 0.36 - 0.035 * (lv - 1)), dmg: 26 + 7 * (lv - 1), spd: 880,
-               pierce: 3 + Math.floor(lv / 3), count: 1 + Math.floor(lv / 4), spread: 0.06,
+      /* v0.39：飞剑 DPS 下调——冷却拉长、每次剑数减少、单剑伤害再降一档，
+         保留穿透直伤的定位（理想全命中仍是五派最高），不再碾压其他门派 */
+      return { cd: Math.max(0.26, 0.52 - 0.028 * (lv - 1)), dmg: 26 + 4 * (lv - 1), spd: 880,
+               pierce: 3 + Math.floor(lv / 3), count: 1 + Math.floor(lv / 5), spread: 0.06,
                color:'#B7F5FF', r: 4, life: 1.1 };
     }
   },
@@ -3789,21 +3791,21 @@ function castChain(st){
     pts.push({ x: z.x, y: z.y });
     hits.push({ x: z.x, y: z.y, r: z.r });
     const hitDmg = st.dmg * schoolDamage('thunder') * (bB('thunder') === 'th_king' ? 1 + 0.08 * i : 1);
-    damageZombie(z, hitDmg, 0, 0, '#C4B5FD', 'thunder');
+    damageZombie(z, hitDmg, 0, 0, '#D9D5C8', 'thunder');
     /* 感电：命中有几率挂易伤 */
     if(G.mods.electrify > 0 && runRandom() < 0.08 + G.mods.electrify) z.ampT = 1.5;
     /* 小成·落雷 */
-    if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * schoolDamage('thunder'), '#C4B5FD', 'thunder');
+    if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * schoolDamage('thunder'), '#D9D5C8', 'thunder');
     /* 混修·焚雷 / 霜雷 / 雷罡震 */
     if(false){ z.burn = Math.max(z.burn, 2 + G.mods.burntime); z.burnDmg = Math.max(z.burnDmg, st.dmg * (false ? 0.45 : 0.25) * (1 + G.mods.burnmul)); }
     if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
-    if(false){ const fx = false; reactAoE(z.x, z.y, fx ? 70 : 45, st.dmg * (fx ? 0.55 : 0.35) * G.mods.dmg, '#E9DCFF'); }
-    addParticles(z.x, z.y, 5 + Math.round(12 * k), '#C4B5FD', 130 + 90 * k, 2 + 0.9 * k);
-    FX.burst(z.x, z.y, '#C4B5FD', 0.45 + 0.5 * k);
-    if(i === 0) FX.pillar(z.x, z.y, 210 + 90 * k, '#EEE7FF', 12 + 10 * k);
-    G.impacts.push({ x:z.x, y:z.y - z.r * 0.3, c:'#E9DCFF', r:1.3 + 1.2 * k, t:0, ttl:0.22 });
+    if(false){ const fx = false; reactAoE(z.x, z.y, fx ? 70 : 45, st.dmg * (fx ? 0.55 : 0.35) * G.mods.dmg, '#EDEAE0'); }
+    addParticles(z.x, z.y, 5 + Math.round(12 * k), '#1A1A18', 130 + 90 * k, 2 + 0.9 * k);
+    FX.burst(z.x, z.y, '#141412', 0.45 + 0.5 * k);
+    if(i === 0) FX.pillar(z.x, z.y, 210 + 90 * k, '#F7F5EE', 12 + 10 * k);
+    G.impacts.push({ x:z.x, y:z.y - z.r * 0.3, c:'#EDEAE0', r:1.3 + 1.2 * k, t:0, ttl:0.22 });
     /* 高等级：落点炸开一圈电域（只给前 1~2 个落点，避免叠成一片） */
-    if(k > 0.34 && i < (k > 0.6 ? 2 : 1) && G.novae.length < 6) G.novae.push({ x:z.x, y:z.y, r:28 + 24 * k, t:0, c:'#C4B5FD' });
+    if(k > 0.34 && i < (k > 0.6 ? 2 : 1) && G.novae.length < 6) G.novae.push({ x:z.x, y:z.y, r:28 + 24 * k, t:0, c:'#141412' });
     from = z;
   }
   /* 雷池：末端留一片持续电域 */
@@ -3819,12 +3821,9 @@ function castChain(st){
   if(pts.length > 1){
     G.bolts.push({ pts: pts, ttl: 0.2 + 0.1 * k, t: 0, k: k, hits: hits.slice(0, 1 + Math.round(2 * k)) });
     G.shake = Math.max(G.shake, 2 + 5 * k);
-    /* v0.21：整条链亮一次全屏，链够长就砸出地裂 */
-    G.fxFlashC = '#C4B5FD';
-    G.fxFlash = Math.max(G.fxFlash, 0.16 + 0.26 * k);
-    G.fxLines = Math.max(G.fxLines, 0.4 + 0.6 * k);
-    FX.ring(p.x, p.y, 40 + 22 * k, '#E9DCFF', { ttl:0.34, w:0.9, fill:false });
-    if(pts.length > 3) FX.crack(pts[pts.length - 1].x, pts[pts.length - 1].y, 40 + 34 * k, '#C4B5FD', 7);
+    /* v0.39：水墨雷取消全屏闪光，只在链上做局部提亮（用户明确要求不要满屏闪） */
+    FX.ring(p.x, p.y, 40 + 22 * k, '#EDEAE0', { ttl:0.52, w:0.9, fill:false });
+    if(pts.length > 3) FX.crack(pts[pts.length - 1].x, pts[pts.length - 1].y, 40 + 34 * k, '#141412', 7);
   }
   Sfx.hit();
 }
@@ -4701,7 +4700,7 @@ function killZombie(z, idx){
   /* 突破：焚雷——被烧死的敌人再引一道雷 */
   if(false && z.burn > 0 && G.zombies.length){
     const t = nearestZombie(z.x, z.y, 280, []);
-    if(t){ damageZombie(t, (false ? 40 : 26) * G.mods.dmg, 0, 0, '#C4B5FD'); G.bolts.push({ pts:[{x:z.x,y:z.y},{x:t.x,y:t.y}], ttl:0.18, t:0, k:0.6, hits:[] }); }
+    if(t){ damageZombie(t, (false ? 40 : 26) * G.mods.dmg, 0, 0, '#D9D5C8'); G.bolts.push({ pts:[{x:z.x,y:z.y},{x:t.x,y:t.y}], ttl:0.18, t:0, k:0.6, hits:[] }); }
   }
   /* 突破：赤阳焚天——烧死的引爆点燃周围 */
   if(bB('talisman') === 'fu_sun' && z.burn > 0){
@@ -5067,7 +5066,7 @@ function openBreakPick(bk){
   pendingCards = [];
   /* v0.21：突破演出——角色脚下升起本门法阵与光柱 */
   if(p){
-    const WC = { thunder:'#C4B5FD', talisman:'#FF8A4C', frost:'#BFEAFF', qi:'#F0A6FF', sword:'#B7F5FF' };
+    const WC = { thunder:'#D9D5C8', talisman:'#FF8A4C', frost:'#BFEAFF', qi:'#F0A6FF', sword:'#B7F5FF' };
     const wc = WC[bk.w] || '#FDE68A';
     FX.rune(p.x, p.y, 150, wc, 2.4, bk.w === 'sword' ? 4 : 6);
     FX.pillar(p.x, p.y, 340, wc, 26, { ttl:1.3 });
@@ -5738,7 +5737,7 @@ function drawEnemyStatus(z, H){
     }
   }
   if(z.ampT > 0){
-    ctx.strokeStyle = 'rgba(196,181,253,0.9)';
+    ctx.strokeStyle = 'rgba(152,148,138,0.9)';
     ctx.lineWidth = 1.4;
     for(let e = 0; e < 2; e++){
       let px = z.x + (visualRandom() - 0.5) * z.r, py = z.y - z.r * 1.05;
@@ -6363,10 +6362,12 @@ function draw(){
       const fade = 1 - zn.t / zn.ttl;
       if(zn.kind === 'bolt'){
         const pulse = 0.5 + Math.sin((zn.t * 18) % 6.28) * 0.35;
-        ctx.fillStyle = 'rgba(196,181,253,' + (0.16 * fade * pulse) + ')';
+        ctx.fillStyle = 'rgba(250,248,240,' + (0.12 * fade * pulse) + ')';
         ctx.beginPath(); ctx.arc(zn.x, zn.y, zn.r, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(233,220,255,' + (0.55 * fade) + ')';
-        ctx.lineWidth = 2; ctx.stroke();
+        ctx.strokeStyle = 'rgba(18,18,16,' + (0.62 * fade) + ')';
+        ctx.lineWidth = 2.2; ctx.stroke();
+        ctx.strokeStyle = 'rgba(250,248,240,' + (0.5 * fade) + ')';
+        ctx.lineWidth = 4.4; ctx.stroke();
       } else if(zn.kind === 'fire'){
         const pulse = 0.6 + Math.sin((zn.t * 14) % 6.28) * 0.3;
         ctx.fillStyle = 'rgba(255,138,76,' + (0.26 * fade * pulse) + ')';
@@ -6856,40 +6857,59 @@ function drawIceOn(z, in3d){
         p3.lineTo(a1.x + (b1.x - a1.x) * t + jx * 0.55 - 4, a1.y + (b1.y - a1.y) * t + jy * 0.55 + 3);
       }
     }
+    /* v0.39.1：黑电——先在落点铺一片「宣纸」，再让墨线落上去。
+       深底上纯黑会看不见，所以黑电的辨认完全靠这层纸白托底。 */
+    for(let j = 0; j < bo.pts.length; j++){
+      const pt = bo.pts[j];
+      const R = (50 + 32 * k) * (0.8 + 0.2 * al);
+      const g = ctx.createRadialGradient(pt.x, pt.y, 2, pt.x, pt.y, R);
+      g.addColorStop(0, 'rgba(250,248,240,' + (0.30 * al) + ')');
+      g.addColorStop(0.45, 'rgba(244,241,232,' + (0.14 * al) + ')');
+      g.addColorStop(1, 'rgba(238,234,224,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, R, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    /* 外辉：宽而淡，负责「照亮」*/
-    ctx.strokeStyle = 'rgba(150,120,255,' + (al * (0.20 + 0.14 * k)) + ')';
-    ctx.lineWidth = 16 + 12 * k; ctx.stroke(p2);
-    /* 主体：两层紫 */
-    ctx.strokeStyle = 'rgba(178,152,255,' + (al * (0.62 + 0.2 * k)) + ')';
-    ctx.lineWidth = 5.2 + 3.4 * k; ctx.stroke(p2);
-    /* 第二股错位电弧，让电流有「缠绕」的体积感 */
-    ctx.strokeStyle = 'rgba(214,196,255,' + (al * 0.5) + ')';
-    ctx.lineWidth = 1.8 + 1.2 * k; ctx.stroke(p3);
-    /* 白核 */
-    ctx.strokeStyle = 'rgba(255,255,255,' + (al * 0.95) + ')';
-    ctx.lineWidth = 1.7 + 1.1 * k; ctx.stroke(p2);
-    /* 分叉电弧：等级越高条数越多 */
+    const BW = 7.8 + 4.4 * k;          /* 墨线主体宽度 */
+    /* 纸晕：只做很薄一层，避免整条链发白 */
+    ctx.strokeStyle = 'rgba(246,243,235,' + (al * (0.10 + 0.05 * k)) + ')';
+    ctx.lineWidth = BW + 6 + 4 * k; ctx.stroke(p2);
+    /* 留白勾边：贴着墨线的一道细白，像墨迹把纸纤维顶开 */
+    ctx.strokeStyle = 'rgba(252,250,244,' + (al * (0.62 + 0.20 * k)) + ')';
+    ctx.lineWidth = BW + 3.4 + 2.0 * k; ctx.stroke(p2);
+    /* 墨线本体：粗、实、纯黑 */
+    ctx.strokeStyle = 'rgba(6,6,5,' + Math.min(1, al * 1.9) + ')';
+    ctx.lineWidth = BW; ctx.stroke(p2);
+    /* 第二股错位墨线：飞白，比主线细、断开感更强 */
+    ctx.strokeStyle = 'rgba(14,14,12,' + (al * 0.70) + ')';
+    ctx.lineWidth = 2.2 + 1.6 * k; ctx.stroke(p3);
+    /* 分叉：白勾边 + 黑笔锋 */
     if(al > 0.45){
-      const forks = 1 + Math.round(2.5 * k);
-      ctx.strokeStyle = 'rgba(233,220,255,' + (al * 0.5) + ')';
-      ctx.lineWidth = 1.4 + 0.7 * k; ctx.lineCap = 'round';
+      const forks = 1 + Math.round(1.7 * k);
+      const paths = [];
       for(let j = 0; j < bo.pts.length - 1; j++){
         const a1 = bo.pts[j], b1 = bo.pts[j + 1];
         for(let f = 0; f < forks; f++){
           const tt = 0.25 + 0.5 * visualRandom();
           const mx = a1.x + (b1.x - a1.x) * tt, my = a1.y + (b1.y - a1.y) * tt;
           const ang = Math.atan2(b1.y - a1.y, b1.x - a1.x) + (visualRandom() - 0.5) * 2.2;
-          const L2 = (15 + visualRandom() * 13) * (1 + 0.5 * k);
-          ctx.beginPath();
-          ctx.moveTo(mx, my);
-          ctx.lineTo(mx + Math.cos(ang) * L2 * 0.6, my + Math.sin(ang) * L2 * 0.6);
-          ctx.lineTo(mx + Math.cos(ang + 0.5) * L2, my + Math.sin(ang + 0.5) * L2);
-          ctx.stroke();
+          const L2 = (22 + visualRandom() * 18) * (1 + 0.55 * k);
+          const fp = new Path2D();
+          fp.moveTo(mx, my);
+          fp.lineTo(mx + Math.cos(ang) * L2 * 0.6, my + Math.sin(ang) * L2 * 0.6);
+          fp.lineTo(mx + Math.cos(ang + 0.5) * L2, my + Math.sin(ang + 0.5) * L2);
+          paths.push(fp);
         }
       }
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(250,248,240,' + (al * 0.52) + ')';
+      ctx.lineWidth = 6.2 + 2.6 * k;
+      for(const fp of paths) ctx.stroke(fp);
+      ctx.strokeStyle = 'rgba(8,8,6,' + Math.min(1, al * 1.9) + ')';
+      ctx.lineWidth = 3.6 + 1.8 * k;
+      for(const fp of paths) ctx.stroke(fp);
     }
-    /* 高等级：命中点天降雷柱 */
+    /* 高等级：命中点天降墨柱 */
     if(k > 0.62 && al > 0.55 && bo.hits){
       for(let j = 0; j < bo.hits.length; j++){
         const h = bo.hits[j];
@@ -6903,23 +6923,37 @@ function drawIceOn(z, in3d){
           const xx = h.x + (m === steps ? 0 : (visualRandom() - 0.5) * (26 + 16 * k));
           col.lineTo(xx, yy);
         }
-        ctx.strokeStyle = 'rgba(196,181,253,' + (al * 0.5) + ')';
-        ctx.lineWidth = 9 + 7 * k; ctx.stroke(col);
-        ctx.strokeStyle = 'rgba(255,255,255,' + (al * 0.85) + ')';
-        ctx.lineWidth = 2.2 + 1.6 * k; ctx.stroke(col);
-        /* 落地电芒 */
-        ctx.fillStyle = 'rgba(233,220,255,' + (al * 0.5) + ')';
-        ctx.beginPath(); ctx.ellipse(h.x, h.y, (16 + 12 * k) * al, (7 + 5 * k) * al, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(250,248,240,' + (al * 0.6) + ')';
+        ctx.lineWidth = 10 + 5 * k; ctx.stroke(col);
+        ctx.strokeStyle = 'rgba(8,8,6,' + al + ')';
+        ctx.lineWidth = 6.0 + 3.4 * k; ctx.stroke(col);
+        /* 落地墨迹：椭圆墨块，边缘额外压一圈白 */
+        ctx.fillStyle = 'rgba(248,246,238,' + (al * 0.34) + ')';
+        ctx.beginPath(); ctx.ellipse(h.x, h.y, (20 + 14 * k) * al, (9 + 6 * k) * al, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(14,14,12,' + (al * 0.72) + ')';
+        ctx.beginPath(); ctx.ellipse(h.x, h.y, (11 + 8 * k) * al, (5 + 4 * k) * al, 0, 0, Math.PI * 2); ctx.fill();
       }
     }
+    /* 落点：墨点 + 飞白碎点 */
     for(let j = 0; j < bo.pts.length; j++){
       const pt = bo.pts[j];
-      ctx.fillStyle = 'rgba(196,181,253,' + (al * 0.16) + ')';
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, (16 + 12 * k) * al, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(233,220,255,' + (al * 0.8) + ')';
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, (5 + 4 * k) * al + 1.4, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,' + (al * 0.7) + ')';
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, (2.2 + 1.6 * k) * al + 0.6, 0, Math.PI * 2); ctx.fill();
+      const rr = (5.0 + 3.0 * k) * al + 2.2;
+      /* 落点墨圈：外圈留白 + 黑环，即使被敌人压住也看得出是墨 */
+      ctx.strokeStyle = 'rgba(250,248,242,' + (al * 0.55) + ')';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, rr + 4.6, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(8,8,6,' + Math.min(1, al * 1.9) + ')';
+      ctx.lineWidth = (4.2 + 2.2 * k);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, rr + 3.0, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(8,8,6,' + Math.min(1, al * 1.9) + ')';
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(252,250,244,' + (al * 0.9) + ')';
+      ctx.beginPath(); ctx.arc(pt.x - 1.2, pt.y - 1.4, (1.8 + 1.3 * k) * al + 0.5, 0, Math.PI * 2); ctx.fill();
+      for(let d = 0; d < 3; d++){
+        const da = visualRandom() * Math.PI * 2, dr = (10 + visualRandom() * 16) * (1 + 0.5 * k);
+        ctx.fillStyle = 'rgba(16,16,14,' + (al * (0.35 + 0.3 * visualRandom())) + ')';
+        ctx.beginPath(); ctx.arc(pt.x + Math.cos(da) * dr, pt.y + Math.sin(da) * dr, 1.2 + visualRandom() * 1.8, 0, Math.PI * 2); ctx.fill();
+      }
     }
   }
 
