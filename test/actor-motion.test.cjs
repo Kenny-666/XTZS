@@ -1,6 +1,19 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const motion = require('../actor-motion.js');
+const rig = require('../hero-rig.js');
+
+test('the new rider bends at the hips and changes arm pose for different spells', () => {
+  const base = { view:'side', flip:1, angle:0, speed:0, drift:0, phase:0, castProgress:0 };
+  const idle = rig.poseFor(base,false);
+  const flight = rig.poseFor({ ...base,speed:1,drift:1 },false);
+  assert.ok(flight.hipY > idle.hipY && flight.chestX > flight.hipX);
+  assert.ok(flight.cloth > idle.cloth);
+  const sword = rig.poseFor({ ...base,skill:{ kind:'sword',angle:0 } },false);
+  const thunder = rig.poseFor({ ...base,skill:{ kind:'thunder',angle:0 } },true);
+  assert.ok(sword.reach > thunder.reach);
+  assert.ok(thunder.raise > sword.raise);
+});
 
 test('stride follows displacement rather than elapsed time and stops on freeze or teleport', () => {
   const actor = { x:0, y:0 };

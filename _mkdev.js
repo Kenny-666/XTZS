@@ -385,8 +385,12 @@ if((base.match(core) || []).length !== 1) throw new Error('Invalid rules markers
 const motion = normalize(fs.readFileSync('./actor-motion.js', 'utf8').trimEnd());
 const motionCore = /\/\* ACTOR_MOTION_START \*\/[\s\S]*?\/\* ACTOR_MOTION_END \*\//g;
 if((base.match(motionCore) || []).length !== 1) throw new Error('Invalid actor motion markers');
+const rig = normalize(fs.readFileSync('./hero-rig.js', 'utf8').trimEnd());
+const rigCore = /\/\* HERO_RIG_START \*\/[\s\S]*?\/\* HERO_RIG_END \*\//g;
+if((base.match(rigCore) || []).length !== 1) throw new Error('Invalid hero rig markers');
 const withRules = base.replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol))
-  .replace(motionCore, () => ['/* ACTOR_MOTION_START */', motion, '/* ACTOR_MOTION_END */'].join(eol));
+  .replace(motionCore, () => ['/* ACTOR_MOTION_START */', motion, '/* ACTOR_MOTION_END */'].join(eol))
+  .replace(rigCore, () => ['/* HERO_RIG_START */', rig, '/* HERO_RIG_END */'].join(eol));
 let out = replaceOnce(withRules, '<title>仙途追杀</title>', '<title>仙途追杀 · 调试版</title>');
 out = replaceOnce(out, '/* DEV_PANEL_INSERT */', normalize(dev));
 if(process.argv.includes('--check')){
