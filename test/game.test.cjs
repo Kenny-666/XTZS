@@ -1324,7 +1324,7 @@ test('the standard and Maskoff number sets keep pressure and healing distinct', 
 test('Start opens the default 2D trial with paired weapons and leaves campaign storage untouched', () => {
   let writes = 0;
   const storage = { getItem(){ throw Error('trial must not read campaign saves'); }, setItem(){ writes++; }, removeItem(){ writes++; } };
-  const game = loadGame(42,'?seed=42',storage,false);
+  const game = loadGame(42,'?seed=42&trial=sword',storage,false);
   game.click('btnStart');
   assert.equal(game.G.state,'pick');
   game.evalGame("pickPath('sword')");

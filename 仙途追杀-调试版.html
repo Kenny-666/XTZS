@@ -1229,8 +1229,10 @@ const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
-const swordTrial = trialMode === 'sword' || (!trialMode && !['campaign','renderer','stage','balance','latehp','encounters','director','reinforcements'].some(key => pageOptions.has(key)));
-const animatedActors = pageOptions.get('motion') !== 'classic' && (swordTrial || pageOptions.get('motion') === 'actors');
+/* v0.43：默认入口回到 63 关战役。剑派试炼（守关、破阵、撤离）改为显式 ?trial=sword 进入，
+   之前无参数就落到试炼，等于把整个战役藏起来了。 */
+const swordTrial = trialMode === 'sword';
+const animatedActors = pageOptions.get('motion') !== 'classic';
 const heroMotion = ActorMotion.createHeroTracker();
 const actorTracker = ActorMotion.createTracker();
 const elderReleases = new WeakMap();
