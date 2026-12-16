@@ -947,7 +947,36 @@ const GameRules = (() => {
   const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };
   function schoolStats(id,lv){ return schoolStatsById[id](lv); }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats };
+  function combCount(n, k){
+    let r = 1;
+    for(let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
+    return Math.round(r);
+  }
+  function combAt(n, k, idx){
+    const out = [];
+    let start = 0, remain = k, rank = idx;
+    while(remain > 0){
+      for(let c = start; c <= n - remain; c++){
+        const cnt = combCount(n - c - 1, remain - 1);
+        if(rank < cnt){ out.push(c); start = c + 1; remain--; break; }
+        rank -= cnt;
+      }
+    }
+    return out;
+  }
+  function stageSectIdxs(stage,total = 6){
+    const st = Math.max(1, stage | 0);
+    if(st <= total) return [(st - 1) % total];
+    let s = total + 1;
+    for(let k = 2; k <= total; k++){
+      const cnt = combCount(total, k);
+      if(st < s + cnt) return combAt(total, k, st - s);
+      s += cnt;
+    }
+    return Array.from({ length:total }, (_, i) => i);
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats, stageSectIdxs };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
@@ -1111,35 +1140,7 @@ const SECTS = [
 function sectOf(stage){ return SECTS[Math.floor((stage - 1) / CFG.sectEvery) % SECTS.length]; }
 
 /* v0.33：六门全组合取关。1-6 单门，7-21 双门(15)，22-41 三门(20)，42-56 四门(15)，57-62 五门(6)，63 六门 */
-function combCount(n, k){
-  let r = 1;
-  for(let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
-  return Math.round(r);
-}
-function combAt(n, k, idx){
-  const out = [];
-  let start = 0, remain = k, rank = idx;
-  while(remain > 0){
-    for(let c = start; c <= n - remain; c++){
-      const cnt = combCount(n - c - 1, remain - 1);
-      if(rank < cnt){ out.push(c); start = c + 1; remain--; break; }
-      rank -= cnt;
-    }
-  }
-  return out;
-}
-function stageSectIdxs(stage){
-  const st = Math.max(1, stage | 0);
-  const total = SECTS.length;
-  if(st <= total) return [(st - 1) % total];
-  let s = total + 1;
-  for(let k = 2; k <= total; k++){
-    const cnt = combCount(total, k);
-    if(st < s + cnt) return combAt(total, k, st - s);
-    s += cnt;
-  }
-  return SECTS.map(function(_, i){ return i; });
-}
+function stageSectIdxs(stage){ return GameRules.stageSectIdxs(stage,SECTS.length); }
 function isBossStage(stage){ return stage % CFG.bossEvery === 0; }
 function bossTier(stage){ return 1; }   /* v0.20.5：血量已按关线性递增，不再叠档位 */
 /* 难度系数：关卡与时间双轨取大值（时间压力，学雨中冒险） */

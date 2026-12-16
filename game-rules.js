@@ -287,7 +287,36 @@ const GameRules = (() => {
   const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };
   function schoolStats(id,lv){ return schoolStatsById[id](lv); }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats };
+  function combCount(n, k){
+    let r = 1;
+    for(let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
+    return Math.round(r);
+  }
+  function combAt(n, k, idx){
+    const out = [];
+    let start = 0, remain = k, rank = idx;
+    while(remain > 0){
+      for(let c = start; c <= n - remain; c++){
+        const cnt = combCount(n - c - 1, remain - 1);
+        if(rank < cnt){ out.push(c); start = c + 1; remain--; break; }
+        rank -= cnt;
+      }
+    }
+    return out;
+  }
+  function stageSectIdxs(stage,total = 6){
+    const st = Math.max(1, stage | 0);
+    if(st <= total) return [(st - 1) % total];
+    let s = total + 1;
+    for(let k = 2; k <= total; k++){
+      const cnt = combCount(total, k);
+      if(st < s + cnt) return combAt(total, k, st - s);
+      s += cnt;
+    }
+    return Array.from({ length:total }, (_, i) => i);
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats, stageSectIdxs };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;

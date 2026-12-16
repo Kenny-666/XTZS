@@ -1,7 +1,9 @@
 import rules from '../game-rules.js';
 import { createTrialSpells, schoolNames } from './spells.mjs';
 
-const config = { TILE:44, COLS:80, ROWS:62 };
+const config = { TILE:44, COLS:80, ROWS:62, stageQuotaBase:1000, stageQuotaMul:1.15, stageGrace:360 };
+const CAMPAIGN_END = 63;
+const ELDER_SKILLS = ['swordLanes','fireLine','frostFan','summon','poisonPool','bellRing'];
 
 const ACTIVE_CAP = 30;
 const TRIAL_TIME = 180;
@@ -12,26 +14,57 @@ const UPGRADES = [
     { id:'armor', title:'护体罡气', description:'受伤 -12%', cap:6, weight:95 },
 ];
 
-export function createArenaCombat(seed = 42, school = 'sword') {
+export function readArenaCheckpoint(raw) {
+    try {
+        const save = JSON.parse(raw);
+        const whole = (n,min,max) => Number.isSafeInteger(n) && n>=min && n<=max;
+        const p = save?.player, t = save?.taken;
+        if(save?.version!==1 || !whole(save.seed,0,0xffffffff) || !Object.hasOwn(schoolNames,save.school) ||
+            !whole(save.stage,2,CAMPAIGN_END) || !p || p.maxHp!==200 || !(p.hp>0 && p.hp<=200) || typeof p.hp!=='number' ||
+            !whole(p.level,1,1000) || !whole(p.xp,0,10000000) || p.xpNeed!==(p.level===1?15:rules.xpNeedOf(p.level)) || p.xp>=p.xpNeed ||
+            !p.weapons || !Object.hasOwn(p.weapons,save.school) ||
+            !Object.entries(p.weapons).every(([key,value])=>Object.hasOwn(schoolNames,key) && whole(value,1,14)) ||
+            p.swordLevel!==(p.weapons.sword || 0) || !t || !whole(t.dmg,0,8) || !whole(t.cd,0,8) || !whole(t.armor,0,6) ||
+            !whole(save.pendingLevels,0,1000) || !whole(save.cardDraws,0,100000) ||
+            !whole(save.kills,0,10000000) || !whole(save.score,0,1000000000)) return null;
+        const { hp,maxHp,level,xp,xpNeed,swordLevel,weapons } = p;
+        return { version:1, seed:save.seed, school:save.school, stage:save.stage, player:{hp,maxHp,level,xp,xpNeed,swordLevel,weapons},
+            taken:{ dmg:t.dmg,cd:t.cd,armor:t.armor }, pendingLevels:save.pendingLevels, cardDraws:save.cardDraws,kills:save.kills,score:save.score };
+    } catch { return null; }
+}
+
+export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', checkpoint) {
+    const stage = checkpoint?.stage || 1;
+    const campaign = mode === 'campaign';
+    const goal = campaign ? rules.stageGoal(config,stage,null,false) : { quota:null, seconds:TRIAL_TIME };
+    const roster = campaign ? rules.stageSectIdxs(stage) : [0];
     if(!Object.hasOwn(schoolNames,school)) throw new RangeError('Unknown starting school');
-    const grid = rules.buildArena(config, rules.randomStream(seed, 'map:1'));
-    const rng = rules.randomStream(seed, 'combat:1');
-    const cardsRandom = rules.randomStream(seed,'cards');
+    const grid = rules.buildArena(config, rules.randomStream(seed, 'map:' + stage));
+    const rng = rules.randomStream(seed, 'combat:' + stage);
+    const draw = rules.randomStream(seed,'cards');
+    let cardDraws = checkpoint?.cardDraws || 0;
+    for(let i=0;i<cardDraws;i++) draw();
+    const cardsRandom = () => { cardDraws++; return draw(); };
     const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0, level:1, xp:0, xpNeed:15, swordLevel:school === 'sword' ? 1 : 0, weapons:{ [school]:1 } };
+    if(checkpoint) Object.assign(player,checkpoint.player,{ weapons:{...checkpoint.player.weapons} });
     const trial = rules.createSwordTrial(config, grid, player);
+    if(campaign) trial.nodes = [];
     const altar = { x:1782, y:1386 };
     const state = { config, grid, player, trial, altar, time:0, kills:0, hitstop:0,
-        enemies:[], projectiles:[], effects:[], phase:'survive', notice:'', pendingLevels:0, offer:[], score:0 };
-    const taken = { dmg:0, cd:0, armor:0 };
-    let damageScale = 1, cooldownScale = 1, armorScale = 1;
+        enemies:[], projectiles:[], effects:[], phase:'survive', notice:'', pendingLevels:checkpoint?.pendingLevels || 0, offer:[], score:checkpoint?.score || 0, stage, goal, roster, mode, stageKills:0 };
+    if(checkpoint) state.kills = checkpoint.kills;
+    const taken = { dmg:0, cd:0, armor:0, ...checkpoint?.taken };
+    let damageScale = 1.18**taken.dmg, cooldownScale = 0.87**taken.cd, armorScale = 0.88**taken.armor;
     const clock = rules.createSimulationClock();
-    let id = 0, spawnCd = 0, boss, exitStay = 0;
+    let id = 0, spawnCd = 0, exitStay = 0;
+    const bosses = [];
     const spells = createTrialSpells(state, damageEnemy, shot);
 
-    function spawn(x, y, elder = false) {
+    function spawn(x, y, elder = false, sect = 0) {
         const r = elder ? 34 : 14;
         if(state.enemies.length >= ACTIVE_CAP || rules.circleHitsWall(config,grid,x,y,r)) return;
-        const entity = { id:++id, x,y,r, hp:elder ? 3000 : 30, elder, cooldown:elder ? 2.2 : 0, cast:null };
+        const hp = elder ? (campaign ? Math.round(3000 * (1 + (Math.min(stage,45)-1)*0.4) / roster.length) : 3000) : 30;
+        const entity = { id:++id, x,y,r, hp,maxHp:hp, elder, sect, cooldown:elder ? 2.2 : 0, cast:null };
         state.enemies.push(entity);
         return entity;
     }
@@ -50,6 +83,7 @@ export function createArenaCombat(seed = 42, school = 'sword') {
     function rewardKill() {
         state.kills++;
         if(state.phase === 'elder') { state.score += 16; return; }
+        state.stageKills++;
         player.xp += 8;
         while(player.xp >= player.xpNeed) {
             player.xp -= player.xpNeed;
@@ -81,10 +115,15 @@ export function createArenaCombat(seed = 42, school = 'sword') {
                 state.notice = `${node.name}阵眼已激活`;
                 if(node.name === '回春') player.hp = Math.min(player.maxHp,player.hp+player.maxHp/4);
             });
-            if(state.time >= TRIAL_TIME) {
-                if(state.enemies.length === ACTIVE_CAP) state.enemies.shift();
-                boss = spawn(altar.x,altar.y-30,true);
-                if(boss) { state.phase = 'elder'; state.notice = '剑冢长老降临'; }
+            if(state.time >= goal.seconds || (goal.quota !== null && state.stageKills >= goal.quota)) {
+                while(state.enemies.length > ACTIVE_CAP - roster.length) state.enemies.shift();
+                for(const [i,sect] of roster.entries()){
+                    const angle = (i / roster.length)*Math.PI*2;
+                    const spread = roster.length > 1 ? 104 : 0;
+                    const boss = spawn(altar.x+Math.cos(angle)*spread,altar.y-30+Math.sin(angle)*spread,true,sect);
+                    if(boss) bosses.push(boss);
+                }
+                if(bosses.length){ state.phase = 'elder'; state.notice = bosses.length + ' 位长老降临'; }
             }
         }
         spawnCd -= dt;
@@ -101,6 +140,11 @@ export function createArenaCombat(seed = 42, school = 'sword') {
                 enemy.cast.remaining -= dt;
                 if(enemy.cast.remaining <= 0) {
                     for(const angle of enemy.cast.volley) shot(enemy,angle,true);
+                    for(const area of enemy.cast.areas){
+                        if(enemy.cast.kind==='summon') {
+                            if(!rules.areaHits(area,player.x,player.y)) spawn(area.x,area.y);
+                        } else if(rules.areaHits(area,player.x,player.y)) hurt(23);
+                    }
                     enemy.cast = null;
                     enemy.releasedAt = state.time;
                 }
@@ -113,7 +157,12 @@ export function createArenaCombat(seed = 42, school = 'sword') {
                     enemy.sequence = (enemy.sequence || 0)+1;
                     const gap = trial.chosen?.name === '破阵' && !trial.widened ? 2 : 1;
                     if(gap === 2) trial.widened = true;
-                    enemy.cast = { kind:'swordLanes', remaining:0.65, volley:rules.bossVolley('swordLanes',Math.atan2(dy,dx),enemy.hp<1500?2:1,enemy.sequence,gap) };
+                    const kind = ELDER_SKILLS[enemy.sect];
+                    const direction = Math.atan2(dy,dx), phase = enemy.hp < enemy.maxHp / 2 ? 2 : 1;
+                    const volley = kind === 'swordLanes' || kind === 'frostFan' ? rules.bossVolley(kind,direction,phase,enemy.sequence,gap) : [];
+                    const source = kind === 'summon' ? enemy : player;
+                    const areas = volley.length ? [] : rules.bossAreas(kind,source.x,source.y,direction,phase);
+                    enemy.cast = { kind, remaining:volley.length ? 0.65 : 1.15, volley, areas };
                     enemy.cooldown = 3.3;
                 } else if(!enemy.elder && enemy.cooldown <= 0 && distance < enemy.r+player.r) {
                     enemy.cooldown = 0.75; hurt(8);
@@ -142,7 +191,7 @@ export function createArenaCombat(seed = 42, school = 'sword') {
                 if(b.hits.length > b.pierce) { state.projectiles.splice(i,1); break; }
             }
         }
-        if(boss?.dead) {
+        if(bosses.length && bosses.every(boss=>boss.dead)) {
             state.phase = 'exit'; state.notice = '法阵已开 · 返回中央撤离';
             state.enemies.length = 0; state.projectiles.length = 0; state.effects.length = 0;
         } else {
@@ -184,6 +233,12 @@ export function createArenaCombat(seed = 42, school = 'sword') {
             if(card.id === 'cd') cooldownScale *= 0.87;
             if(card.id === 'armor') armorScale *= 0.88;
             return true;
+        },
+        checkpoint() {
+            if(!campaign || state.phase!=='clear' || stage>=CAMPAIGN_END) return null;
+            const { hp,maxHp,level,xp,xpNeed,swordLevel,weapons } = player;
+            return { version:1, seed, school, stage:stage+1, player:{ hp:Math.min(maxHp,hp+maxHp*0.4),maxHp,level,xp,xpNeed,swordLevel,weapons:{...weapons} },
+                taken:{...taken}, pendingLevels:state.pendingLevels, score:state.score, kills:state.kills, cardDraws };
         },
         resetClock() { clock.reset(); },
     };

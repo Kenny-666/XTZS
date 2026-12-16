@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import rules from '../game-rules.js';
-import { createArenaCombat } from '../cocos/combat.mjs';
+import { createArenaCombat, readArenaCheckpoint } from '../cocos/combat.mjs';
 import motion from '../actor-motion.js';
 
 function step(combat, count, x = 0, y = 0) {
@@ -163,4 +163,46 @@ test('Cocos frost sword shatters once and fire thunder hits only one extra targe
     step(thunder,1);
     assert.equal(ts.trial.fireThunder,1);
     assert.equal(ts.effects.filter(fx=>fx.kind==='thunder').length,4);
+});
+
+
+test('campaign checkpoints isolate trial saves and preserve upgrades into the next seeded arena', () => {
+    const combat = createArenaCombat(42,'sword','campaign'), s = combat.state;
+    assert.equal(s.stage,1);
+    assert.equal(s.goal.quota,1000);
+    assert.equal(s.trial.nodes.length,0);
+    assert.equal(combat.checkpoint(),null);
+    s.pendingLevels=1; assert.equal(combat.openUpgrade(),true);
+    assert.equal(combat.chooseUpgrade(0),true);
+    s.phase='clear'; s.player.hp=80;
+    const saved=readArenaCheckpoint(JSON.stringify(combat.checkpoint()));
+    assert.ok(saved);
+    assert.equal(saved.stage,2);
+    const resumed=createArenaCombat(saved.seed,saved.school,'campaign',saved);
+    assert.equal(resumed.state.player.hp,160);
+    assert.deepEqual(resumed.state.player.weapons,s.player.weapons);
+    assert.deepEqual(resumed.state.grid,rules.buildArena(s.config,rules.randomStream(42,'map:2')));
+    assert.equal(readArenaCheckpoint(JSON.stringify({...saved,stage:64})),null);
+    assert.equal(readArenaCheckpoint(JSON.stringify({...saved,player:{...saved.player,weapons:{sword:0}}})),null);
+    const trial=createArenaCombat(); trial.state.phase='clear'; assert.equal(trial.checkpoint(),null);
+});
+
+test('campaign stage 63 spawns all six distinct elder casts and only the last defeat opens the altar', () => {
+    const run=createArenaCombat(42,'sword','campaign'); run.state.phase='clear';
+    const saved={ ...run.checkpoint(),stage:63 };
+    const combat=createArenaCombat(42,'sword','campaign',saved), s=combat.state;
+    s.time=s.goal.seconds-0.01;
+    Object.assign(s.player,s.altar);
+    step(combat,1);
+    const elders=s.enemies.filter(enemy=>enemy.elder);
+    assert.equal(elders.length,6);
+    for(const elder of elders) elder.cooldown=0;
+    step(combat,1);
+    assert.deepEqual(elders.map(e=>e.cast.kind),['swordLanes','fireLine','frostFan','summon','poisonPool','bellRing']);
+    for(const elder of elders.slice(0,-1)) elder.dead=true;
+    step(combat,1); assert.equal(s.phase,'elder');
+    elders.at(-1).dead=true;
+    step(combat,1); assert.equal(s.phase,'exit');
+    step(combat,50); assert.equal(s.phase,'clear');
+    assert.equal(combat.checkpoint(),null);
 });

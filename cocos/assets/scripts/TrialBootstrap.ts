@@ -32,6 +32,9 @@ export class TrialBootstrap extends Component {
         this.button('冰', 0, () => preview.selectSchool('frost'), 70);
         this.button('雷', 96, () => preview.selectSchool('thunder'), 70);
         this.button('罡', 192, () => preview.selectSchool('qi'), 70);
+        this.button('试炼', -104, () => preview.startTrial(), 124);
+        this.button('新战役', 0, () => preview.startCampaign(), 124);
+        this.button('继续', 104, () => preview.continueCampaign(), 124);
     }
 
     private attach(name: string): Node {

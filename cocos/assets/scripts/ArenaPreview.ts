@@ -1,5 +1,7 @@
-import { _decorator, Color, Component, EventKeyboard, EventTouch, Game, game, Graphics, Input, input, KeyCode, Label, UITransform, Vec2 } from 'cc';
-import { actorMotion, createArenaCombat, gameRules, type School } from './Shared';
+import { _decorator, Color, Component, EventKeyboard, EventTouch, Game, game, Graphics, Input, input, KeyCode, Label, sys, UITransform, Vec2 } from 'cc';
+import { actorMotion, createArenaCombat, gameRules, readArenaCheckpoint, type ArenaMode, type School } from './Shared';
+
+const SAVE_KEY = 'xtzs-cocos-campaign-v1';
 
 const schoolColors: Record<School, Color> = {
     sword:new Color(183,245,255), talisman:new Color(255,154,77), frost:new Color(143,216,255),
@@ -21,6 +23,7 @@ export class ArenaPreview extends Component {
 
     private tracker = actorMotion.createTracker();
     private lastStatus = '';
+    private lastSavedStage = 0;
     private keys = new Set<KeyCode>();
     private touchId: number | null = null;
     private touchOrigin = new Vec2();
@@ -60,6 +63,7 @@ export class ArenaPreview extends Component {
 
     private resetInput(): void {
         this.keys.clear(); this.touchId = null; this.stick.set(0, 0); this.combat.resetClock();
+        if (this.combat.state.phase !== 'clear') this.lastSavedStage = 0;
     }
 
     private setStatus(text: string): void {
@@ -74,7 +78,29 @@ export class ArenaPreview extends Component {
     private startingSchool: School = 'sword';
 
     selectSchool(school: School): void { this.startingSchool = school; this.restart(); }
-    restart(): void { this.combat = createArenaCombat(42,this.startingSchool); this.resetInput(); }
+    restart(): void { this.combat = createArenaCombat(42,this.startingSchool,this.combat.state.mode); this.resetInput(); }
+
+    startCampaign(): void {
+        this.combat = createArenaCombat(42,this.startingSchool,'campaign');
+        this.resetInput();
+    }
+
+    startTrial(): void {
+        this.combat = createArenaCombat(42,this.startingSchool);
+        this.resetInput();
+    }
+
+    continueCampaign(): void {
+        let saved = this.combat.checkpoint();
+        try {
+            if (saved) sys.localStorage.setItem(SAVE_KEY,JSON.stringify(saved));
+            else if (this.combat.state.mode !== 'campaign' || this.combat.state.phase === 'dead') saved = readArenaCheckpoint(sys.localStorage.getItem(SAVE_KEY));
+        } catch { /* Continue with an in-memory checkpoint if storage is unavailable. */ }
+        if (!saved) return;
+        this.startingSchool = saved.school;
+        this.combat = createArenaCombat(saved.seed,saved.school,'campaign',saved);
+        this.resetInput();
+    }
 
     private keyDown(event: EventKeyboard): void {
         if (event.keyCode === KeyCode.KEY_R) { this.restart(); return; }
@@ -111,13 +137,24 @@ export class ArenaPreview extends Component {
         const state = this.combat.state;
         const dx = state.player.x - beforeX, dy = state.player.y - beforeY;
         if (Math.hypot(dx,dy) > 0.01) { this.facingX = dx; this.facingY = dy; }
-        const text = state.phase === 'clear' ? '试炼完成 · R 重开' : state.phase === 'dead' ? '试炼失败 · R 重开'
-            : state.phase === 'survive' ? ['守关 ' + Math.max(0,Math.ceil(180 - state.time)) + ' 秒', state.notice].filter(Boolean).join(' · ') : state.notice;
+        const context = state.mode === 'campaign' ? `战役样板 · 第 ${state.stage} 关` : '玄剑宗试炼';
+        const remaining = Math.max(0,Math.ceil(state.goal.seconds-state.time));
+        const goal = state.goal.quota === null ? `守关 ${remaining} 秒` : `斩杀 ${state.stageKills}/${state.goal.quota} 或守关 ${remaining} 秒`;
+        const text = state.phase === 'clear' ? (state.mode === 'campaign' && state.stage < 63 ? '过关 · 继续战役' : '已完成 · R 重开') : state.phase === 'dead' ? '失败 · R 重开'
+            : state.phase === 'survive' ? [goal,state.notice].filter(Boolean).join(' · ') : state.notice;
         const progress = `气血 ${Math.ceil(state.player.hp)}/${state.player.maxHp} · 修为 ${state.player.level} 级 ${state.player.xp}/${state.player.xpNeed} · 斩杀 ${state.kills}`;
         const cards = state.offer.map((card, i) => `${i + 1}. ${card.title}（${card.description}）`).join('\n');
         const upgrade = state.pendingLevels && (state.phase === 'survive' || state.phase === 'elder') ? ` · E 选卡 ×${state.pendingLevels}` : '';
         const synergy = state.trial.frostSword || state.trial.fireThunder ? ` · 霜剑 ${state.trial.frostSword} / 焚雷 ${state.trial.fireThunder}` : '';
-        this.setStatus(cards ? `${progress}\n${cards}` : `${text} · ${progress}${upgrade}${synergy}`);
+        this.setStatus(cards ? `${context} · ${progress}\n${cards}` : `${context} · ${text} · ${progress}${upgrade}${synergy}`);
+        if (state.mode === 'campaign' && state.phase === 'clear' && this.lastSavedStage !== state.stage) {
+            this.lastSavedStage = state.stage;
+            try {
+                const save = this.combat.checkpoint();
+                if (save) sys.localStorage.setItem(SAVE_KEY,JSON.stringify(save));
+                else sys.localStorage.removeItem(SAVE_KEY);
+            } catch { /* Storage may be unavailable; the current play session remains usable. */ }
+        }
         this.paint();
     }
 
@@ -163,6 +200,11 @@ export class ArenaPreview extends Component {
             }
             if (enemy.cast) {
                 g.strokeColor = hostile; g.lineWidth = 2;
+                for (const area of enemy.cast.areas) {
+                    const ax = projectX(area.x), ay = projectY(area.y);
+                    g.circle(ax,ay,area.r); g.stroke();
+                    if (area.inner) { g.circle(ax,ay,area.inner); g.stroke(); }
+                }
                 for (const angle of enemy.cast.volley) {
                     g.moveTo(x,y); g.lineTo(x + Math.cos(angle)*330,y - Math.sin(angle)*330); g.stroke();
                 }

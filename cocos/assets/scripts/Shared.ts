@@ -20,24 +20,32 @@ interface ArenaState {
     grid: Uint8Array;
     player: WorldPoint & { hp: number; maxHp: number; level: number; xp: number; xpNeed: number; weapons: Partial<Record<School, number>> };
     pendingLevels: number;
+    stage: number;
+    stageKills: number;
+    mode: ArenaMode;
+    goal: { quota: number | null; seconds: number };
     offer: { title: string; description: string }[];
     trial: TrialState;
     time: number;
     kills: number;
     phase: 'survive' | 'elder' | 'exit' | 'clear' | 'dead';
     notice: string;
-    enemies: (WorldPoint & { r: number; elder: boolean; releasedAt?: number; cast: (ElderCast & { volley: number[] }) | null })[];
+    enemies: (WorldPoint & { r: number; elder: boolean; releasedAt?: number; cast: (ElderCast & { volley: number[]; areas: (WorldPoint & { r: number; inner?: number })[] }) | null })[];
     projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
     effects: (WorldPoint & { kind: School; radius: number; ttl: number; to?: WorldPoint })[];
 }
 
 export type School = 'sword' | 'talisman' | 'frost' | 'thunder' | 'qi';
-export const createArenaCombat = rules.createArenaCombat as (seed?: number, school?: School) => {
+export type ArenaMode = 'trial' | 'campaign';
+interface Checkpoint { version: number; seed: number; school: School; stage: number }
+export const readArenaCheckpoint = rules.readArenaCheckpoint as (raw: string | null) => Checkpoint | null;
+export const createArenaCombat = rules.createArenaCombat as (seed?: number, school?: School, mode?: ArenaMode, checkpoint?: Checkpoint) => {
     state: ArenaState;
     advance(seconds: number, x: number, y: number): void;
     resetClock(): void;
     openUpgrade(): boolean;
     chooseUpgrade(index: number): boolean;
+    checkpoint(): Checkpoint | null;
 };
 
 export const gameRules = rules.gameRules as {
