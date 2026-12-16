@@ -485,6 +485,7 @@
         开始逃亡
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
+      <button type="button" class="btn secondary" id="btnSwordTrial">玄剑宗试炼（2D）</button>
       <button type="button" class="btn secondary" id="btnContinueRun" hidden>继续上局</button>
       <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
       <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
@@ -590,7 +591,7 @@
     <div class="p-btns">
       <button class="btn primary" id="btnNextStage">
         <span class="ic"><svg width="16" height="16" viewBox="0 0 20 20"><path d="M5 3 L17 10 L5 17 Z" fill="#08110F"/></svg></span>
-        继续前行
+        <span id="nextStageLabel">继续前行</span>
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
       <button class="btn secondary" id="btnStageAd">休整强化</button>
@@ -694,11 +695,11 @@ const GameRules = (() => {
     ];
   }
 
-  function bossVolley(kind, direction, phase, sequence) {
+  function bossVolley(kind, direction, phase, sequence, gap = 1) {
     const count = phase === 2 ? 11 : 7;
     const openLane = phase === 2 ? (sequence % 2 ? 2 : -2) : 0;
     return Array.from({ length:count }, (_, i) => i - (count - 1) / 2)
-      .filter(offset => kind !== 'swordLanes' || Math.abs(offset - openLane) > 1)
+      .filter(offset => kind !== 'swordLanes' || Math.abs(offset - openLane) > gap)
       .map(offset => direction + offset * 0.21);
   }
 
@@ -795,17 +796,18 @@ const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
+const swordTrial = trialMode === 'sword';
 const legacyDirector = pageOptions.get('director') === 'legacy';
 const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
 const encounterTrial = pageOptions.get('encounters') === 'pilot';
 const lateHpTrial = pageOptions.get('latehp') === 'gentle';
 const maskoffBalanceTrial = pageOptions.get('balance') === 'maskoff';
-const preview3dRequested = pageOptions.get('renderer') === '3d';
+const preview3dRequested = !swordTrial && pageOptions.get('renderer') === '3d';
 let preview3d = null;
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
-function currentStageGoal(){ return GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial); }
+function firstStageTrial(){ return (trialMode === 'guided' || swordTrial) && G.stage === 1; }
+function currentStageGoal(){ return swordTrial && G.stage === 1 ? { quota:null, seconds:180 } : GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial); }
 function stageSeconds(){ return currentStageGoal().seconds; }
 function updateMotionButton(){
   const button = document.getElementById('btnMotion');
@@ -1404,7 +1406,7 @@ const WDEF = {
 const PATHS = [
   { key:'thunder',  name:'雷', tag:'雷法 · 连锁跳跃', line:'一击串一片，怪越密越强' },
   { key:'talisman', name:'火', tag:'符法 · 符纸环身', line:'身侧符纸自动点火，一炸一片' },
-  { key:'frost',    name:'冰', tag:'寒功 · 冰坠霜爆', line:'把怪冻成冰块，再一脚踹进怪堆' },
+  { key:'frost',    name:'冰', tag:'寒功 · 冰坠霜爆', line:'寒气冻结追兵，冰坠砸向周围' },
   { key:'qi',       name:'罡', tag:'罡气 · 常驻法阵', line:'脚下八卦阵，站进去就掉血' },
   { key:'sword',    name:'剑', tag:'御剑 · 穿透直伤', line:'一条线全吃伤害，横排容易漏' }
 ];
@@ -1674,6 +1676,11 @@ function startStage(){
   p.inv = 1.2;
   p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0;
   G.lastPX = p.x;
+  G.swordTrial = swordTrial && st === 1 ? createSwordTrial(p) : null;
+  if(G.swordTrial){
+    const partner = { sword:'frost', frost:'sword', talisman:'thunder', thunder:'talisman' }[focusKey()];
+    if(partner) addWeapon(partner);
+  }
   G.state = 'playing';
 
   G.cam.x = clampCam(p.x - (vw / scale) * CAM_FRAC, W - vw / scale, 0);
@@ -1685,7 +1692,7 @@ function startStage(){
   syncHud();
   const target = currentStageGoal();
   const goal = target.quota === null ? '坚守 ' + target.seconds + ' 秒' : '斩杀 ' + target.quota + ' 只召长老';
-  banner('第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
+  banner(G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' : '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
 }
 
 let activeOverlay = null;
@@ -3019,7 +3026,9 @@ function update(dt){
     p.cds[id] = (p.cds[id] || 0) - dt;
     if(p.cds[id] > 0) continue;
     const range = id === 'thunder' ? st.range : 310;
-    const target = nearestZombie(p.x, p.y, range, null);
+    const iceTarget = id === 'sword' && G.swordTrial && p.weapons.frost
+      ? nearestTrialIce(p,range) : null;
+    const target = iceTarget || nearestZombie(p.x, p.y, range, null);
     if(!target){ p.cds[id] = 0; continue; }
     /* v0.30：冰派不再发射冰弹，改为从脚下裂出冰脉 */
     if(id === 'frost'){
@@ -3085,8 +3094,10 @@ function update(dt){
     }
     if(b.life <= 0 || isWallAt(b.x, b.y)){ G.bullets.splice(i, 1); continue; }
     let removed = false;
-    for(let j = 0; j < G.zombies.length; j++){
-      const z = G.zombies[j];
+    const frostSword = b.kind === 'sword' && G.swordTrial && p.weapons.sword && p.weapons.frost;
+    const targets = frostSword ? G.zombies.slice() : G.zombies;
+    for(let j = 0; j < targets.length; j++){
+      const z = targets[j];
       if(z.dead || z.idle) continue;
       if(b.hit.indexOf(z.id) >= 0) continue;
       const rr = z.r + b.r;
@@ -3098,6 +3109,7 @@ function update(dt){
           coldAdd(z, b.chill || 1);
           if(z.frozen) dmgNow = 0;
         }
+        if(frostSword && z.frozen) crackWithSword(z,b,dmgNow);
         damageZombie(z, dmgNow, b.vx, b.vy, b.color, b.kind);
         if(b.burn){
           z.burn = Math.max(z.burn, 2 + G.mods.burntime);
@@ -3331,6 +3343,7 @@ function update(dt){
     Sfx.level();
   }
 
+  if(G.swordTrial) updateSwordTrial(dt);
   if(!G.exitOn) updateSpawning(dt);
 
   /* --- 特效 --- */
@@ -3382,6 +3395,64 @@ function update(dt){
   syncHud(dt);
 }
 
+const TRIAL_CHANNEL_SECONDS = 3;
+function createSwordTrial(p){
+  const nodes = [[-1,'破阵','下次剑阵缺口加宽','#9BEADE'],[1,'回春','激活时回复 25% 气血','#F6CF8B']].map(([side,name,reward,color]) => {
+    for(const dx of [9,8,7,6,5]){
+      const x = p.x + TILE * dx, y = p.y + side * TILE * 3;
+      const reachable = Array.from({ length:dx * 4 + 1 }, (_, i) => i / (dx * 4)).every(t =>
+        !circleHitsWall(p.x + (x - p.x) * t, p.y + (y - p.y) * t, p.r + 2));
+      if(reachable && !circleHitsWall(x,y,62)) return { x,y,name,reward,color,progress:0,wave:false };
+    }
+    return null;
+  }).filter(Boolean);
+  return { nodes, chosen:null, widened:false, frostSword:0, fireThunder:0 };
+}
+
+function updateSwordTrial(dt){
+  const trial = G.swordTrial, p = G.player;
+  if(G.state !== 'playing' || G.bossSpawned || trial.chosen) return;
+  for(const node of trial.nodes){
+    if(dist2(node.x,node.y,p.x,p.y) >= 62 ** 2){ node.progress = 0; continue; }
+    if(!node.wave){
+      node.wave = true;
+      for(let i = 0; i < 8; i++){
+        const angle = i * Math.PI / 4;
+        makeZ('walker',node.x + 180 * Math.cos(angle),node.y + 180 * Math.sin(angle),{});
+      }
+      banner(node.name + '阵眼 · 在圈内坚持 3 秒 · 离开可放弃');
+    }
+    node.progress += dt;
+    if(node.progress + 1e-9 < TRIAL_CHANNEL_SECONDS) continue;
+    trial.chosen = node;
+    if(node.name === '回春') healPlayer(p.maxHp * 0.25);
+    FX.ring(node.x,node.y,100,node.color,{ ttl:0.65, w:3 });
+    banner(node.name + '已激活 · ' + node.reward);
+    break;
+  }
+}
+
+function drawSwordTrial(){
+  const trial = G.swordTrial;
+  if(!trial || G.bossSpawned || trial.chosen) return;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.font = 'bold 16px sans-serif';
+  for(const node of trial.nodes){
+    ctx.fillStyle = hexA(node.color,0.16);
+    ctx.strokeStyle = node.color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(node.x,node.y,62,0,Math.PI * 2); ctx.fill(); ctx.stroke();
+    if(node.progress > 0){
+      ctx.lineWidth = 6; ctx.beginPath();
+      ctx.arc(node.x,node.y,62,-Math.PI / 2,-Math.PI / 2 + Math.PI * 2 * node.progress / TRIAL_CHANNEL_SECONDS);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#081219'; ctx.fillRect(node.x - 77,node.y - 22,154,44);
+    ctx.fillStyle = node.color; ctx.fillText(node.name + '阵眼 · 停留 3 秒',node.x,node.y - 3);
+    ctx.font = '13px sans-serif'; ctx.fillText(node.reward,node.x,node.y + 15); ctx.font = 'bold 16px sans-serif';
+  }
+  ctx.restore();
+}
+
 function updatePilotEncounter(){
   if(!encounterTrial || G.encounterUsed || G.bossSpawned || G.stageTime < 18) return;
   if(G.stage !== 1 && G.stage !== 2) return;
@@ -3408,7 +3479,7 @@ function updatePilotEncounter(){
 }
 
 function updateSpawning(dt){
-  updatePilotEncounter();
+  if(!G.swordTrial) updatePilotEncounter();
   /* --- 刷怪：按秒数爬坡，越往后越密 --- */
   const tsec = G.stageTime;
   const runT = G.runT || 0;
@@ -3655,7 +3726,9 @@ function prepareBossCast(z){
   z.castSequence = (z.castSequence || 0) + 1;
   bossCastCharge(z, kind);
   if(kind === 'swordLanes' || kind === 'frostFan'){
-    z.cast = { kind, angle, remaining:0.65, volley:GameRules.bossVolley(kind, angle, z.phase, z.castSequence) };
+    const widen = kind === 'swordLanes' && G.swordTrial?.chosen?.name === '破阵' && !G.swordTrial.widened;
+    if(widen) G.swordTrial.widened = true;
+    z.cast = { kind, angle, remaining:0.65, volley:GameRules.bossVolley(kind, angle, z.phase, z.castSequence, widen ? 2 : 1) };
   } else if(kind === 'summon'){
     const anchors = GameRules.bossAreas(kind, z.x, z.y, angle, z.phase);
     z.cast = { kind, remaining:1.4, areas:anchors.filter(area => !circleHitsWall(area.x, area.y, 24)) };
@@ -3780,6 +3853,7 @@ function castChain(st){
   const used = [];
   const pts = [{ x: p.x, y: p.y }];
   const hits = [];
+  let burnOrigin = null;
   let chainN = st.chain + G.mods.chain + (sB('thunder') === 'th_dual' ? 3 : 0);
   if(bB('thunder') === 'th_king') chainN = Math.max(chainN, 30);
   for(let i = 0; i < chainN; i++){
@@ -3789,6 +3863,7 @@ function castChain(st){
     pts.push({ x: z.x, y: z.y });
     hits.push({ x: z.x, y: z.y, r: z.r });
     const hitDmg = st.dmg * schoolDamage('thunder') * (bB('thunder') === 'th_king' ? 1 + 0.08 * i : 1);
+    if(!burnOrigin && G.swordTrial && p.weapons.talisman && p.weapons.thunder && z.burn > 0) burnOrigin = { x:z.x, y:z.y, dmg:hitDmg };
     damageZombie(z, hitDmg, 0, 0, '#C4B5FD', 'thunder');
     /* 感电：命中有几率挂易伤 */
     if(G.mods.electrify > 0 && runRandom() < 0.08 + G.mods.electrify) z.ampT = 1.5;
@@ -3805,6 +3880,15 @@ function castChain(st){
     /* 高等级：落点炸开一圈电域（只给前 1~2 个落点，避免叠成一片） */
     if(k > 0.34 && i < (k > 0.6 ? 2 : 1) && G.novae.length < 6) G.novae.push({ x:z.x, y:z.y, r:28 + 24 * k, t:0, c:'#C4B5FD' });
     from = z;
+  }
+  if(burnOrigin){
+    const extra = nearestZombie(burnOrigin.x,burnOrigin.y,230,used);
+    if(extra){
+      G.swordTrial.fireThunder++;
+      damageZombie(extra,burnOrigin.dmg,0,0,'#FFD0A0','thunder');
+      G.bolts.push({ pts:[burnOrigin,{x:extra.x,y:extra.y}], ttl:0.32,t:0,k:0,hits:[] });
+      trialProcLabel(burnOrigin,'焚雷','#FFD0A0');
+    }
   }
   /* 雷池：末端留一片持续电域 */
   if(G.mods.boltpool > 0 && pts.length > 1 && G.zones && G.zones.length < 12){
@@ -4121,6 +4205,44 @@ function iceSlam(blk){
 /* v0.35：踹冰玩法整体移除（冻结的冰原地钉死，只作为砸落与寒伤载体） */
 
 /* 碎裂：范围伤害 + 万古冰封再冻 */
+function trialProcLabel(z,txt,c){
+  if(G.texts.length < 96) G.texts.push({ x:z.x, y:z.y - 30, txt, c, t:0, ttl:0.55 });
+}
+
+function clearTrialSegment(x,y,dx,dy){
+  const steps = Math.ceil(Math.hypot(dx,dy) / (TILE / 3));
+  for(let i = 1; i < steps; i++) if(isWallAt(x + dx * i / steps,y + dy * i / steps)) return false;
+  return true;
+}
+
+function nearestTrialIce(p,range){
+  let target = null, limit = range * range;
+  for(const { z,dropped } of G.iceBlocks){
+    if(!dropped || !z.frozen || z.dead) continue;
+    const dx = z.x - p.x, dy = z.y - p.y, distance = dx * dx + dy * dy;
+    if(distance >= limit || !clearTrialSegment(p.x,p.y,dx,dy)) continue;
+    target = z; limit = distance;
+  }
+  return target;
+}
+
+function crackWithSword(z,b,damage){
+  const index = G.iceBlocks.findIndex(blk => blk.z === z && blk.dropped);
+  if(index < 0) return;
+  const [block] = G.iceBlocks.splice(index,1);
+  unfreezeIce(block);
+  G.swordTrial.frostSword++;
+  const angle = Math.atan2(b.vy,b.vx);
+  for(const side of [-1,1]) FX.slash(z.x,z.y,angle + side * Math.PI / 2,96,'#DCF4FF',{ ttl:0.28 });
+  trialProcLabel(z,'霜剑','#DCF4FF');
+  for(const other of G.zombies.slice()){
+    if(other === z || other.dead || other.idle) continue;
+    const dx = other.x - z.x, dy = other.y - z.y;
+    if(dx * dx + dy * dy > 104 ** 2 || Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) > 32 + other.r) continue;
+    if(clearTrialSegment(z.x,z.y,dx,dy)) damageZombie(other,damage * 0.5,dx,dy,'#DCF4FF','frost');
+  }
+}
+
 function shatterIce(blk){
   const z = blk.z;
   frostWaveBurst(blk.x, blk.y, blk.dmg, bB('frost') === 'ice_world', dB('frost') === 'ice_dao' ? 1.5 : 1, (blk.r || 26) * 3);
@@ -4300,7 +4422,8 @@ function veinStrike(v, seg){
       if(segDist2(a.x, a.y, b.x, b.y, o.x, o.y) > r2 * r2) continue;
       v.hit[o.id] = 1;
       if(o.frozen) continue;   /* v0.35：冻住的冰不再可踹 */
-      coldAdd(o, v.chill);
+      const chill = G.swordTrial && G.player.weapons.sword && !o.boss ? iceThresh() : v.chill;
+      coldAdd(o, chill);
       damageZombie(o, v.dmg, b.x - a.x, b.y - a.y, '#BFEAFF', 'frost');
       if(fxCount('shard') < 90 && visualRandom() < 0.45) FX.shard(o.x, o.y, 2, '#DCF4FF');
     }
@@ -4940,7 +5063,10 @@ function describeWeaponChange(id, before, after){
   const label = { sword:'单剑直伤', talisman:'符弹直伤', frost:'冰脉单次命中', thunder:'首跳伤害', qi:'外阵单跳' }[id];
   const number = n => String(Math.round(n * 10) / 10);
   return label + ' ' + change('damage', number) + ' · 间隔 ' + change('interval', n => n.toFixed(2)) + ' 秒' +
-    (id === 'qi' ? ' · 半径 ' + change('radius', Math.round) : '');
+    (id === 'qi' ? ' · 半径 ' + change('radius', Math.round) : '') + (G.swordTrial ? ({
+      sword:' · 配冰：击碎落地冰壳，横向散射', frost:' · 配剑：冰壳可被飞剑击碎',
+      thunder:' · 配火：击中燃烧目标额外一跳', talisman:' · 配雷：灼烧可引出额外一跳'
+    }[id] || '') : '');
 }
 
 function buildPool(){
@@ -5220,7 +5346,7 @@ function openPathPick(){
       '<div class="badge"><svg width="40" height="40" viewBox="0 0 52 52"><use href="#' + (ICON_OF[pt.key] || 'ic-fly') + '"/></svg></div>' +
       '<div class="c-name" style="color:' + wep.color + '">' + pt.name + ' · ' + wep.name + '</div>' +
       '<div class="c-desc">' + pt.line + '</div>' +
-      '<div class="c-foot">' + pt.tag + '</div>';
+      '<div class="c-foot">' + (swordTrial && pt.key !== 'qi' ? (pt.key === 'sword' || pt.key === 'frost' ? '剑＋冰 · 霜剑' : '火＋雷 · 焚雷') : pt.tag) + '</div>';
     const bd = el.querySelector('.badge');
     if(bd) bd.style.boxShadow = 'inset 0 0 0 4px ' + wep.color;
     el.addEventListener('click', function(){ pickPath(pt.key); });
@@ -5246,9 +5372,11 @@ function stageClear(){
   syncHud();
 
   const nxt = G.stage + 1;
-  document.getElementById('clrTag').textContent = '第 ' + G.stage + ' 关 · 已通过';
+  document.getElementById('clrTag').textContent = G.swordTrial ? '玄剑宗试炼 · 已完成' : '第 ' + G.stage + ' 关 · 已通过';
   let sub = '';
-  if(nxt > CFG.stageCount){
+  if(G.swordTrial){
+    sub = '试炼结束 · 可重新择道';
+  } else if(nxt > CFG.stageCount){
     sub = '六派俱灭，一路杀出生天';
   } else {
     /* v0.33：下一关是几位长老同场，结算屏提前说清 */
@@ -5259,6 +5387,7 @@ function stageClear(){
       : ('下一关：' + nNames + ' 接手追杀');
   }
   document.getElementById('clrSub').textContent = sub;
+  document.getElementById('nextStageLabel').textContent = G.swordTrial ? '重新择道' : '继续前行';
   document.getElementById('clrScore').textContent = G.score;
   document.getElementById('clrLevel').textContent = p.level;
   document.getElementById('clrTime').textContent = Math.floor(G.stageTime) + 's';
@@ -5266,12 +5395,13 @@ function stageClear(){
   document.getElementById('clrBossTime').textContent = report?.bossActivated != null && report.bossDefeated != null
     ? '长老战 ' + Math.round(report.bossDefeated - report.bossActivated) + ' 秒 · 本关承伤 ' + Math.round(report.damageTaken) : '';
   document.getElementById('clrCombatReport').textContent = combatReportText();
-  document.getElementById('btnStageAd').hidden = G.stageRewardTaken;
+  document.getElementById('btnStageAd').hidden = G.stageRewardTaken || !!G.swordTrial;
   saveCheckpoint(G.stage + 1);
   showOverlay('clearOv', 'btnNextStage');
 }
 
 function nextStage(){
+  if(G.swordTrial){ openPathPick(); return; }
   if(G.stage >= CFG.stageCount){ win(); return; }
   G.stage++;
   startStage();
@@ -5282,7 +5412,8 @@ function combatReportText(){
   if(!report) return '';
   const schools = Object.entries(report.damageBySchool).filter(([id]) => WDEF[id])
     .map(([id, damage]) => WDEF[id].name + ' ' + Math.round(damage));
-  return ['有效回血 ' + Math.round(report.healed), ...schools].join(' · ');
+  const t = G.swordTrial;
+  return ['有效回血 ' + Math.round(report.healed), ...schools, ...(t ? ['阵眼 ' + (t.chosen?.name || '未激活'), '霜剑 ×' + t.frostSword, '焚雷 ×' + t.fireThunder] : [])].join(' · ');
 }
 
 function die(source){
@@ -5448,9 +5579,11 @@ function syncHud(dt){
   const arrowX = waypoint ? waypoint.x - p.x : dx, arrowY = waypoint ? waypoint.y - p.y : dy;
   const directions = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
   const arrow = directions[(Math.round(Math.atan2(arrowY, arrowX) / (Math.PI / 4)) + 8) % 8];
+  const t = G.swordTrial;
+  const hint = t && !G.bossSpawned ? ' · ' + (t.chosen ? t.chosen.name + '已激活' : '前方两处阵眼（可选）') : '';
   const distTxt = G.exitOn ? (Math.hypot(dx, dy) < 72 ? '法阵内 · 稍候即可过关' : arrow + ' 法阵已开 · 沿通道撤离')
     : bossAlive ? (leadBoss.idle ? arrow + ' 前往中央迎战长老' : (leadBoss.sect || s).boss.hint)
-    : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒'
+    : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒' + hint
     : '还差 ' + Math.max(0, goal.quota - (G.stageKills || 0)) + ' 只 · 长老将至';
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
 
@@ -6340,6 +6473,7 @@ function draw(){
 
   /* 火坑 / 冰雾 */
   drawHazards();
+  if(!in3d) drawSwordTrial();
 
   /* 特效地面层：地裂、法阵底座 */
   if(!lowGraphics) drawFxFloor();
@@ -7282,6 +7416,14 @@ document.getElementById('btnPauseGraphics').addEventListener('click', function()
   resize();
 });
 syncGraphicsButton();
+document.getElementById('btnSwordTrial').hidden = swordTrial || preview3dRequested;
+document.getElementById('btnSwordTrial').addEventListener('click', function(){
+  const params = new URLSearchParams();
+  params.set('trial','sword');
+  if(pageOptions.has('seed')) params.set('seed',pageOptions.get('seed'));
+  params.set('auto','1'); params.set('path','1');
+  location.search = params.toString();
+});
 document.getElementById('btnStart').addEventListener('click', function(){
   if('ontouchstart' in window || navigator.maxTouchPoints > 0) goFullscreen();
   openPathPick();
@@ -7320,7 +7462,7 @@ document.getElementById('btnSaveUpgrades').addEventListener('click', function(){
   finishLevelUp(true, false);
 });
 function openStageReward(){
-  if(G.state !== 'clear' || !G.stageSettled || G.stageRewardTaken) return;
+  if(G.state !== 'clear' || !G.stageSettled || G.stageRewardTaken || G.swordTrial) return;
   G.stageRewardTaken = true;
   document.getElementById('btnStageAd').hidden = true;
   openLevelUp('stageReward');

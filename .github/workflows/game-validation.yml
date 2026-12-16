@@ -27,3 +27,7 @@ jobs:
         env:
           XTZS_FULL_CAMPAIGN: '1'
         run: node --test
+      - name: Play the 2D Sword Sect trial
+        env:
+          XTZS_FULL_CAMPAIGN: 'sword-trial'
+        run: node --test --test-name-pattern='^sword trial with natural combat$' test/game.test.cjs

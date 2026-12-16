@@ -35,11 +35,11 @@ const GameRules = (() => {
     ];
   }
 
-  function bossVolley(kind, direction, phase, sequence) {
+  function bossVolley(kind, direction, phase, sequence, gap = 1) {
     const count = phase === 2 ? 11 : 7;
     const openLane = phase === 2 ? (sequence % 2 ? 2 : -2) : 0;
     return Array.from({ length:count }, (_, i) => i - (count - 1) / 2)
-      .filter(offset => kind !== 'swordLanes' || Math.abs(offset - openLane) > 1)
+      .filter(offset => kind !== 'swordLanes' || Math.abs(offset - openLane) > gap)
       .map(offset => direction + offset * 0.21);
   }
 
