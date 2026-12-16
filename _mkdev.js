@@ -382,7 +382,11 @@ const normalize = text => text.replace(/\r?\n/g, eol);
 const rules = normalize(fs.readFileSync('./game-rules.js', 'utf8').trimEnd());
 const core = /\/\* GAME_RULES_START \*\/[\s\S]*?\/\* GAME_RULES_END \*\//g;
 if((base.match(core) || []).length !== 1) throw new Error('Invalid rules markers');
-const withRules = base.replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol));
+const motion = normalize(fs.readFileSync('./actor-motion.js', 'utf8').trimEnd());
+const motionCore = /\/\* ACTOR_MOTION_START \*\/[\s\S]*?\/\* ACTOR_MOTION_END \*\//g;
+if((base.match(motionCore) || []).length !== 1) throw new Error('Invalid actor motion markers');
+const withRules = base.replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol))
+  .replace(motionCore, () => ['/* ACTOR_MOTION_START */', motion, '/* ACTOR_MOTION_END */'].join(eol));
 let out = replaceOnce(withRules, '<title>仙途追杀</title>', '<title>仙途追杀 · 调试版</title>');
 out = replaceOnce(out, '/* DEV_PANEL_INSERT */', normalize(dev));
 if(process.argv.includes('--check')){

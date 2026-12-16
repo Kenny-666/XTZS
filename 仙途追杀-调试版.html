@@ -743,11 +743,73 @@ const GameRules = (() => {
     return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal };
+  function createSimulationClock() {
+    const step = 1 / 60;
+    let remainder = 0;
+    return {
+      reset() { remainder = 0; },
+      advance(seconds, state, update) {
+        if(!Number.isFinite(seconds)) return;
+        remainder += Math.min(Math.max(0, seconds), 0.1);
+        while(remainder + 1e-9 >= step){
+          remainder -= step;
+          const scale = state.hitstop > 0 ? 0.12 : 1;
+          state.hitstop = Math.max(0, state.hitstop - step);
+          update(step * scale);
+        }
+      },
+    };
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
 /* GAME_RULES_END */
+/* ACTOR_MOTION_START */
+/* Presentation-only animation state shared by Canvas and future hosts. */
+const ActorMotion = (() => {
+  const STRIDE = 46;
+  const STEPS = 6;
+  const RECOVERY = 0.28;
+  const clamp = n => Math.max(0, Math.min(1, n));
+
+  function createTracker(){
+    const states = new WeakMap();
+    return {
+      sample(actor,time,stopped = false){
+        let pose = states.get(actor);
+        if(!pose || time < pose.time){
+          pose = { x:actor.x,y:actor.y,time,phase:0,frame:0,flip:1,speed:0,moving:false };
+          states.set(actor,pose);
+        }
+        const dt = time - pose.time;
+        if(dt > 0){
+          const dx = actor.x - pose.x, dy = actor.y - pose.y, distance = Math.hypot(dx,dy);
+          pose.moving = !stopped && distance > 0.04 && distance <= 64;
+          if(pose.moving){
+            if(Math.abs(dx) > distance * 0.25) pose.flip = dx < 0 ? -1 : 1;
+            pose.phase = (pose.phase + distance / STRIDE) % 1;
+          }
+          const speed = pose.moving ? clamp(distance / dt / 180) : 0;
+          pose.speed += (speed - pose.speed) * Math.min(1,dt * (speed > pose.speed ? 13 : 7));
+          pose.frame = pose.moving ? 1 + Math.floor(pose.phase * STEPS) : 0;
+          pose.x = actor.x; pose.y = actor.y; pose.time = time;
+        }
+        return pose;
+      },
+    };
+  }
+
+  function elderPose(cast,releasedAt,time){
+    if(cast?.kind === 'swordLanes') return { windup:clamp(1 - cast.remaining / 0.65), recovery:0 };
+    return { windup:0, recovery:Number.isFinite(releasedAt) ? clamp(1 - (time - releasedAt) / RECOVERY) : 0 };
+  }
+
+  return { createTracker, elderPose, steps:STEPS };
+})();
+if(typeof module !== 'undefined' && module.exports) module.exports = ActorMotion;
+/* ACTOR_MOTION_END */
 
 /* =====================================================================
    数值配置：改这里就能调平衡，和设计文档的「数值总表」一一对应
@@ -797,6 +859,9 @@ const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
 const swordTrial = trialMode === 'sword';
+const animatedActors = pageOptions.get('motion') !== 'classic' && (swordTrial || pageOptions.get('motion') === 'actors');
+const actorTracker = ActorMotion.createTracker();
+const elderReleases = new WeakMap();
 const legacyDirector = pageOptions.get('director') === 'legacy';
 const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
 const encounterTrial = pageOptions.get('encounters') === 'pilot';
@@ -1565,7 +1630,7 @@ function xpNeedOf(lv){
 }
 
 function startRun(seed){
-  simRemainder = 0;
+  simulationClock.reset();
   G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
   G.cardDraws = 0;
   initCardRandom();
@@ -1630,7 +1695,7 @@ function resumeCheckpoint(){
   Object.assign(G, run);
   initCardRandom();
   G.player = Object.assign(newPlayer(), player);
-  simRemainder = 0;
+  simulationClock.reset();
   startStage();
 }
 
@@ -3743,6 +3808,7 @@ function prepareBossCast(z){
 
 function bossCast(z, cast){
   const sect = z.sect || G.sect;
+  if(animatedActors && cast.kind === 'swordLanes') elderReleases.set(z,G.time);
   bossCastBurst(z, cast);
   if(cast.volley){
     for(const angle of cast.volley){
@@ -5806,6 +5872,40 @@ function overlayTint(base, color, alpha){
   });
 })();
 
+const WALK_ATLASES = new WeakMap();
+function walkerAtlas(image){
+  let atlas = WALK_ATLASES.get(image);
+  if(atlas) return atlas;
+  const h = 96, w = Math.max(1,Math.round(h * image.width / image.height));
+  const pad = 8, cell = w + pad * 2;
+  const sheet = mkCanvas(cell * (ActorMotion.steps + 1),h);
+  const g = sheet.getContext('2d');
+  const waist = Math.round(h * 0.67), split = Math.floor(w / 2);
+  for(let i = 0; i <= ActorMotion.steps; i++){
+    const x = i * cell + pad;
+    g.drawImage(image,x,0,w,h);
+    if(!i) continue;
+    const stride = Math.sin((i - 1) * Math.PI * 2 / ActorMotion.steps);
+    // Preserve the unmodified body; bake counter-moving lower silhouettes into the atlas.
+    g.clearRect(i * cell,waist,cell,h - waist);
+    for(const side of [-1,1]){
+      const sx = side < 0 ? 0 : split, sw = side < 0 ? split : w - split;
+      if(sw < 1) continue;
+      const sy = waist / h * image.height;
+      const lift = Math.max(0,stride * side) * 6;
+      const reach = stride * side * 4;
+      g.save();
+      g.translate(x + sx + sw / 2,waist);
+      g.transform(1,0,reach / (h - waist),1,0,0);
+      g.drawImage(image,sx / w * image.width,sy,sw / w * image.width,image.height - sy,-sw / 2,0,sw,h - waist - lift);
+      g.restore();
+    }
+  }
+  atlas = { sheet,cell,w,h,pad };
+  WALK_ATLASES.set(image,atlas);
+  return atlas;
+}
+
 function drawEnemy(z, s){
   const idx = Math.max(0, SECTS.indexOf(s));
   const t = z.type || 'walker';
@@ -5820,12 +5920,18 @@ function drawEnemy(z, s){
   }
   const H = z.r * (SECTS[G.sectIdx] && ART[SECTS[G.sectIdx].name] && SECTS[G.sectIdx].name !== '玄剑宗' ? 5.0 : 4.0);
   const W = H * (img.width / img.height);
-  const bob = Math.sin(G.time * 9 + z.wob) * 1.2;
+  const walking = animatedActors && s === SECTS[0] && t === 'walker';
+  const pose = walking ? actorTracker.sample(z,G.time,z.frozen || z.idle || z.stun > 0) : null;
+  const bob = walking ? 0 : Math.sin(G.time * 9 + z.wob) * 1.2;
   ctx.save();
   if(z.born < 1) ctx.globalAlpha = 0.12 + 0.88 * z.born;
   ctx.translate(z.x, z.y + z.r * 0.8 + bob);
-  if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
-  ctx.drawImage(img, -W / 2, -H, W, H);
+  if(pose ? pose.flip < 0 : G.player && G.player.x < z.x) ctx.scale(-1, 1);
+  if(walking && !z.frozen && !z.idle && !reducedMotion && pose.frame){
+    const atlas = walkerAtlas(img), unit = H / atlas.h;
+    const frame = lowGraphics ? 1 + 2 * Math.floor((pose.frame - 1) / 2) : pose.frame;
+    ctx.drawImage(atlas.sheet,frame * atlas.cell,0,atlas.cell,atlas.h,-W / 2 - atlas.pad * unit,-H,atlas.cell * unit,H);
+  } else ctx.drawImage(img, -W / 2, -H, W, H);
   ctx.restore();
   drawEnemyStatus(z, H);
 }
@@ -6400,7 +6506,8 @@ function drawHero(p){
 
   const HH = Math.round(Math.min(90, Math.max(66, 90 * (vh / 720))));  // 世界单位身高
   const WW = HH * (img.width / img.height);
-  const sp = Math.min(1, Math.hypot(mx, my));                          // 0..1 推程
+  const motion = animatedActors ? actorTracker.sample(p,G.time,!p.moving) : null;
+  const sp = motion && !reducedMotion ? motion.speed : Math.min(1, Math.hypot(mx, my));                          // 0..1 推程
   const lift = FJ.lift + Math.sin(G.time * 2.2) * FJ.float;            // 剑身离地
   const tilt = Math.sin(G.time * 1.5) * 0.007 + (view === 'side' ? -sp * FJ.tiltMax : 0);
 
@@ -6427,7 +6534,17 @@ function drawHero(p){
   ctx.translate(p.x, p.y + 6 - lift);
   ctx.rotate(tilt * (view === 'side' ? 0.55 : 0.3) + Math.sin(G.time * 2.2 + 1.1) * 0.006);
   ctx.scale(flip, 1);
-  ctx.drawImage(img, -WW / 2, -HH, WW, HH);
+  if(motion && !reducedMotion && !lowGraphics){
+    const split = Math.round(img.height * 0.67), torso = HH * split / img.height;
+    const hem = HH - torso;
+    const sway = Math.sin(G.time * 5) * (1.4 + 2.4 * motion.speed) - 4 * motion.speed;
+    ctx.save();
+    ctx.translate(0,-hem);
+    ctx.transform(1,0,sway / hem,1,0,0);
+    ctx.drawImage(img,0,split,img.width,img.height - split,-WW / 2,0,WW,hem);
+    ctx.restore();
+    ctx.drawImage(img,0,0,img.width,split,-WW / 2,-HH,WW,torso);
+  } else ctx.drawImage(img, -WW / 2, -HH, WW, HH);
   ctx.restore();
 }
 
@@ -7263,8 +7380,24 @@ function drawBoss(z, s, in3d){
       const W = H * (img.width / img.height);
       ctx.save();
       ctx.translate(z.x, z.y + z.r * 0.78);
+      const elder = animatedActors && s === SECTS[0] ? ActorMotion.elderPose(z.cast,elderReleases.get(z),G.time) : null;
       if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
-      ctx.drawImage(img, -W / 2, -H, W, H);
+      if(elder && (elder.windup || elder.recovery)){
+        const top = Math.round(img.height * 0.68), upper = H * top / img.height;
+        const base = H - upper;
+        ctx.drawImage(img,0,top,img.width,img.height - top,-W / 2,-base,W,base);
+        ctx.save();
+        ctx.translate(0,-base);
+        const lean = reducedMotion ? 0 : 0.13 * elder.recovery - 0.19 * elder.windup;
+        ctx.rotate(lean);
+        ctx.drawImage(img,0,0,img.width,top,-W / 2,-upper,W,upper);
+        ctx.restore();
+        const charge = elder.windup || elder.recovery;
+        ctx.strokeStyle = hexA(elder.windup ? '#FFE1A1' : '#ECFFFF',0.62 + charge * 0.30);
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(W * 0.19,-H * 0.43);
+        ctx.lineTo(W * (elder.windup ? 0.37 : 0.62),-H * (elder.windup ? 0.81 : 0.53)); ctx.stroke();
+      } else ctx.drawImage(img, -W / 2, -H, W, H);
       ctx.restore();
     }else{
       ctx.fillStyle = s.color;
@@ -7355,18 +7488,11 @@ function fpsTick(raw){
   FPS.acc = 0; FPS.n = 0; FPS.worst = 0;
 }
 
-const SIM_STEP = 1 / 60;
-let simRemainder = 0;
+const simulationClock = GameRules.createSimulationClock();
 let last = null;
 function advanceSimulation(seconds){
-  if(document.hidden) { simRemainder = 0; return; }
-  simRemainder += Math.min(Math.max(0, seconds), 0.1);
-  while(simRemainder + 1e-9 >= SIM_STEP){
-    simRemainder -= SIM_STEP;
-    const scale = G.hitstop > 0 ? 0.12 : 1;
-    G.hitstop = Math.max(0, G.hitstop - SIM_STEP);
-    update(SIM_STEP * scale);
-  }
+  if(document.hidden) { simulationClock.reset(); return; }
+  simulationClock.advance(seconds,G,update);
 }
 function loop(ts){
   const raw = last === null ? 0 : (ts - last) / 1000;
@@ -7498,7 +7624,7 @@ document.getElementById('btnDouble').addEventListener('click', function(){
 
 document.addEventListener('visibilitychange', function(){
   last = null;
-  simRemainder = 0;
+  simulationClock.reset();
   if(document.hidden) resetInput();
   if(document.hidden && G.state === 'playing') G.state = 'paused';
   else if(!document.hidden && G.state === 'paused'){

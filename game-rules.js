@@ -83,7 +83,25 @@ const GameRules = (() => {
     return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal };
+  function createSimulationClock() {
+    const step = 1 / 60;
+    let remainder = 0;
+    return {
+      reset() { remainder = 0; },
+      advance(seconds, state, update) {
+        if(!Number.isFinite(seconds)) return;
+        remainder += Math.min(Math.max(0, seconds), 0.1);
+        while(remainder + 1e-9 >= step){
+          remainder -= step;
+          const scale = state.hitstop > 0 ? 0.12 : 1;
+          state.hitstop = Math.max(0, state.hitstop - step);
+          update(step * scale);
+        }
+      },
+    };
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
