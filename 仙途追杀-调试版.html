@@ -1413,16 +1413,16 @@ const PATHS = [
 
 /* ================= 被动表 ================= */
 const PASSIVES = [
-  { id:'dmg',    name:'灵力精纯', max:8, desc:'所有伤害 +18%', apply:function(){ G.mods.dmg *= 1.18; } },
+  { id:'dmg',    name:'灵力精纯', max:8, rare:true, desc:'所有伤害 +18%', apply:function(){ G.mods.dmg *= 1.18; } },
   { id:'cd',     name:'丹田吐纳', max:8, desc:'出招间隔 -13%', apply:function(){ G.mods.cd *= 0.87; } },
   { id:'move',   name:'轻身术',   max:6, desc:'身法 +10%', apply:function(){ G.mods.move *= 1.10; } },
   { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +25 并回复 25',
     apply:function(){ G.player.maxHp += 25; healPlayer(25); } },
-  { id:'lifesteal', name:'血食', max:5, desc:maskoffBalanceTrial ? '每次击杀回气血 0.02 点，满级 0.1 点' : '每次击杀回气血 2', apply:function(){ G.mods.lifesteal += maskoffBalanceTrial ? 0.02 : 2; } },
-  { id:'xp',     name:'悟性',     max:5, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
+  { id:'lifesteal', name:'血食', max:5, rare:true, desc:maskoffBalanceTrial ? '每次击杀回 0.02 点，每秒合计最多 2 点' : '每次击杀回气血 2，每秒合计最多回 2 点', apply:function(){ G.mods.lifesteal += maskoffBalanceTrial ? 0.02 : 2; } },
+  { id:'xp',     name:'悟性',     max:5, rare:true, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
   { id:'regen',  name:'回春诀',   max:6, desc:'每秒回气血 0.7', apply:function(){ G.mods.regen += 0.7; } },
   { id:'armor',  name:'护体罡气', max:6, desc:'受伤 -12%', apply:function(){ G.mods.armor *= 0.88; } },
-  { id:'pierce', name:'破罡',     max:3, desc:'所有法术额外穿透 +1', apply:function(){ G.mods.pierce += 1; } },
+  { id:'pierce', name:'破罡',     max:3, rare:true, desc:'所有法术额外穿透 +1', apply:function(){ G.mods.pierce += 1; } },
 
   /* ---- 门派专属被动：本门 2 层起进池，权重最低一档，最多叠 3 层 ---- */
   { id:'electrify', school:'thunder',  name:'感电', max:3, desc:'雷击 8% 触发易伤，每层 +3%',
@@ -4693,9 +4693,17 @@ function killZombie(z, idx){
     if(G.decals.length > 90) G.decals.shift();
   }
   G.gems.push({ x:z.x, y:z.y, v:z.xp, t:visualRandom() * 6 });
-  /* 血食：击杀回血 */
+  /* 血食：击杀回血，但每秒合计最多回 2 点（稀有卡的上限约定） */
   if(G.mods.lifesteal > 0 && G.player && G.state === 'playing'){
-    healPlayer(G.mods.lifesteal);
+    if(!G.lifestealWin || G.time - G.lifestealWin.t >= 1){
+      G.lifestealWin = { t: G.time, used: 0 };
+    }
+    const room = 2 - G.lifestealWin.used;
+    if(room > 0){
+      const amt = Math.min(G.mods.lifesteal, room);
+      healPlayer(amt);
+      G.lifestealWin.used += amt;
+    }
   }
   /* 突破：焚雷——被烧死的敌人再引一道雷 */
   if(false && z.burn > 0 && G.zombies.length){
@@ -4978,8 +4986,10 @@ function buildPool(){
     if(taken >= pa.max) continue;
     if(pa.school && (p.weapons[pa.school] || 0) < 2) continue;
     cards.push({
-      kind:'pas', id:'p_' + pa.id, ref:pa.id, w:(pa.school ? 75 : 95),
-      tag:'被动',
+      kind:'pas', id:'p_' + pa.id, ref:pa.id,
+      /* 稀有卡（灵力精纯 / 血食 / 悟性 / 破罡）权重压到 30，普通被动 95，门派被动 75 */
+      w:(pa.rare ? 30 : (pa.school ? 75 : 95)),
+      tag:(pa.rare ? '被动 · 稀有' : '被动'),
       name:pa.name,
       desc:pa.desc,
       lv:taken + '/' + pa.max,
