@@ -1166,8 +1166,8 @@ test('v0.33 mixed encounter applies separate skills and opens extraction only af
   const { G } = game;
   G.stage = 7;
   game.startStage();
-  assert.equal(game.evalGame('currentStageGoal().quota'), 1100);
-  G.stageKills = 1100;
+  assert.equal(game.evalGame('currentStageGoal().quota'), 1400);
+  G.stageKills = 1400;
   game.update(1/60);
   const [first, second] = G.bosses;
   assert.equal(G.bosses.length, 2);
@@ -1197,7 +1197,7 @@ test('v0.33 mixed encounter applies separate skills and opens extraction only af
 
 test('late roster sizes and quota tiers match the campaign boundaries', () => {
   const game = loadGame(42);
-  for(const [stage, count, quota] of [[7,2,1100],[22,3,950],[42,4,800],[57,5,650],[63,6,500]]){
+  for(const [stage, count, quota] of [[7,2,1400],[22,3,3000],[42,4,3000],[57,5,3000],[63,6,3000]]){
     game.G.stage = stage;
     game.startStage();
     game.G.bossSpawned = true;
@@ -1265,7 +1265,7 @@ test('gentle late-stage trial changes only the post-six boss HP curve', () => {
   }
 });
 
-test('the standard and Maskoff number sets keep quotas, pressure, and healing distinct', () => {
+test('the standard and Maskoff number sets keep pressure and healing distinct', () => {
   const normal = loadGame(42);
   const trial = loadGame(42, '?balance=maskoff');
   const setup = `
@@ -1278,9 +1278,10 @@ test('the standard and Maskoff number sets keep quotas, pressure, and healing di
     ({ hp, quota:currentStageGoal().quota, healed:G.stageReport.healed });
   `;
   const a = normal.evalGame(setup), b = trial.evalGame(setup);
-  assert.equal(a.quota, 500);
+  /* v0.38.5：配额与怪血两条曲线已回到 v0.37 原版，标准与 Maskoff 在这两项上相同 */
+  assert.equal(a.quota, 3000);
   assert.equal(b.quota, 3000);
-  assert.ok(b.hp > a.hp);
+  assert.equal(b.hp, a.hp);
   assert.equal(a.healed, 2);
   assert.ok(Math.abs(b.healed - 0.02) < 1e-9);
   assert.equal(trial.evalGame('bossTotalHp()'), normal.evalGame('bossTotalHp()'));
