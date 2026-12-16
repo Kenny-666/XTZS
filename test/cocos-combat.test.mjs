@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import rules from '../game-rules.js';
+import { createArenaCombat } from '../cocos/combat.mjs';
+
+function step(combat, count, x = 0, y = 0) {
+    for(let i=0;i<count;i++) combat.advance(1/60,x,y);
+}
+
+test('Cocos slice fires automatically and a piercing shot only hits each pursuer once', () => {
+    const combat = createArenaCombat();
+    const state = combat.state;
+    Object.assign(state.player,state.altar);
+    const a = { id:888,x:state.player.x+100,y:state.player.y,r:14,hp:30,cooldown:0 };
+    const b = { ...a,id:889,x:a.x+35 };
+    state.enemies.push(a,b);
+    step(combat,15);
+    const expected = 30-rules.swordStats(1).dmg*0.88;
+    assert.equal(a.hp,expected);
+    assert.equal(b.hp,expected);
+    step(combat,40);
+    assert.ok(state.kills>=2);
+});
+
+test('Cocos slice widens the elder volley once, clears threats, and requires a stay in the altar', () => {
+    const combat = createArenaCombat();
+    const state = combat.state;
+    const [node] = state.trial.nodes;
+    Object.assign(state.player,{ x:node.x,y:node.y,inv:20 });
+    step(combat,180);
+    assert.equal(state.trial.chosen,node);
+    Object.assign(state.player,{ x:state.altar.x+250,y:state.altar.y,inv:20 });
+    state.time=179.99;
+    step(combat,1);
+    assert.equal(state.phase,'elder');
+    const elder = state.enemies.find(e=>e.elder);
+    elder.cooldown=0;
+    step(combat,1);
+    assert.equal(elder.cast.volley.length,2);
+    step(combat,50);
+    assert.ok(state.projectiles.some(projectile=>projectile.hostile));
+    elder.cooldown=0;
+    step(combat,1);
+    assert.equal(elder.cast.volley.length,4);
+    elder.hp=1;
+    step(combat,150);
+    assert.equal(state.phase,'exit');
+    assert.equal(state.enemies.length,0);
+    assert.equal(state.projectiles.length,0);
+    Object.assign(state.player,state.altar);
+    step(combat,40);
+    assert.equal(state.phase,'exit');
+    step(combat,10);
+    assert.equal(state.phase,'clear');
+});
+
+
+test('seed 42 naturally survives, defeats the elder and extracts in the Cocos combat slice', () => {
+    const combat = createArenaCombat(), s = combat.state;
+    for(let i=0;i<60*300 && !['clear','dead'].includes(s.phase);i++) {
+        const p=s.player, boss=s.enemies.find(e=>e.elder), target=boss || s.altar;
+        let x=target.x-p.x, y=target.y-p.y;
+        const distance=Math.hypot(x,y) || 1;
+        if(s.phase !== 'exit') {
+            const radial=(distance-(boss ? 255 : 300))/90;
+            const dx=x/distance, dy=y/distance;
+            x=dx*radial-dy; y=dy*radial+dx;
+            for(const enemy of s.enemies) {
+                const ex=p.x-enemy.x, ey=p.y-enemy.y, gap=Math.hypot(ex,ey) || 1;
+                if(gap<145){ x+=ex/gap*(145-gap)/55; y+=ey/gap*(145-gap)/55; }
+            }
+        }
+        const length=Math.hypot(x,y) || 1;
+        combat.advance(1/60,x/length,y/length);
+    }
+    assert.equal(s.phase,'clear');
+    assert.ok(s.time>=180 && s.time<300);
+    assert.ok(s.kills>0);
+});

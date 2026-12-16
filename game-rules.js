@@ -220,7 +220,34 @@ const GameRules = (() => {
     }
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS };
+  function segDist2(ax, ay, bx, by, px, py){
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    const cx = ax + dx * t, cy = ay + dy * t;
+    return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+  }
+
+  function nearestEnemy(enemies, x, y, range, exclude){
+    let best = null, bd = range * range;
+    for(let i = 0; i < enemies.length; i++){
+      const z = enemies[i];
+      if(z.dead || z.idle) continue;
+      if(exclude && exclude.indexOf(z.id) >= 0) continue;
+      const d = (x - z.x) ** 2 + (y - z.y) ** 2;
+      if(d < bd){ bd = d; best = z; }
+    }
+    return best;
+  }
+
+  function swordStats(lv){
+    return { cd: Math.max(0.13, 0.36 - 0.035 * (lv - 1)), dmg: 26 + 7 * (lv - 1), spd: 880,
+                 pierce: 3 + Math.floor(lv / 3), count: 1 + Math.floor(lv / 4), spread: 0.06,
+                 color:'#B7F5FF', r: 4, life: 1.1 };
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;

@@ -14,6 +14,24 @@ interface TrialNode extends WorldPoint {
 }
 interface TrialState { nodes: TrialNode[]; chosen: TrialNode | null }
 interface MotionPose { frame: number; flip: number; speed: number; moving: boolean }
+interface ArenaState {
+    config: ArenaConfig;
+    grid: Uint8Array;
+    player: WorldPoint & { hp: number; maxHp: number };
+    trial: TrialState;
+    time: number;
+    kills: number;
+    phase: 'survive' | 'elder' | 'exit' | 'clear' | 'dead';
+    notice: string;
+    enemies: (WorldPoint & { r: number; elder: boolean; cast: { volley: number[] } | null })[];
+    projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
+}
+
+export const createArenaCombat = rules.createArenaCombat as (seed?: number) => {
+    state: ArenaState;
+    advance(seconds: number, x: number, y: number): void;
+    resetClock(): void;
+};
 
 export const gameRules = rules.gameRules as {
     randomStream(seed: string | number, purpose: string): () => number;

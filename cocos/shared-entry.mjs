@@ -1,4 +1,6 @@
 import gameRules from '../game-rules.js';
 import actorMotion from '../actor-motion.js';
 
-export default { gameRules, actorMotion };
+import { createArenaCombat } from './combat.mjs';
+
+export default { gameRules, actorMotion, createArenaCombat };
