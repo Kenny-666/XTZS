@@ -1265,10 +1265,21 @@ test('gentle late-stage trial changes only the post-six boss HP curve', () => {
   }
 });
 
-test('v0.41 rare cards retain their lower weight and lifesteal resets between runs', () => {
+test('v0.42 rare cards climb a weight ladder and only join after the 10th draw', () => {
   const game = loadGame(42);
-  assert.deepEqual(Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]),
-    [['dmg',30],['lifesteal',30],['xp',30],['pierce',30]]);
+  const rareWeights = () => Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]);
+  game.G.rareDraws = 1;
+  assert.deepEqual(rareWeights(), []);
+  game.G.rareDraws = 10;
+  assert.deepEqual(rareWeights(), []);
+  game.G.rareDraws = 11;
+  assert.deepEqual(rareWeights(), [['dmg',2],['lifesteal',2],['xp',2],['pierce',2]]);
+  game.G.rareDraws = 16;
+  assert.deepEqual(rareWeights(), [['dmg',12],['lifesteal',12],['xp',12],['pierce',12]]);
+  game.G.rareDraws = 22;
+  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  game.G.rareDraws = 80;
+  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
   const killTwo = `
     G.player.hp = G.player.maxHp - 20;
     G.mods.lifesteal = 2;

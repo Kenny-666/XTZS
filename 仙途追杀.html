@@ -1739,7 +1739,7 @@ function startRun(seed){
   initCardRandom();
   resetMods();
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
-  G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = [];
+  G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = []; G.rareDraws = 0;
   G.zones = []; G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
   G.player = newPlayer();
   startStage();
@@ -5226,15 +5226,18 @@ function buildPool(){
       apply:(function(wid){ return function(){ addWeapon(wid); }; })(id)
     });
   }
+  /* v0.42：稀有卡阶梯进池——前 10 次升级完全不出现，第 11 次起每次 +2，封顶 24 */
+  const rareW = Math.max(0, Math.min(24, ((G.rareDraws || 0) - 10) * 2));
   for(let i = 0; i < PASSIVES.length; i++){
     const pa = PASSIVES[i];
     const taken = G.upgradesTaken[pa.id] || 0;
     if(taken >= pa.max) continue;
+    if(pa.rare && rareW <= 0) continue;
     if(pa.school && (p.weapons[pa.school] || 0) < 2) continue;
     cards.push({
       kind:'pas', id:'p_' + pa.id, ref:pa.id,
-      /* 稀有卡（灵力精纯 / 血食 / 悟性 / 破罡）权重压到 30，普通被动 95，门派被动 75 */
-      w:(pa.rare ? 30 : (pa.school ? 75 : 95)),
+      /* 稀有卡（灵力精纯 / 血食 / 悟性 / 破罡）走阶梯权重，普通被动 95，门派被动 75 */
+      w:(pa.rare ? rareW : (pa.school ? 75 : 95)),
       tag:(pa.rare ? '被动 · 稀有' : '被动'),
       name:pa.name,
       desc:pa.desc,
@@ -5279,6 +5282,8 @@ function openLevelUp(source){
   document.getElementById('lvTitle').textContent = '选择一项强化';
   document.getElementById('lvTag').textContent = '修为突破';
   document.getElementById('lvSub').textContent = cultName(G.player.level) + ' · 选完剩余 ' + G.pendingLevels + ' 次升级';
+  /* v0.42：只有战斗升级计入稀有卡阶梯，突破面板的免费补卡不动计数 */
+  if(levelSource === 'battle') G.rareDraws = (G.rareDraws || 0) + 1;
   const pool = buildPool();
   if(!pool.length){
     G.player.maxHp += 20; healPlayer(G.player.maxHp);
