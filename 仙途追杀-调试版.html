@@ -485,6 +485,7 @@
         开始逃亡
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
+      <button type="button" class="btn secondary" id="btnSwordTrial">玄剑宗试炼（2D）</button>
       <button type="button" class="btn secondary" id="btnContinueRun" hidden>继续上局</button>
       <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
       <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
@@ -590,7 +591,7 @@
     <div class="p-btns">
       <button class="btn primary" id="btnNextStage">
         <span class="ic"><svg width="16" height="16" viewBox="0 0 20 20"><path d="M5 3 L17 10 L5 17 Z" fill="#08110F"/></svg></span>
-        继续前行
+        <span id="nextStageLabel">继续前行</span>
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
       <button class="btn secondary" id="btnStageAd">休整强化</button>
@@ -694,11 +695,11 @@ const GameRules = (() => {
     ];
   }
 
-  function bossVolley(kind, direction, phase, sequence) {
+  function bossVolley(kind, direction, phase, sequence, gap = 1) {
     const count = phase === 2 ? 11 : 7;
     const openLane = phase === 2 ? (sequence % 2 ? 2 : -2) : 0;
     return Array.from({ length:count }, (_, i) => i - (count - 1) / 2)
-      .filter(offset => kind !== 'swordLanes' || Math.abs(offset - openLane) > 1)
+      .filter(offset => kind !== 'swordLanes' || Math.abs(offset - openLane) > gap)
       .map(offset => direction + offset * 0.21);
   }
 
@@ -742,11 +743,288 @@ const GameRules = (() => {
     return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal };
+  function createSimulationClock() {
+    const step = 1 / 60;
+    let remainder = 0;
+    return {
+      reset() { remainder = 0; },
+      advance(seconds, state, update) {
+        if(!Number.isFinite(seconds)) return;
+        remainder += Math.min(Math.max(0, seconds), 0.1);
+        while(remainder + 1e-9 >= step){
+          remainder -= step;
+          const scale = state.hitstop > 0 ? 0.12 : 1;
+          state.hitstop = Math.max(0, state.hitstop - step);
+          update(step * scale);
+        }
+      },
+    };
+  }
+
+  function buildArena(config, random){
+    const { COLS, ROWS } = config;
+    const grid = new Uint8Array(COLS * ROWS);
+    const ri = (lo,hi) => lo + Math.floor(random() * (hi - lo + 1));
+    function carve(x0, y0, w, h){
+      for(let y = Math.max(0, y0); y < Math.min(ROWS, y0 + h); y++)
+        for(let x = Math.max(0, x0); x < Math.min(COLS, x0 + w); x++)
+          grid[y * COLS + x] = 1;
+    }
+    const cx = COLS >> 1, cy = ROWS >> 1;
+
+    /* 中央大广场：半径 20 瓦的巨大空场，长老在这里降临，法阵也是出口 */
+    for(let y = 0; y < ROWS; y++){
+      for(let x = 0; x < COLS; x++){
+        const ddx = x - cx, ddy = y - cy;
+        if(ddx * ddx + ddy * ddy <= 400) grid[y * COLS + x] = 1;
+      }
+    }
+    /* 十字主道：东西、南北各 13 瓦宽，一直通到外环 */
+    carve(2, cy - 6, COLS - 4, 13);
+    carve(cx - 6, 2, 13, ROWS - 4);
+    /* 外环走廊：距边 3 瓦、宽 6 瓦，四面围一圈，保证任何位置都有绕行路 */
+    carve(3, 3, COLS - 6, 6);
+    carve(3, ROWS - 9, COLS - 6, 6);
+    carve(3, 3, 6, ROWS - 6);
+    carve(COLS - 9, 3, 6, ROWS - 6);
+    /* 四象限大厅：各挖一块 17×18 的大开间，直接并进主道，不再走窄廊 */
+    const halls = [
+      { x: 7,  y: 8,  w: 17, h: 18 },
+      { x: 56, y: 8,  w: 17, h: 18 },
+      { x: 7,  y: 38, w: 17, h: 18 },
+      { x: 56, y: 38, w: 17, h: 18 }
+    ];
+    for(let i = 0; i < halls.length; i++){
+      const hl = halls[i];
+      carve(hl.x, hl.y, hl.w, hl.h);
+    }
+
+    /* 散布石台：只留 8 个 2 瓦小墩，全部远离广场，不挡路 */
+    for(let i = 0; i < 8; i++){
+      const w = 2, h = 2;
+      const bx = ri(5, COLS - 7), by = ri(5, ROWS - 7);
+      if(bx <= 7 && by >= cy - 2 && by <= cy + 1) continue;
+      const ddx = bx - cx, ddy = by - cy;
+      if(ddx * ddx + ddy * ddy < 484) continue;
+      let solid = true;
+      for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) if(!grid[y * COLS + x]) solid = false;
+      if(!solid) continue;
+      for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) grid[y * COLS + x] = 0;
+    }
+
+    return grid;
+  }
+
+  function isWallTile(config, grid, tx, ty){
+    const { COLS, ROWS } = config;
+    if(tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
+    return grid[ty * COLS + tx] === 0;
+  }
+
+  function circleHitsWall(config, grid, x, y, r){
+    const { TILE } = config;
+    const x0 = Math.floor((x - r) / TILE), x1 = Math.floor((x + r) / TILE);
+    const y0 = Math.floor((y - r) / TILE), y1 = Math.floor((y + r) / TILE);
+    for(let ty = y0; ty <= y1; ty++){
+      for(let tx = x0; tx <= x1; tx++){
+        if(!isWallTile(config, grid, tx, ty)) continue;
+        const rx0 = tx * TILE, ry0 = ty * TILE, rx1 = rx0 + TILE, ry1 = ry0 + TILE;
+        const nx = Math.max(rx0, Math.min(x, rx1));
+        const ny = Math.max(ry0, Math.min(y, ry1));
+        const dx = x - nx, dy = y - ny;
+        if(dx * dx + dy * dy < r * r) return true;
+      }
+    }
+    return false;
+  }
+
+  function moveEntity(config,grid,e,dx,dy,r){
+    if(dx !== 0){
+      const nx = e.x + dx;
+      if(!circleHitsWall(config,grid,nx, e.y, r)) e.x = nx;
+    }
+    if(dy !== 0){
+      const ny = e.y + dy;
+      if(!circleHitsWall(config,grid,e.x, ny, r)) e.y = ny;
+    }
+  }
+
+  const TRIAL_CHANNEL_SECONDS = 3;
+  function createSwordTrial(config,grid,p){
+    const { TILE } = config;
+    const nodes = [[-1,'破阵','下次剑阵缺口加宽','#9BEADE'],[1,'回春','激活时回复 25% 气血','#F6CF8B']].map(([side,name,reward,color]) => {
+      for(const dx of [9,8,7,6,5]){
+        const x = p.x + TILE * dx, y = p.y + side * TILE * 3;
+        const reachable = Array.from({ length:dx * 4 + 1 }, (_, i) => i / (dx * 4)).every(t =>
+          !circleHitsWall(config,grid,p.x + (x - p.x) * t, p.y + (y - p.y) * t, p.r + 2));
+        if(reachable && !circleHitsWall(config,grid,x,y,62)) return { x,y,name,reward,color,progress:0,wave:false };
+      }
+      return null;
+    }).filter(Boolean);
+    return { nodes, chosen:null, widened:false, frostSword:0, fireThunder:0 };
+  }
+
+  function advanceSwordTrial(trial,p,dt,onEnter,onComplete){
+    if(trial.chosen) return;
+    for(const node of trial.nodes){
+      if((node.x - p.x) ** 2 + (node.y - p.y) ** 2 >= 62 ** 2){ node.progress = 0; continue; }
+      if(!node.wave){
+        node.wave = true;
+        onEnter(node);
+      }
+      node.progress += dt;
+      if(node.progress + 1e-9 < TRIAL_CHANNEL_SECONDS) continue;
+      trial.chosen = node;
+      onComplete(node);
+      break;
+    }
+  }
+
+  function segDist2(ax, ay, bx, by, px, py){
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    const cx = ax + dx * t, cy = ay + dy * t;
+    return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+  }
+
+  function nearestEnemy(enemies, x, y, range, exclude){
+    let best = null, bd = range * range;
+    for(let i = 0; i < enemies.length; i++){
+      const z = enemies[i];
+      if(z.dead || z.idle) continue;
+      if(exclude && exclude.indexOf(z.id) >= 0) continue;
+      const d = (x - z.x) ** 2 + (y - z.y) ** 2;
+      if(d < bd){ bd = d; best = z; }
+    }
+    return best;
+  }
+
+  function swordStats(lv){
+    return { cd: Math.max(0.26, 0.52 - 0.028 * (lv - 1)), dmg: 26 + 4 * (lv - 1), spd: 880,
+                 pierce: 3 + Math.floor(lv / 3), count: 1 + Math.floor(lv / 5), spread: 0.06,
+                 color:'#B7F5FF', r: 4, life: 1.1 };
+  }
+
+  function xpNeedOf(lv){
+    /* v0.19.3：前期便宜、后期陡，让开局两级来得快、后段自然收敛 */
+    /* v0.37：前 15 级保持原公式，16 级起叠立方惩罚项，配合每关一次广告免费升级，
+       让 169 次升级（全功法+全被动）落在第 61~63 关 */
+    const base = 4 + 13 * Math.pow(lv, 1.30);
+    const extra = lv > 15 ? 0.045 * Math.pow(lv - 15, 3) : 0;
+    return Math.round(base + extra);
+  }
+
+  function talismanStats(lv){
+    return { cd: Math.max(0.50, 1.10 - 0.0446 * (lv - 1)),
+             dmg: 12 + 1.692 * (lv - 1),
+             count: 2 + Math.floor((lv - 1) / 3.25),
+             blast: 50 + 3.6 * (lv - 1),
+             burn: 4 + 1.0 * (lv - 1),
+             spd: 900, spread: 0.02,
+             color:'#FF9A4D', r: 6, life: 0.85 };
+  }
+
+  function frostStats(lv){
+    return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
+             dmg: 2 + 0.25 * (lv - 1),
+             chill: lv >= 8 ? 2 : 1,
+             count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
+             veinLen: 220 + 14 * (lv - 1),
+             spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
+             color:'#8FD8FF', r: 6, life: 1.2 };
+  }
+
+  function thunderStats(lv){
+    return { cd: Math.max(0.6, 1.9 - 0.16 * (lv - 1)), dmg: 16 + 8 * (lv - 1), chain: 2 + lv, range: 560 };
+  }
+
+  function qiStats(lv){
+    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 16 + 5 * (lv - 1), radius: 96 + 4 * (lv - 1) };
+  }
+
+  const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };
+  function schoolStats(id,lv){ return schoolStatsById[id](lv); }
+
+  function combCount(n, k){
+    let r = 1;
+    for(let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
+    return Math.round(r);
+  }
+  function combAt(n, k, idx){
+    const out = [];
+    let start = 0, remain = k, rank = idx;
+    while(remain > 0){
+      for(let c = start; c <= n - remain; c++){
+        const cnt = combCount(n - c - 1, remain - 1);
+        if(rank < cnt){ out.push(c); start = c + 1; remain--; break; }
+        rank -= cnt;
+      }
+    }
+    return out;
+  }
+  function stageSectIdxs(stage,total = 6){
+    const st = Math.max(1, stage | 0);
+    if(st <= total) return [(st - 1) % total];
+    let s = total + 1;
+    for(let k = 2; k <= total; k++){
+      const cnt = combCount(total, k);
+      if(st < s + cnt) return combAt(total, k, st - s);
+      s += cnt;
+    }
+    return Array.from({ length:total }, (_, i) => i);
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats, stageSectIdxs };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
 /* GAME_RULES_END */
+/* ACTOR_MOTION_START */
+/* Presentation-only animation state shared by Canvas and future hosts. */
+const ActorMotion = (() => {
+  const STRIDE = 46;
+  const STEPS = 6;
+  const RECOVERY = 0.28;
+  const clamp = n => Math.max(0, Math.min(1, n));
+
+  function createTracker(){
+    const states = new WeakMap();
+    return {
+      sample(actor,time,stopped = false){
+        let pose = states.get(actor);
+        if(!pose || time < pose.time){
+          pose = { x:actor.x,y:actor.y,time,phase:0,frame:0,flip:1,speed:0,moving:false };
+          states.set(actor,pose);
+        }
+        const dt = time - pose.time;
+        if(dt > 0){
+          const dx = actor.x - pose.x, dy = actor.y - pose.y, distance = Math.hypot(dx,dy);
+          pose.moving = !stopped && distance > 0.04 && distance <= 64;
+          if(pose.moving){
+            if(Math.abs(dx) > distance * 0.25) pose.flip = dx < 0 ? -1 : 1;
+            pose.phase = (pose.phase + distance / STRIDE) % 1;
+          }
+          const speed = pose.moving ? clamp(distance / dt / 180) : 0;
+          pose.speed += (speed - pose.speed) * Math.min(1,dt * (speed > pose.speed ? 13 : 7));
+          pose.frame = pose.moving ? 1 + Math.floor(pose.phase * STEPS) : 0;
+          pose.x = actor.x; pose.y = actor.y; pose.time = time;
+        }
+        return pose;
+      },
+    };
+  }
+
+  function elderPose(cast,releasedAt,time){
+    if(cast?.kind === 'swordLanes') return { windup:clamp(1 - cast.remaining / 0.65), recovery:0 };
+    return { windup:0, recovery:Number.isFinite(releasedAt) ? clamp(1 - (time - releasedAt) / RECOVERY) : 0 };
+  }
+
+  return { createTracker, elderPose, steps:STEPS };
+})();
+if(typeof module !== 'undefined' && module.exports) module.exports = ActorMotion;
+/* ACTOR_MOTION_END */
 
 /* =====================================================================
    数值配置：改这里就能调平衡，和设计文档的「数值总表」一一对应
@@ -795,17 +1073,21 @@ const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
+const swordTrial = trialMode === 'sword';
+const animatedActors = pageOptions.get('motion') !== 'classic' && (swordTrial || pageOptions.get('motion') === 'actors');
+const actorTracker = ActorMotion.createTracker();
+const elderReleases = new WeakMap();
 const legacyDirector = pageOptions.get('director') === 'legacy';
 const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
 const encounterTrial = pageOptions.get('encounters') === 'pilot';
 const lateHpTrial = pageOptions.get('latehp') === 'gentle';
 const maskoffBalanceTrial = pageOptions.get('balance') === 'maskoff';
-const preview3dRequested = pageOptions.get('renderer') === '3d';
+const preview3dRequested = !swordTrial && pageOptions.get('renderer') === '3d';
 let preview3d = null;
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-function firstStageTrial(){ return trialMode === 'guided' && G.stage === 1; }
-function currentStageGoal(){ return GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial); }
+function firstStageTrial(){ return (trialMode === 'guided' || swordTrial) && G.stage === 1; }
+function currentStageGoal(){ return swordTrial && G.stage === 1 ? { quota:null, seconds:180 } : GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial); }
 function stageSeconds(){ return currentStageGoal().seconds; }
 function updateMotionButton(){
   const button = document.getElementById('btnMotion');
@@ -858,35 +1140,7 @@ const SECTS = [
 function sectOf(stage){ return SECTS[Math.floor((stage - 1) / CFG.sectEvery) % SECTS.length]; }
 
 /* v0.33：六门全组合取关。1-6 单门，7-21 双门(15)，22-41 三门(20)，42-56 四门(15)，57-62 五门(6)，63 六门 */
-function combCount(n, k){
-  let r = 1;
-  for(let i = 0; i < k; i++) r = r * (n - i) / (i + 1);
-  return Math.round(r);
-}
-function combAt(n, k, idx){
-  const out = [];
-  let start = 0, remain = k, rank = idx;
-  while(remain > 0){
-    for(let c = start; c <= n - remain; c++){
-      const cnt = combCount(n - c - 1, remain - 1);
-      if(rank < cnt){ out.push(c); start = c + 1; remain--; break; }
-      rank -= cnt;
-    }
-  }
-  return out;
-}
-function stageSectIdxs(stage){
-  const st = Math.max(1, stage | 0);
-  const total = SECTS.length;
-  if(st <= total) return [(st - 1) % total];
-  let s = total + 1;
-  for(let k = 2; k <= total; k++){
-    const cnt = combCount(total, k);
-    if(st < s + cnt) return combAt(total, k, st - s);
-    s += cnt;
-  }
-  return SECTS.map(function(_, i){ return i; });
-}
+function stageSectIdxs(stage){ return GameRules.stageSectIdxs(stage,SECTS.length); }
 function isBossStage(stage){ return stage % CFG.bossEvery === 0; }
 function bossTier(stage){ return 1; }   /* v0.20.5：血量已按关线性递增，不再叠档位 */
 /* 难度系数：关卡与时间双轨取大值（时间压力，学雨中冒险） */
@@ -1022,56 +1276,10 @@ let mapRandom = Math.random;
 const visualRandom = Math.random;
 function ri(a, b, random = mapRandom){ return a + Math.floor(random() * (b - a + 1)); }
 function inB(x, y){ return x >= 0 && y >= 0 && x < COLS && y < ROWS; }
-function carve(x0, y0, w, h){
-  for(let y = Math.max(0, y0); y < Math.min(ROWS, y0 + h); y++)
-    for(let x = Math.max(0, x0); x < Math.min(COLS, x0 + w); x++)
-      grid[y * COLS + x] = 1;
-}
-
 function genMap(bossStage){
-  grid = new Uint8Array(COLS * ROWS);
+  grid = GameRules.buildArena(CFG,mapRandom);
   chests = [];
   const cx = COLS >> 1, cy = ROWS >> 1;
-
-  /* 中央大广场：半径 20 瓦的巨大空场，长老在这里降临，法阵也是出口 */
-  for(let y = 0; y < ROWS; y++){
-    for(let x = 0; x < COLS; x++){
-      const ddx = x - cx, ddy = y - cy;
-      if(ddx * ddx + ddy * ddy <= 400) grid[y * COLS + x] = 1;
-    }
-  }
-  /* 十字主道：东西、南北各 13 瓦宽，一直通到外环 */
-  carve(2, cy - 6, COLS - 4, 13);
-  carve(cx - 6, 2, 13, ROWS - 4);
-  /* 外环走廊：距边 3 瓦、宽 6 瓦，四面围一圈，保证任何位置都有绕行路 */
-  carve(3, 3, COLS - 6, 6);
-  carve(3, ROWS - 9, COLS - 6, 6);
-  carve(3, 3, 6, ROWS - 6);
-  carve(COLS - 9, 3, 6, ROWS - 6);
-  /* 四象限大厅：各挖一块 17×18 的大开间，直接并进主道，不再走窄廊 */
-  const halls = [
-    { x: 7,  y: 8,  w: 17, h: 18 },
-    { x: 56, y: 8,  w: 17, h: 18 },
-    { x: 7,  y: 38, w: 17, h: 18 },
-    { x: 56, y: 38, w: 17, h: 18 }
-  ];
-  for(let i = 0; i < halls.length; i++){
-    const hl = halls[i];
-    carve(hl.x, hl.y, hl.w, hl.h);
-  }
-
-  /* 散布石台：只留 8 个 2 瓦小墩，全部远离广场，不挡路 */
-  for(let i = 0; i < 8; i++){
-    const w = 2, h = 2;
-    const bx = ri(5, COLS - 7), by = ri(5, ROWS - 7);
-    if(bx <= 7 && by >= cy - 2 && by <= cy + 1) continue;
-    const ddx = bx - cx, ddy = by - cy;
-    if(ddx * ddx + ddy * ddy < 484) continue;
-    let solid = true;
-    for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) if(!grid[y * COLS + x]) solid = false;
-    if(!solid) continue;
-    for(let y = by; y < by + h; y++) for(let x = bx; x < bx + w; x++) grid[y * COLS + x] = 0;
-  }
 
   startX = 6 * TILE;
   escapeX = W - 6 * TILE;
@@ -1294,27 +1502,9 @@ function updateHazards(dt){
   }
 }
 
-function isWallTile(tx, ty){
-  if(tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return true;
-  return grid[ty * COLS + tx] === 0;
-}
+function isWallTile(tx, ty){ return GameRules.isWallTile(CFG,grid,tx,ty); }
 function isWallAt(x, y){ return isWallTile(Math.floor(x / TILE), Math.floor(y / TILE)); }
-
-function circleHitsWall(x, y, r){
-  const x0 = Math.floor((x - r) / TILE), x1 = Math.floor((x + r) / TILE);
-  const y0 = Math.floor((y - r) / TILE), y1 = Math.floor((y + r) / TILE);
-  for(let ty = y0; ty <= y1; ty++){
-    for(let tx = x0; tx <= x1; tx++){
-      if(!isWallTile(tx, ty)) continue;
-      const rx0 = tx * TILE, ry0 = ty * TILE, rx1 = rx0 + TILE, ry1 = ry0 + TILE;
-      const nx = Math.max(rx0, Math.min(x, rx1));
-      const ny = Math.max(ry0, Math.min(y, ry1));
-      const dx = x - nx, dy = y - ny;
-      if(dx * dx + dy * dy < r * r) return true;
-    }
-  }
-  return false;
-}
+function circleHitsWall(x, y, r){ return GameRules.circleHitsWall(CFG,grid,x,y,r); }
 
 let exitRoute = null;
 function buildExitRoute(){
@@ -1357,47 +1547,31 @@ const WDEF = {
   sword: {
     name:'飞剑', tag:'御剑', color:'#7CE7FF',
     stats:function(lv){
-      /* v0.39：飞剑 DPS 下调——冷却拉长、每次剑数减少、单剑伤害再降一档，
-         保留穿透直伤的定位（理想全命中仍是五派最高），不再碾压其他门派 */
-      return { cd: Math.max(0.26, 0.52 - 0.028 * (lv - 1)), dmg: 26 + 4 * (lv - 1), spd: 880,
-               pierce: 3 + Math.floor(lv / 3), count: 1 + Math.floor(lv / 5), spread: 0.06,
-               color:'#B7F5FF', r: 4, life: 1.1 };
+      return GameRules.swordStats(lv);
     }
   },
   talisman: {
     name:'赤阳符', tag:'符法 · 符纸环身', color:'#FF9A4D',
     stats:function(lv){
-      return { cd: Math.max(0.50, 1.10 - 0.0446 * (lv - 1)),
-               dmg: 12 + 1.692 * (lv - 1),
-               count: 2 + Math.floor((lv - 1) / 3.25),
-               blast: 50 + 3.6 * (lv - 1),
-               burn: 4 + 1.0 * (lv - 1),
-               spd: 900, spread: 0.02,
-               color:'#FF9A4D', r: 6, life: 0.85 };
+      return GameRules.schoolStats('talisman',lv);
     }
   },
   frost: {
     name:'玄冰诀', tag:'寒功 · 冰坠霜爆', color:'#8FD8FF',
     stats:function(lv){
-      return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
-               dmg: 2 + 0.25 * (lv - 1),
-               chill: lv >= 8 ? 2 : 1,
-               count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
-               veinLen: 220 + 14 * (lv - 1),
-               spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
-               color:'#8FD8FF', r: 6, life: 1.2 };
+      return GameRules.schoolStats('frost',lv);
     }
   },
   thunder: {
     name:'紫雷诀', tag:'雷法', color:'#C4B5FD',
     stats:function(lv){
-      return { cd: Math.max(0.6, 1.9 - 0.16 * (lv - 1)), dmg: 16 + 8 * (lv - 1), chain: 2 + lv, range: 560 };
+      return GameRules.schoolStats('thunder',lv);
     }
   },
   qi: {
     name:'罡气阵', tag:'罡气 · 常驻法阵', color:'#F0A6FF',
     stats:function(lv){
-      return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 16 + 5 * (lv - 1), radius: 96 + 4 * (lv - 1) };
+      return GameRules.schoolStats('qi',lv);
     }
   }
 };
@@ -1406,7 +1580,7 @@ const WDEF = {
 const PATHS = [
   { key:'thunder',  name:'雷', tag:'雷法 · 连锁跳跃', line:'一击串一片，怪越密越强' },
   { key:'talisman', name:'火', tag:'符法 · 符纸环身', line:'身侧符纸自动点火，一炸一片' },
-  { key:'frost',    name:'冰', tag:'寒功 · 冰坠霜爆', line:'把怪冻成冰块，再一脚踹进怪堆' },
+  { key:'frost',    name:'冰', tag:'寒功 · 冰坠霜爆', line:'寒气冻结追兵，冰坠砸向周围' },
   { key:'qi',       name:'罡', tag:'罡气 · 常驻法阵', line:'脚下八卦阵，站进去就掉血' },
   { key:'sword',    name:'剑', tag:'御剑 · 穿透直伤', line:'一条线全吃伤害，横排容易漏' }
 ];
@@ -1555,19 +1729,13 @@ function newPlayer(){
     sdx: 0, sdy: 0, burnT: 0, chillT: 0, burnTick: 0, fu: [], fuT: 0
   };
 }
-function xpNeedOf(lv){
-  /* v0.19.3：前期便宜、后期陡，让开局两级来得快、后段自然收敛 */
-  /* v0.37：前 15 级保持原公式，16 级起叠立方惩罚项，配合每关一次广告免费升级，
-     让 169 次升级（全功法+全被动）落在第 61~63 关 */
-  const base = 4 + 13 * Math.pow(lv, 1.30);
-  const extra = lv > 15 ? 0.045 * Math.pow(lv - 15, 3) : 0;
-  return Math.round(base + extra);
-}
+function xpNeedOf(lv){ return GameRules.xpNeedOf(lv); }
 
 function startRun(seed){
-  simRemainder = 0;
+  simulationClock.reset();
   G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
   G.cardDraws = 0;
+  G.lifestealWin = null;
   initCardRandom();
   resetMods();
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
@@ -1628,9 +1796,10 @@ function resumeCheckpoint(){
   if(!saved){ document.getElementById('btnContinueRun').hidden = true; return; }
   const { player, version, ...run } = saved;
   Object.assign(G, run);
+  G.lifestealWin = null;
   initCardRandom();
   G.player = Object.assign(newPlayer(), player);
-  simRemainder = 0;
+  simulationClock.reset();
   startStage();
 }
 
@@ -1676,6 +1845,11 @@ function startStage(){
   p.inv = 1.2;
   p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0;
   G.lastPX = p.x;
+  G.swordTrial = swordTrial && st === 1 ? GameRules.createSwordTrial(CFG,grid,p) : null;
+  if(G.swordTrial){
+    const partner = { sword:'frost', frost:'sword', talisman:'thunder', thunder:'talisman' }[focusKey()];
+    if(partner) addWeapon(partner);
+  }
   G.state = 'playing';
 
   G.cam.x = clampCam(p.x - (vw / scale) * CAM_FRAC, W - vw / scale, 0);
@@ -1687,7 +1861,7 @@ function startStage(){
   syncHud();
   const target = currentStageGoal();
   const goal = target.quota === null ? '坚守 ' + target.seconds + ' 秒' : '斩杀 ' + target.quota + ' 只召长老';
-  banner('第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
+  banner(G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' : '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
 }
 
 let activeOverlay = null;
@@ -1833,37 +2007,11 @@ cv.addEventListener('contextmenu', function(e){ e.preventDefault(); });
 /* ================= 工具 ================= */
 function dist2(ax, ay, bx, by){ const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; }
 /* 线段 AB 到点 P 的最短距离平方（用于子弹扫掠判定，避免高帧速穿透） */
-function segDist2(ax, ay, bx, by, px, py){
-  const dx = bx - ax, dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
-  t = t < 0 ? 0 : (t > 1 ? 1 : t);
-  const cx = ax + dx * t, cy = ay + dy * t;
-  return (px - cx) * (px - cx) + (py - cy) * (py - cy);
-}
+const segDist2 = GameRules.segDist2;
 
-function moveEntity(e, dx, dy, r){
-  if(dx !== 0){
-    const nx = e.x + dx;
-    if(!circleHitsWall(nx, e.y, r)) e.x = nx;
-  }
-  if(dy !== 0){
-    const ny = e.y + dy;
-    if(!circleHitsWall(e.x, ny, r)) e.y = ny;
-  }
-}
+function moveEntity(e, dx, dy, r){ GameRules.moveEntity(CFG,grid,e,dx,dy,r); }
 
-function nearestZombie(x, y, range, exclude){
-  let best = null, bd = range * range;
-  for(let i = 0; i < G.zombies.length; i++){
-    const z = G.zombies[i];
-    if(z.dead || z.idle) continue;
-    if(exclude && exclude.indexOf(z.id) >= 0) continue;
-    const d = dist2(x, y, z.x, z.y);
-    if(d < bd){ bd = d; best = z; }
-  }
-  return best;
-}
+function nearestZombie(x, y, range, exclude){ return GameRules.nearestEnemy(G.zombies,x,y,range,exclude); }
 
 /* 扇形搜敌：符纸各按自己的方位找目标，避免所有符纸挤同一只 */
 function nearestInArc(px, py, ang0, range, arcRad, exclude){
@@ -3021,7 +3169,9 @@ function update(dt){
     p.cds[id] = (p.cds[id] || 0) - dt;
     if(p.cds[id] > 0) continue;
     const range = id === 'thunder' ? st.range : 310;
-    const target = nearestZombie(p.x, p.y, range, null);
+    const iceTarget = id === 'sword' && G.swordTrial && p.weapons.frost
+      ? nearestTrialIce(p,range) : null;
+    const target = iceTarget || nearestZombie(p.x, p.y, range, null);
     if(!target){ p.cds[id] = 0; continue; }
     /* v0.30：冰派不再发射冰弹，改为从脚下裂出冰脉 */
     if(id === 'frost'){
@@ -3087,8 +3237,10 @@ function update(dt){
     }
     if(b.life <= 0 || isWallAt(b.x, b.y)){ G.bullets.splice(i, 1); continue; }
     let removed = false;
-    for(let j = 0; j < G.zombies.length; j++){
-      const z = G.zombies[j];
+    const frostSword = b.kind === 'sword' && G.swordTrial && p.weapons.sword && p.weapons.frost;
+    const targets = frostSword ? G.zombies.slice() : G.zombies;
+    for(let j = 0; j < targets.length; j++){
+      const z = targets[j];
       if(z.dead || z.idle) continue;
       if(b.hit.indexOf(z.id) >= 0) continue;
       const rr = z.r + b.r;
@@ -3100,6 +3252,7 @@ function update(dt){
           coldAdd(z, b.chill || 1);
           if(z.frozen) dmgNow = 0;
         }
+        if(frostSword && z.frozen) crackWithSword(z,b,dmgNow);
         damageZombie(z, dmgNow, b.vx, b.vy, b.color, b.kind);
         if(b.burn){
           z.burn = Math.max(z.burn, 2 + G.mods.burntime);
@@ -3333,6 +3486,7 @@ function update(dt){
     Sfx.level();
   }
 
+  if(G.swordTrial) updateSwordTrial(dt);
   if(!G.exitOn) updateSpawning(dt);
 
   /* --- 特效 --- */
@@ -3384,6 +3538,42 @@ function update(dt){
   syncHud(dt);
 }
 
+function updateSwordTrial(dt){
+  if(G.state !== 'playing' || G.bossSpawned) return;
+  GameRules.advanceSwordTrial(G.swordTrial,G.player,dt,node => {
+    for(let i = 0; i < 8; i++){
+      const angle = i * Math.PI / 4;
+      makeZ('walker',node.x + 180 * Math.cos(angle),node.y + 180 * Math.sin(angle),{});
+    }
+    banner(node.name + '阵眼 · 在圈内坚持 3 秒 · 离开可放弃');
+  },node => {
+    if(node.name === '回春') healPlayer(G.player.maxHp * 0.25);
+    FX.ring(node.x,node.y,100,node.color,{ ttl:0.65, w:3 });
+    banner(node.name + '已激活 · ' + node.reward);
+  });
+}
+
+function drawSwordTrial(){
+  const trial = G.swordTrial;
+  if(!trial || G.bossSpawned || trial.chosen) return;
+  ctx.save();
+  ctx.textAlign = 'center'; ctx.font = 'bold 16px sans-serif';
+  for(const node of trial.nodes){
+    ctx.fillStyle = hexA(node.color,0.16);
+    ctx.strokeStyle = node.color; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(node.x,node.y,62,0,Math.PI * 2); ctx.fill(); ctx.stroke();
+    if(node.progress > 0){
+      ctx.lineWidth = 6; ctx.beginPath();
+      ctx.arc(node.x,node.y,62,-Math.PI / 2,-Math.PI / 2 + Math.PI * 2 * node.progress / GameRules.trialChannelSeconds);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#081219'; ctx.fillRect(node.x - 77,node.y - 22,154,44);
+    ctx.fillStyle = node.color; ctx.fillText(node.name + '阵眼 · 停留 3 秒',node.x,node.y - 3);
+    ctx.font = '13px sans-serif'; ctx.fillText(node.reward,node.x,node.y + 15); ctx.font = 'bold 16px sans-serif';
+  }
+  ctx.restore();
+}
+
 function updatePilotEncounter(){
   if(!encounterTrial || G.encounterUsed || G.bossSpawned || G.stageTime < 18) return;
   if(G.stage !== 1 && G.stage !== 2) return;
@@ -3410,7 +3600,7 @@ function updatePilotEncounter(){
 }
 
 function updateSpawning(dt){
-  updatePilotEncounter();
+  if(!G.swordTrial) updatePilotEncounter();
   /* --- 刷怪：按秒数爬坡，越往后越密 --- */
   const tsec = G.stageTime;
   const runT = G.runT || 0;
@@ -3657,7 +3847,9 @@ function prepareBossCast(z){
   z.castSequence = (z.castSequence || 0) + 1;
   bossCastCharge(z, kind);
   if(kind === 'swordLanes' || kind === 'frostFan'){
-    z.cast = { kind, angle, remaining:0.65, volley:GameRules.bossVolley(kind, angle, z.phase, z.castSequence) };
+    const widen = kind === 'swordLanes' && G.swordTrial?.chosen?.name === '破阵' && !G.swordTrial.widened;
+    if(widen) G.swordTrial.widened = true;
+    z.cast = { kind, angle, remaining:0.65, volley:GameRules.bossVolley(kind, angle, z.phase, z.castSequence, widen ? 2 : 1) };
   } else if(kind === 'summon'){
     const anchors = GameRules.bossAreas(kind, z.x, z.y, angle, z.phase);
     z.cast = { kind, remaining:1.4, areas:anchors.filter(area => !circleHitsWall(area.x, area.y, 24)) };
@@ -3672,6 +3864,7 @@ function prepareBossCast(z){
 
 function bossCast(z, cast){
   const sect = z.sect || G.sect;
+  if(animatedActors && cast.kind === 'swordLanes') elderReleases.set(z,G.time);
   bossCastBurst(z, cast);
   if(cast.volley){
     for(const angle of cast.volley){
@@ -3782,6 +3975,7 @@ function castChain(st){
   const used = [];
   const pts = [{ x: p.x, y: p.y }];
   const hits = [];
+  let burnOrigin = null;
   let chainN = st.chain + G.mods.chain + (sB('thunder') === 'th_dual' ? 3 : 0);
   if(bB('thunder') === 'th_king') chainN = Math.max(chainN, 30);
   for(let i = 0; i < chainN; i++){
@@ -3791,6 +3985,7 @@ function castChain(st){
     pts.push({ x: z.x, y: z.y });
     hits.push({ x: z.x, y: z.y, r: z.r });
     const hitDmg = st.dmg * schoolDamage('thunder') * (bB('thunder') === 'th_king' ? 1 + 0.08 * i : 1);
+    if(!burnOrigin && G.swordTrial && p.weapons.talisman && p.weapons.thunder && z.burn > 0) burnOrigin = { x:z.x, y:z.y, dmg:hitDmg };
     damageZombie(z, hitDmg, 0, 0, '#C4B5FD', 'thunder');
     /* 感电：命中有几率挂易伤 */
     if(G.mods.electrify > 0 && runRandom() < 0.08 + G.mods.electrify) z.ampT = 1.5;
@@ -3807,6 +4002,15 @@ function castChain(st){
     /* 高等级：落点炸开一圈电域（只给前 1~2 个落点，避免叠成一片） */
     if(k > 0.34 && i < (k > 0.6 ? 2 : 1) && G.novae.length < 6) G.novae.push({ x:z.x, y:z.y, r:28 + 24 * k, t:0, c:'#C4B5FD' });
     from = z;
+  }
+  if(burnOrigin){
+    const extra = nearestZombie(burnOrigin.x,burnOrigin.y,230,used);
+    if(extra){
+      G.swordTrial.fireThunder++;
+      damageZombie(extra,burnOrigin.dmg,0,0,'#FFD0A0','thunder');
+      G.bolts.push({ pts:[burnOrigin,{x:extra.x,y:extra.y}], ttl:0.32,t:0,k:0,hits:[] });
+      trialProcLabel(burnOrigin,'焚雷','#FFD0A0');
+    }
   }
   /* 雷池：末端留一片持续电域 */
   if(G.mods.boltpool > 0 && pts.length > 1 && G.zones && G.zones.length < 12){
@@ -4120,6 +4324,44 @@ function iceSlam(blk){
 /* v0.35：踹冰玩法整体移除（冻结的冰原地钉死，只作为砸落与寒伤载体） */
 
 /* 碎裂：范围伤害 + 万古冰封再冻 */
+function trialProcLabel(z,txt,c){
+  if(G.texts.length < 96) G.texts.push({ x:z.x, y:z.y - 30, txt, c, t:0, ttl:0.55 });
+}
+
+function clearTrialSegment(x,y,dx,dy){
+  const steps = Math.ceil(Math.hypot(dx,dy) / (TILE / 3));
+  for(let i = 1; i < steps; i++) if(isWallAt(x + dx * i / steps,y + dy * i / steps)) return false;
+  return true;
+}
+
+function nearestTrialIce(p,range){
+  let target = null, limit = range * range;
+  for(const { z,dropped } of G.iceBlocks){
+    if(!dropped || !z.frozen || z.dead) continue;
+    const dx = z.x - p.x, dy = z.y - p.y, distance = dx * dx + dy * dy;
+    if(distance >= limit || !clearTrialSegment(p.x,p.y,dx,dy)) continue;
+    target = z; limit = distance;
+  }
+  return target;
+}
+
+function crackWithSword(z,b,damage){
+  const index = G.iceBlocks.findIndex(blk => blk.z === z && blk.dropped);
+  if(index < 0) return;
+  const [block] = G.iceBlocks.splice(index,1);
+  unfreezeIce(block);
+  G.swordTrial.frostSword++;
+  const angle = Math.atan2(b.vy,b.vx);
+  for(const side of [-1,1]) FX.slash(z.x,z.y,angle + side * Math.PI / 2,96,'#DCF4FF',{ ttl:0.28 });
+  trialProcLabel(z,'霜剑','#DCF4FF');
+  for(const other of G.zombies.slice()){
+    if(other === z || other.dead || other.idle) continue;
+    const dx = other.x - z.x, dy = other.y - z.y;
+    if(dx * dx + dy * dy > 104 ** 2 || Math.abs(dx * Math.cos(angle) + dy * Math.sin(angle)) > 32 + other.r) continue;
+    if(clearTrialSegment(z.x,z.y,dx,dy)) damageZombie(other,damage * 0.5,dx,dy,'#DCF4FF','frost');
+  }
+}
+
 function shatterIce(blk){
   const z = blk.z;
   frostWaveBurst(blk.x, blk.y, blk.dmg, bB('frost') === 'ice_world', dB('frost') === 'ice_dao' ? 1.5 : 1, (blk.r || 26) * 3);
@@ -4299,7 +4541,8 @@ function veinStrike(v, seg){
       if(segDist2(a.x, a.y, b.x, b.y, o.x, o.y) > r2 * r2) continue;
       v.hit[o.id] = 1;
       if(o.frozen) continue;   /* v0.35：冻住的冰不再可踹 */
-      coldAdd(o, v.chill);
+      const chill = G.swordTrial && G.player.weapons.sword && !o.boss ? iceThresh() : v.chill;
+      coldAdd(o, chill);
       damageZombie(o, v.dmg, b.x - a.x, b.y - a.y, '#BFEAFF', 'frost');
       if(fxCount('shard') < 90 && visualRandom() < 0.45) FX.shard(o.x, o.y, 2, '#DCF4FF');
     }
@@ -4947,7 +5190,10 @@ function describeWeaponChange(id, before, after){
   const label = { sword:'单剑直伤', talisman:'符弹直伤', frost:'冰脉单次命中', thunder:'首跳伤害', qi:'外阵单跳' }[id];
   const number = n => String(Math.round(n * 10) / 10);
   return label + ' ' + change('damage', number) + ' · 间隔 ' + change('interval', n => n.toFixed(2)) + ' 秒' +
-    (id === 'qi' ? ' · 半径 ' + change('radius', Math.round) : '');
+    (id === 'qi' ? ' · 半径 ' + change('radius', Math.round) : '') + (G.swordTrial ? ({
+      sword:' · 配冰：击碎落地冰壳，横向散射', frost:' · 配剑：冰壳可被飞剑击碎',
+      thunder:' · 配火：击中燃烧目标额外一跳', talisman:' · 配雷：灼烧可引出额外一跳'
+    }[id] || '') : '');
 }
 
 function buildPool(){
@@ -5229,7 +5475,7 @@ function openPathPick(){
       '<div class="badge"><svg width="40" height="40" viewBox="0 0 52 52"><use href="#' + (ICON_OF[pt.key] || 'ic-fly') + '"/></svg></div>' +
       '<div class="c-name" style="color:' + wep.color + '">' + pt.name + ' · ' + wep.name + '</div>' +
       '<div class="c-desc">' + pt.line + '</div>' +
-      '<div class="c-foot">' + pt.tag + '</div>';
+      '<div class="c-foot">' + (swordTrial && pt.key !== 'qi' ? (pt.key === 'sword' || pt.key === 'frost' ? '剑＋冰 · 霜剑' : '火＋雷 · 焚雷') : pt.tag) + '</div>';
     const bd = el.querySelector('.badge');
     if(bd) bd.style.boxShadow = 'inset 0 0 0 4px ' + wep.color;
     el.addEventListener('click', function(){ pickPath(pt.key); });
@@ -5255,9 +5501,11 @@ function stageClear(){
   syncHud();
 
   const nxt = G.stage + 1;
-  document.getElementById('clrTag').textContent = '第 ' + G.stage + ' 关 · 已通过';
+  document.getElementById('clrTag').textContent = G.swordTrial ? '玄剑宗试炼 · 已完成' : '第 ' + G.stage + ' 关 · 已通过';
   let sub = '';
-  if(nxt > CFG.stageCount){
+  if(G.swordTrial){
+    sub = '试炼结束 · 可重新择道';
+  } else if(nxt > CFG.stageCount){
     sub = '六派俱灭，一路杀出生天';
   } else {
     /* v0.33：下一关是几位长老同场，结算屏提前说清 */
@@ -5268,6 +5516,7 @@ function stageClear(){
       : ('下一关：' + nNames + ' 接手追杀');
   }
   document.getElementById('clrSub').textContent = sub;
+  document.getElementById('nextStageLabel').textContent = G.swordTrial ? '重新择道' : '继续前行';
   document.getElementById('clrScore').textContent = G.score;
   document.getElementById('clrLevel').textContent = p.level;
   document.getElementById('clrTime').textContent = Math.floor(G.stageTime) + 's';
@@ -5275,12 +5524,13 @@ function stageClear(){
   document.getElementById('clrBossTime').textContent = report?.bossActivated != null && report.bossDefeated != null
     ? '长老战 ' + Math.round(report.bossDefeated - report.bossActivated) + ' 秒 · 本关承伤 ' + Math.round(report.damageTaken) : '';
   document.getElementById('clrCombatReport').textContent = combatReportText();
-  document.getElementById('btnStageAd').hidden = G.stageRewardTaken;
+  document.getElementById('btnStageAd').hidden = G.stageRewardTaken || !!G.swordTrial;
   saveCheckpoint(G.stage + 1);
   showOverlay('clearOv', 'btnNextStage');
 }
 
 function nextStage(){
+  if(G.swordTrial){ openPathPick(); return; }
   if(G.stage >= CFG.stageCount){ win(); return; }
   G.stage++;
   startStage();
@@ -5291,7 +5541,8 @@ function combatReportText(){
   if(!report) return '';
   const schools = Object.entries(report.damageBySchool).filter(([id]) => WDEF[id])
     .map(([id, damage]) => WDEF[id].name + ' ' + Math.round(damage));
-  return ['有效回血 ' + Math.round(report.healed), ...schools].join(' · ');
+  const t = G.swordTrial;
+  return ['有效回血 ' + Math.round(report.healed), ...schools, ...(t ? ['阵眼 ' + (t.chosen?.name || '未激活'), '霜剑 ×' + t.frostSword, '焚雷 ×' + t.fireThunder] : [])].join(' · ');
 }
 
 function die(source){
@@ -5457,9 +5708,11 @@ function syncHud(dt){
   const arrowX = waypoint ? waypoint.x - p.x : dx, arrowY = waypoint ? waypoint.y - p.y : dy;
   const directions = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
   const arrow = directions[(Math.round(Math.atan2(arrowY, arrowX) / (Math.PI / 4)) + 8) % 8];
+  const t = G.swordTrial;
+  const hint = t && !G.bossSpawned ? ' · ' + (t.chosen ? t.chosen.name + '已激活' : '前方两处阵眼（可选）') : '';
   const distTxt = G.exitOn ? (Math.hypot(dx, dy) < 72 ? '法阵内 · 稍候即可过关' : arrow + ' 法阵已开 · 沿通道撤离')
     : bossAlive ? (leadBoss.idle ? arrow + ' 前往中央迎战长老' : (leadBoss.sect || s).boss.hint)
-    : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒'
+    : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒' + hint
     : '还差 ' + Math.max(0, goal.quota - (G.stageKills || 0)) + ' 只 · 长老将至';
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
 
@@ -5682,6 +5935,40 @@ function overlayTint(base, color, alpha){
   });
 })();
 
+const WALK_ATLASES = new WeakMap();
+function walkerAtlas(image){
+  let atlas = WALK_ATLASES.get(image);
+  if(atlas) return atlas;
+  const h = 96, w = Math.max(1,Math.round(h * image.width / image.height));
+  const pad = 8, cell = w + pad * 2;
+  const sheet = mkCanvas(cell * (ActorMotion.steps + 1),h);
+  const g = sheet.getContext('2d');
+  const waist = Math.round(h * 0.67), split = Math.floor(w / 2);
+  for(let i = 0; i <= ActorMotion.steps; i++){
+    const x = i * cell + pad;
+    g.drawImage(image,x,0,w,h);
+    if(!i) continue;
+    const stride = Math.sin((i - 1) * Math.PI * 2 / ActorMotion.steps);
+    // Preserve the unmodified body; bake counter-moving lower silhouettes into the atlas.
+    g.clearRect(i * cell,waist,cell,h - waist);
+    for(const side of [-1,1]){
+      const sx = side < 0 ? 0 : split, sw = side < 0 ? split : w - split;
+      if(sw < 1) continue;
+      const sy = waist / h * image.height;
+      const lift = Math.max(0,stride * side) * 6;
+      const reach = stride * side * 4;
+      g.save();
+      g.translate(x + sx + sw / 2,waist);
+      g.transform(1,0,reach / (h - waist),1,0,0);
+      g.drawImage(image,sx / w * image.width,sy,sw / w * image.width,image.height - sy,-sw / 2,0,sw,h - waist - lift);
+      g.restore();
+    }
+  }
+  atlas = { sheet,cell,w,h,pad };
+  WALK_ATLASES.set(image,atlas);
+  return atlas;
+}
+
 function drawEnemy(z, s){
   const idx = Math.max(0, SECTS.indexOf(s));
   const t = z.type || 'walker';
@@ -5696,12 +5983,18 @@ function drawEnemy(z, s){
   }
   const H = z.r * (SECTS[G.sectIdx] && ART[SECTS[G.sectIdx].name] && SECTS[G.sectIdx].name !== '玄剑宗' ? 5.0 : 4.0);
   const W = H * (img.width / img.height);
-  const bob = Math.sin(G.time * 9 + z.wob) * 1.2;
+  const walking = animatedActors && s === SECTS[0] && t === 'walker';
+  const pose = walking ? actorTracker.sample(z,G.time,z.frozen || z.idle || z.stun > 0) : null;
+  const bob = walking ? 0 : Math.sin(G.time * 9 + z.wob) * 1.2;
   ctx.save();
   if(z.born < 1) ctx.globalAlpha = 0.12 + 0.88 * z.born;
   ctx.translate(z.x, z.y + z.r * 0.8 + bob);
-  if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
-  ctx.drawImage(img, -W / 2, -H, W, H);
+  if(pose ? pose.flip < 0 : G.player && G.player.x < z.x) ctx.scale(-1, 1);
+  if(walking && !z.frozen && !z.idle && !reducedMotion && pose.frame){
+    const atlas = walkerAtlas(img), unit = H / atlas.h;
+    const frame = lowGraphics ? 1 + 2 * Math.floor((pose.frame - 1) / 2) : pose.frame;
+    ctx.drawImage(atlas.sheet,frame * atlas.cell,0,atlas.cell,atlas.h,-W / 2 - atlas.pad * unit,-H,atlas.cell * unit,H);
+  } else ctx.drawImage(img, -W / 2, -H, W, H);
   ctx.restore();
   drawEnemyStatus(z, H);
 }
@@ -6276,7 +6569,8 @@ function drawHero(p){
 
   const HH = Math.round(Math.min(90, Math.max(66, 90 * (vh / 720))));  // 世界单位身高
   const WW = HH * (img.width / img.height);
-  const sp = Math.min(1, Math.hypot(mx, my));                          // 0..1 推程
+  const motion = animatedActors ? actorTracker.sample(p,G.time,!p.moving) : null;
+  const sp = motion && !reducedMotion ? motion.speed : Math.min(1, Math.hypot(mx, my));                          // 0..1 推程
   const lift = FJ.lift + Math.sin(G.time * 2.2) * FJ.float;            // 剑身离地
   const tilt = Math.sin(G.time * 1.5) * 0.007 + (view === 'side' ? -sp * FJ.tiltMax : 0);
 
@@ -6303,7 +6597,17 @@ function drawHero(p){
   ctx.translate(p.x, p.y + 6 - lift);
   ctx.rotate(tilt * (view === 'side' ? 0.55 : 0.3) + Math.sin(G.time * 2.2 + 1.1) * 0.006);
   ctx.scale(flip, 1);
-  ctx.drawImage(img, -WW / 2, -HH, WW, HH);
+  if(motion && !reducedMotion && !lowGraphics){
+    const split = Math.round(img.height * 0.67), torso = HH * split / img.height;
+    const hem = HH - torso;
+    const sway = Math.sin(G.time * 5) * (1.4 + 2.4 * motion.speed) - 4 * motion.speed;
+    ctx.save();
+    ctx.translate(0,-hem);
+    ctx.transform(1,0,sway / hem,1,0,0);
+    ctx.drawImage(img,0,split,img.width,img.height - split,-WW / 2,0,WW,hem);
+    ctx.restore();
+    ctx.drawImage(img,0,0,img.width,split,-WW / 2,-HH,WW,torso);
+  } else ctx.drawImage(img, -WW / 2, -HH, WW, HH);
   ctx.restore();
 }
 
@@ -6349,6 +6653,7 @@ function draw(){
 
   /* 火坑 / 冰雾 */
   drawHazards();
+  if(!in3d) drawSwordTrial();
 
   /* 特效地面层：地裂、法阵底座 */
   if(!lowGraphics) drawFxFloor();
@@ -7138,8 +7443,24 @@ function drawBoss(z, s, in3d){
       const W = H * (img.width / img.height);
       ctx.save();
       ctx.translate(z.x, z.y + z.r * 0.78);
+      const elder = animatedActors && s === SECTS[0] ? ActorMotion.elderPose(z.cast,elderReleases.get(z),G.time) : null;
       if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
-      ctx.drawImage(img, -W / 2, -H, W, H);
+      if(elder && (elder.windup || elder.recovery)){
+        const top = Math.round(img.height * 0.68), upper = H * top / img.height;
+        const base = H - upper;
+        ctx.drawImage(img,0,top,img.width,img.height - top,-W / 2,-base,W,base);
+        ctx.save();
+        ctx.translate(0,-base);
+        const lean = reducedMotion ? 0 : 0.13 * elder.recovery - 0.19 * elder.windup;
+        ctx.rotate(lean);
+        ctx.drawImage(img,0,0,img.width,top,-W / 2,-upper,W,upper);
+        ctx.restore();
+        const charge = elder.windup || elder.recovery;
+        ctx.strokeStyle = hexA(elder.windup ? '#FFE1A1' : '#ECFFFF',0.62 + charge * 0.30);
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(W * 0.19,-H * 0.43);
+        ctx.lineTo(W * (elder.windup ? 0.37 : 0.62),-H * (elder.windup ? 0.81 : 0.53)); ctx.stroke();
+      } else ctx.drawImage(img, -W / 2, -H, W, H);
       ctx.restore();
     }else{
       ctx.fillStyle = s.color;
@@ -7230,18 +7551,11 @@ function fpsTick(raw){
   FPS.acc = 0; FPS.n = 0; FPS.worst = 0;
 }
 
-const SIM_STEP = 1 / 60;
-let simRemainder = 0;
+const simulationClock = GameRules.createSimulationClock();
 let last = null;
 function advanceSimulation(seconds){
-  if(document.hidden) { simRemainder = 0; return; }
-  simRemainder += Math.min(Math.max(0, seconds), 0.1);
-  while(simRemainder + 1e-9 >= SIM_STEP){
-    simRemainder -= SIM_STEP;
-    const scale = G.hitstop > 0 ? 0.12 : 1;
-    G.hitstop = Math.max(0, G.hitstop - SIM_STEP);
-    update(SIM_STEP * scale);
-  }
+  if(document.hidden) { simulationClock.reset(); return; }
+  simulationClock.advance(seconds,G,update);
 }
 function loop(ts){
   const raw = last === null ? 0 : (ts - last) / 1000;
@@ -7291,6 +7605,14 @@ document.getElementById('btnPauseGraphics').addEventListener('click', function()
   resize();
 });
 syncGraphicsButton();
+document.getElementById('btnSwordTrial').hidden = swordTrial || preview3dRequested;
+document.getElementById('btnSwordTrial').addEventListener('click', function(){
+  const params = new URLSearchParams();
+  params.set('trial','sword');
+  if(pageOptions.has('seed')) params.set('seed',pageOptions.get('seed'));
+  params.set('auto','1'); params.set('path','1');
+  location.search = params.toString();
+});
 document.getElementById('btnStart').addEventListener('click', function(){
   if('ontouchstart' in window || navigator.maxTouchPoints > 0) goFullscreen();
   openPathPick();
@@ -7329,7 +7651,7 @@ document.getElementById('btnSaveUpgrades').addEventListener('click', function(){
   finishLevelUp(true, false);
 });
 function openStageReward(){
-  if(G.state !== 'clear' || !G.stageSettled || G.stageRewardTaken) return;
+  if(G.state !== 'clear' || !G.stageSettled || G.stageRewardTaken || G.swordTrial) return;
   G.stageRewardTaken = true;
   document.getElementById('btnStageAd').hidden = true;
   openLevelUp('stageReward');
@@ -7365,7 +7687,7 @@ document.getElementById('btnDouble').addEventListener('click', function(){
 
 document.addEventListener('visibilitychange', function(){
   last = null;
-  simRemainder = 0;
+  simulationClock.reset();
   if(document.hidden) resetInput();
   if(document.hidden && G.state === 'playing') G.state = 'paused';
   else if(!document.hidden && G.state === 'paused'){

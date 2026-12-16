@@ -1,0 +1,64 @@
+import rules from './shared.generated';
+
+interface Weighted {
+    id: string;
+    w: number;
+}
+interface WorldPoint { x: number; y: number }
+interface ArenaConfig { TILE: number; COLS: number; ROWS: number }
+interface TrialNode extends WorldPoint {
+    name: string;
+    reward: string;
+    color: string;
+    progress: number;
+}
+interface TrialState { nodes: TrialNode[]; chosen: TrialNode | null; frostSword: number; fireThunder: number }
+interface MotionPose { frame: number; flip: number; speed: number; moving: boolean }
+interface ElderCast { kind: string; remaining: number }
+interface ArenaState {
+    config: ArenaConfig;
+    grid: Uint8Array;
+    player: WorldPoint & { hp: number; maxHp: number; level: number; xp: number; xpNeed: number; weapons: Partial<Record<School, number>> };
+    pendingLevels: number;
+    stage: number;
+    stageKills: number;
+    mode: ArenaMode;
+    goal: { quota: number | null; seconds: number };
+    offer: { title: string; description: string }[];
+    trial: TrialState;
+    time: number;
+    kills: number;
+    phase: 'survive' | 'elder' | 'exit' | 'clear' | 'dead';
+    notice: string;
+    enemies: (WorldPoint & { r: number; elder: boolean; releasedAt?: number; cast: (ElderCast & { volley: number[]; areas: (WorldPoint & { r: number; inner?: number })[] }) | null })[];
+    projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
+    effects: (WorldPoint & { kind: School; radius: number; ttl: number; to?: WorldPoint })[];
+}
+
+export type School = 'sword' | 'talisman' | 'frost' | 'thunder' | 'qi';
+export type ArenaMode = 'trial' | 'campaign';
+interface Checkpoint { version: number; seed: number; school: School; stage: number }
+export const readArenaCheckpoint = rules.readArenaCheckpoint as (raw: string | null) => Checkpoint | null;
+export const createArenaCombat = rules.createArenaCombat as (seed?: number, school?: School, mode?: ArenaMode, checkpoint?: Checkpoint) => {
+    state: ArenaState;
+    advance(seconds: number, x: number, y: number): void;
+    resetClock(): void;
+    openUpgrade(): boolean;
+    chooseUpgrade(index: number): boolean;
+    checkpoint(): Checkpoint | null;
+};
+
+export const gameRules = rules.gameRules as {
+    randomStream(seed: string | number, purpose: string): () => number;
+    drawWeighted<T extends Weighted>(pool: T[], count: number, random: () => number): T[];
+    buildArena(config: ArenaConfig, random: () => number): Uint8Array;
+    moveEntity(config: ArenaConfig, grid: Uint8Array, entity: WorldPoint, dx: number, dy: number, radius: number): void;
+    createSwordTrial(config: ArenaConfig, grid: Uint8Array, entity: WorldPoint & { r: number }): TrialState;
+    advanceSwordTrial(trial: TrialState, player: WorldPoint, dt: number, onEnter: (node: TrialNode) => void, onComplete: (node: TrialNode) => void): void;
+    trialChannelSeconds: number;
+    createSimulationClock(): { reset(): void; advance(seconds: number, state: { hitstop: number }, update: (dt: number) => void): void };
+};
+export const actorMotion = rules.actorMotion as {
+    createTracker(): { sample(actor: WorldPoint, time: number, stopped?: boolean): MotionPose };
+    elderPose(cast: ElderCast | null, releasedAt: number | undefined, time: number): { windup: number; recovery: number };
+};

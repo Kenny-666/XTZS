@@ -1,2 +1,8 @@
 node_modules/
 dist/
+/cocos/library/
+/cocos/temp/
+/cocos/local/
+/cocos/build/
+/cocos/profiles/
+/cocos/assets/scripts/shared.generated.js

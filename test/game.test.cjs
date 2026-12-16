@@ -1265,6 +1265,24 @@ test('gentle late-stage trial changes only the post-six boss HP curve', () => {
   }
 });
 
+test('v0.41 rare cards retain their lower weight and lifesteal resets between runs', () => {
+  const game = loadGame(42);
+  assert.deepEqual(Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]),
+    [['dmg',30],['lifesteal',30],['xp',30],['pierce',30]]);
+  const killTwo = `
+    G.player.hp = G.player.maxHp - 20;
+    G.mods.lifesteal = 2;
+    for(let i=0;i<2;i++){
+      const mob = makeZ('walker',G.altarX,G.altarY,{});
+      killZombie(mob,G.zombies.indexOf(mob));
+    }
+    G.player.maxHp - G.player.hp;
+  `;
+  assert.equal(game.evalGame(killTwo),18);
+  game.startRun(42);
+  assert.equal(game.evalGame(killTwo),18);
+});
+
 test('the standard and Maskoff number sets keep pressure and healing distinct', () => {
   const normal = loadGame(42);
   const trial = loadGame(42, '?balance=maskoff');
@@ -1288,20 +1306,107 @@ test('the standard and Maskoff number sets keep pressure and healing distinct', 
   assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 45; bossTotalHp()'));
 });
 
+test('sword trial nodes are reachable, exclusive, and widen only the next sword volley', () => {
+  for(const seed of [1, 2, 42, 99, 1234]){
+    const game = loadGame(seed, '?trial=sword&renderer=3d');
+    const { G } = game;
+    const [widen,heal] = G.swordTrial.nodes;
+    assert.equal(G.swordTrial.nodes.length, 2);
+    assert.equal(game.evalGame('checkpointEnabled()'), false);
+    assert.equal(game.evalGame('document.head.children.length'), 0);
+    assert.equal(game.evalGame('currentStageGoal().seconds'),180);
+    for(const node of [widen,heal]) for(let i=0;i<=60;i++){
+      const x = G.player.x + (node.x - G.player.x) * i / 60;
+      const y = G.player.y + (node.y - G.player.y) * i / 60;
+      assert.equal(game.evalGame(`circleHitsWall(${x},${y},G.player.r)`),false);
+    }
+    const move = node => Object.assign(G.player,{x:node.x,y:node.y});
+    move(widen);
+    game.evalGame('updateSwordTrial(2)');
+    assert.ok(G.zombies.length > 0);
+    move(heal); game.evalGame('updateSwordTrial(1)');
+    move(widen); game.evalGame('updateSwordTrial(2)');
+    assert.equal(G.swordTrial.chosen,null);
+    game.evalGame('updateSwordTrial(1)');
+    assert.equal(G.swordTrial.chosen,widen);
+    move(heal); game.evalGame('updateSwordTrial(3)');
+    assert.equal(G.swordTrial.chosen,widen);
+    game.spawnBoss();
+    game.evalGame('prepareBossCast(G.boss)');
+    const widened = G.boss.cast.volley.length;
+    game.evalGame('prepareBossCast(G.boss)');
+    assert.equal(G.boss.cast.volley.length - widened,2);
+  }
+});
+
+test('the optional trial can clear without an activated node and returns to path selection', () => {
+  const game = loadGame(42, '?trial=sword');
+  const { G } = game;
+  const hp = G.player.maxHp;
+  Object.assign(G.player,{hp:hp / 2});
+  const heal = G.swordTrial.nodes[1];
+  Object.assign(G.player,{x:heal.x,y:heal.y});
+  game.evalGame('updateSwordTrial(3); updateSwordTrial(3)');
+  assert.equal(G.player.hp,hp * 0.75);
+  game.startRun(42);
+  G.stageTime = 179.99;
+  game.update(0.02);
+  assert.ok(G.boss);
+  assert.equal(game.getStageReport().trigger,'trial');
+  game.killBoss(G.boss);
+  Object.assign(G.player,{x:G.altarX,y:G.altarY});
+  for(let i=0;i<60;i++) game.update(1/60);
+  assert.equal(G.state,'clear');
+  assert.match(game.evalGame("document.getElementById('clrCombatReport').textContent"), /阵眼 未激活.*霜剑 ×0.*焚雷 ×0/);
+  game.click('btnNextStage');
+  assert.equal(G.state,'pick');
+  assert.equal(G.stage,1);
+});
+
+test('frost sword shatters one landed ice shell and hits across, not along, the blade', () => {
+  const game = loadGame(42, '?trial=sword');
+  const result = game.evalGame(`
+    const x=G.altarX,y=G.altarY;
+    const shell=makeZ('tank',x,y,{}), across=makeZ('tank',x,y+64,{}), ahead=makeZ('tank',x+84,y,{});
+    freezeZombie(shell);
+    const before=[across.hp,ahead.hp];
+    crackWithSword(shell,{vx:1,vy:0},20);
+    const early=G.swordTrial.frostSword;
+    G.iceBlocks[0].dropped=true;
+    crackWithSword(shell,{vx:1,vy:0},20);
+    crackWithSword(shell,{vx:1,vy:0},20);
+    [early,G.swordTrial.frostSword,shell.frozen,before[0]-across.hp,before[1]-ahead.hp,G.stageReport.damageBySchool.frost];
+  `);
+  assert.deepEqual(Array.from(result),[0,1,false,10,0,10]);
+});
+
+test('fire thunder adds just one distinct target after normal chain hits', () => {
+  const game = loadGame(42, '?trial=sword');
+  const result = game.evalGame(`
+    const p=G.player; p.x=G.altarX; p.y=G.altarY;
+    p.weapons={talisman:1,thunder:1};
+    const targets=[20,50,80,110].map(dx=>makeZ('tank',p.x+dx,p.y,{}));
+    targets[0].burn=targets[1].burn=1;
+    const before=targets.map(z=>z.hp);
+    castChain({dmg:8,chain:2,range:150});
+    [G.swordTrial.fireThunder,...targets.map((z,i)=>before[i]-z.hp)];
+  `);
+  assert.deepEqual(Array.from(result),[1,8,8,8,0]);
+});
+
 const campaignMode = process.env.XTZS_FULL_CAMPAIGN;
 const extendedCampaign = ['all', 'gentle', 'maskoff'].includes(campaignMode);
+const swordTrialRun = campaignMode === 'sword-trial';
 const campaignVariant = extendedCampaign && campaignMode !== 'all' ? campaignMode : 'default';
-/* 完整战役 bot 依赖「某一版权数值标定」，与当前定版难度（63 关 3000 只 × 4292 倍血、
-   飞剑降伤）不再匹配，用旧 bot 跑会一直卡在第 1 关。改为只在显式指定流派变体时执行，
-   CI 里的 XTZS_FULL_CAMPAIGN=1 不再触发，避免每次推送都误报失败。 */
-const campaignEnabled = ['all', 'gentle', 'maskoff'].includes(campaignMode);
-test(`${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !campaignEnabled }, () => {
-  const game = loadGame(42, campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '');
+// The long Canvas bot is opt-in; the short trial remains a separate CI case.
+test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !(swordTrialRun || extendedCampaign) }, () => {
+  const game = loadGame(42, swordTrialRun ? '?trial=sword' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '');
   const g = game.G;
   const clears = [];
-  const lastStage = extendedCampaign ? game.CFG.stageCount : 6;
+  const lastStage = swordTrialRun ? 1 : extendedCampaign ? game.CFG.stageCount : 6;
   const maxFrames = 60 * (extendedCampaign ? 36000 : 2400);
   const priorities = { sword:90, dmg:85, cd:80, armor:75, regen:70, move:60 };
+  if(swordTrialRun) priorities.frost = 95;
   for (let frame = 0; frame < maxFrames && g.stage <= lastStage && g.state !== 'dead' && g.state !== 'win'; frame++) {
     if (g.state === 'clear') {
       const report = game.getStageReport();
@@ -1309,6 +1414,7 @@ test(`${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with 
         `stage ${g.stage}: extraction took ${Math.round(g.stageTime - report.bossDefeated)} seconds`);
       clears.push([g.stage, Math.round(g.stageTime), g.player.level]);
       if(extendedCampaign && g.stage % 5 === 0) console.log('Cleared stage', g.stage, 'in', Math.round(g.stageTime), 'seconds');
+      if(swordTrialRun) break;
       game.click('btnStageAd');
       if (g.state === 'levelup') game.pickCard(0);
       game.click('btnNextStage');
@@ -1322,7 +1428,7 @@ test(`${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with 
     let dx = x, dy = y;
     if (!g.exitOn) {
       const distance = Math.hypot(x, y) || 1;
-      const targetRadius = boss ? 252 : 360;
+      const targetRadius = boss ? 252 : swordTrialRun ? 160 : 360;
       dx = x / distance * (distance - targetRadius) / 95 - y / distance;
       dy = y / distance * (distance - targetRadius) / 95 + x / distance;
       function avoid(actors, radius, weight) {
@@ -1348,6 +1454,14 @@ test(`${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with 
     }
   }
   const result = { clears, state:g.state, stage:g.stage, seconds:Math.round(g.stageTime), hp:Math.round(g.player.hp), exit:g.exitOn, at:[g.player.x,g.player.y], altar:[g.altarX,g.altarY], bosses:g.bosses.map(b=>[b.name,Math.round(b.hp),b.x,b.y,b.idle]), report:game.getStageReport() };
+  if(swordTrialRun){
+    assert.equal(g.state,'clear',JSON.stringify(result));
+    assert.ok(g.stageTime <= 300,JSON.stringify(result));
+    assert.equal(g.swordTrial.chosen,null);
+    assert.ok(g.swordTrial.frostSword > 0, 'Natural movement should trigger the synergy');
+    console.log('Trial clear (seconds, frost sword):', Math.round(g.stageTime), g.swordTrial.frostSword);
+    return;
+  }
   assert.equal(g.stage, extendedCampaign ? lastStage : lastStage + 1, JSON.stringify(result));
   assert.equal(g.state, extendedCampaign ? 'win' : 'playing', JSON.stringify(result));
   assert.deepEqual(clears.map(([stage]) => stage), Array.from({ length:lastStage }, (_, i) => i + 1));
