@@ -57,9 +57,14 @@ test('Cocos slice widens the elder volley once, clears threats, and requires a s
 });
 
 
-test('seed 42 naturally survives, defeats the elder and extracts in the Cocos combat slice', () => {
-    const combat = createArenaCombat(), s = combat.state;
-    for(let i=0;i<60*300 && !['clear','dead'].includes(s.phase);i++) {
+function playNaturally(combat,limit,useUpgrades){
+    const s = combat.state;
+    for(let i=0;i<60*limit && !['clear','dead'].includes(s.phase);i++) {
+        if(useUpgrades && combat.openUpgrade()){
+            const sword=s.offer.findIndex(card=>card.id==='sword');
+            const damage=s.offer.findIndex(card=>card.id==='dmg');
+            combat.chooseUpgrade(sword>=0 ? sword : Math.max(0,damage));
+        }
         const p=s.player, boss=s.enemies.find(e=>e.elder), target=boss || s.altar;
         let x=target.x-p.x, y=target.y-p.y;
         const distance=Math.hypot(x,y) || 1;
@@ -75,6 +80,11 @@ test('seed 42 naturally survives, defeats the elder and extracts in the Cocos co
         const length=Math.hypot(x,y) || 1;
         combat.advance(1/60,x/length,y/length);
     }
+}
+
+test('seed 42 naturally survives, defeats the elder and extracts in the Cocos combat slice', () => {
+    const combat = createArenaCombat(), s = combat.state;
+    playNaturally(combat,300,false);
     assert.equal(s.phase,'clear');
     assert.ok(s.time>=180 && s.time<300);
     assert.ok(s.kills>0);
@@ -205,4 +215,20 @@ test('campaign stage 63 spawns all six distinct elder casts and only the last de
     step(combat,1); assert.equal(s.phase,'exit');
     step(combat,50); assert.equal(s.phase,'clear');
     assert.equal(combat.checkpoint(),null);
+});
+
+
+test('seed 42 clears the Cocos 63-stage sample with serialized checkpoints', () => {
+    let checkpoint;
+    for(let stage=1;stage<=63;stage++) {
+        const combat=createArenaCombat(42,'sword','campaign',checkpoint);
+        assert.equal(combat.state.stage,stage);
+        playNaturally(combat,540,true);
+        assert.equal(combat.state.phase,'clear',`stage ${stage} at ${combat.state.time}s`);
+        const next=combat.checkpoint();
+        if(stage<63){
+            checkpoint=readArenaCheckpoint(JSON.stringify(next));
+            assert.equal(checkpoint?.stage,stage+1);
+        } else assert.equal(next,null);
+    }
 });
