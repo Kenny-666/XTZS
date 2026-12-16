@@ -309,8 +309,8 @@ test('pause freezes stage time and director, and resuming advances both', () => 
 test('first-stage trial is opt-in and does not shorten the next stage', () => {
   const normal = loadGame();
   const trial = loadGame(12345, '?trial=short');
-  assert.equal(normal.evalGame('stageSeconds()'), 360);
-  assert.equal(trial.evalGame('stageSeconds()'), 105);
+  assert.equal(normal.evalGame('currentStageGoal().seconds'), 360);
+  assert.equal(trial.evalGame('currentStageGoal().seconds'), 105);
   trial.G.stageKills = trial.CFG.stageQuotaBase;
   trial.G.stageTime = 52.5;
   trial.update(0);
@@ -323,7 +323,7 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   assert.ok(trial.G.boss);
   trial.stageClear();
   trial.click('btnNextStage');
-  assert.equal(trial.evalGame('stageSeconds()'), 360);
+  assert.equal(trial.evalGame('currentStageGoal().seconds'), 360);
   assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 1150 只/);
 });
 
@@ -1341,25 +1341,104 @@ test('Start opens the 63-stage campaign and uses its existing checkpoints', () =
   }
 });
 
-test('the separate 2D trial button pairs weapons without accessing campaign storage', () => {
+test('endless trial death and retry do not access an existing campaign checkpoint', () => {
+  const cells = new Map();
   let reads = 0, writes = 0;
-  const storage = { getItem(){ reads++; return null; }, setItem(){ writes++; }, removeItem(){ writes++; } };
-  const game = loadGame(42,'',storage,false);
-  const menuReads = reads;
+  const storage = { getItem(key){ reads++; return cells.get(key); }, setItem(key,val){ writes++; cells.set(key,val); }, removeItem(key){ writes++; cells.delete(key); } };
+  const campaign = loadGame(42,'',storage);
+  campaign.stageClear();
+  campaign.click('btnNextStage');
+  const game = loadGame(42,'?seed=42',storage,false);
+  const accessAtMenu = [reads,writes];
+  assert.equal(game.visible('btnContinueRun'),true);
   assert.equal(game.visible('btnSwordTrial'),true);
   game.click('btnSwordTrial');
-  assert.equal(game.G.state,'pick');
-  game.evalGame("pickPath('sword')");
+  const start = () => {
+    assert.equal(game.G.state,'pick');
+    game.evalGame("pickPath('sword')");
+  };
+  start();
   assert.deepEqual({ ...game.G.player.weapons },{ sword:1,frost:1 });
-  assert.equal(game.evalGame('currentStageGoal().seconds'),180);
   assert.equal(game.G.swordTrial.nodes.length,2);
-  assert.equal(game.evalGame('animatedActors'),true);
-  game.stageClear();
-  game.click('btnNextStage');
-  assert.equal(game.G.state,'pick');
-  assert.equal(reads,menuReads);
-  assert.equal(writes,0);
+  game.evalGame("die('追兵')");
+  assert.match(game.evalGame("document.getElementById('resTag').textContent"), /无尽试炼.*第 1 波/);
+  assert.equal(game.visible('btnRevive'),false);
+  game.click('btnRevive');
+  assert.equal(game.G.state,'dead');
+  game.click('btnAgain');
+  start();
+  assert.deepEqual({ ...game.G.endless },{ wave:1,elders:0,nextElder:180 });
+  game.evalGame('die()');
+  assert.deepEqual([reads,writes],accessAtMenu);
+  game.click('btnResultHome');
+  game.click('btnContinueRun');
+  assert.equal(game.G.stage,2);
+  assert.equal(game.G.endless,null);
+  assert.equal(writes,accessAtMenu[1]);
   assert.equal(loadGame(42,'?renderer=3d',undefined,false).visible('btnSwordTrial'),false);
+});
+
+test('endless waves keep spawning during and after recurring elders without resetting the run', () => {
+  const game = loadGame(42,'?seed=42',undefined,false);
+  game.click('btnSwordTrial');
+  game.evalGame("pickPath('sword')");
+  const { G } = game;
+  const player = G.player;
+  const tickAt = time => { G.stageTime = time - 0.01; game.update(0.02); };
+  tickAt(60);
+  assert.equal(G.endless.wave,2);
+  const earlyHp = game.evalGame('stageHpK()');
+  tickAt(180);
+  const first = G.boss;
+  assert.ok(first);
+  assert.ok(game.evalGame('stageHpK()') > earlyHp);
+  G.spawnT = 0;
+  const count = G.zombies.length;
+  game.evalGame('updateSpawning(0.02); addXp(1)');
+  assert.ok(G.zombies.length > count);
+  assert.equal(player.xp,1);
+  const survivors = G.zombies.filter(enemy => !enemy.boss);
+  game.killBoss(first);
+  assert.equal(G.endless.elders,1);
+  assert.deepEqual(G.zombies,survivors);
+  assert.equal(G.exitOn,false);
+  G.spawnT = 0;
+  game.evalGame('updateSpawning(0.02)');
+  assert.ok(G.zombies.length > survivors.length);
+  tickAt(240);
+  assert.equal(G.endless.wave,5);
+  assert.equal(G.boss,null);
+  G.stageTime = 300;
+  game.evalGame(`
+    G.endless.wave = 6;
+    const gap = stageEnemyCap() - G.zombies.length;
+    for(let i = 0; i < gap; i++) makeZ('walker',G.altarX,G.altarY,{});
+  `);
+  const fullHorde = G.zombies.slice();
+  game.evalGame('updateEndless()');
+  assert.ok(G.boss.maxHp > first.maxHp);
+  assert.deepEqual(G.zombies.filter(enemy => !enemy.boss),fullHorde);
+  assert.equal(G.zombies.length,game.evalGame('stageEnemyCap()'));
+  assert.equal(G.stage,1);
+  assert.equal(G.player,player);
+  assert.equal(G.state,'playing');
+});
+
+test('long endless runs bound uncollected XP without losing its value', () => {
+  const game = loadGame(42,'?seed=42',undefined,false);
+  game.click('btnSwordTrial');
+  game.evalGame("pickPath('sword')");
+  const [drops, remaining, expected] = game.evalGame(`
+    let totalXp = 0;
+    for(let i = 0; i < 340; i++){
+      const z = makeZ('walker',G.altarX,G.altarY,{});
+      totalXp += z.xp;
+      killZombie(z,G.zombies.indexOf(z));
+    }
+    [G.gems.length,G.gems.reduce((sum,g) => sum + g.v,0),totalXp];
+  `);
+  assert.ok(drops < 340);
+  assert.ok(Math.abs(remaining - expected) < 1e-8);
 });
 
 test('sword trial nodes are reachable, exclusive, and widen only the next sword volley', () => {
@@ -1456,11 +1535,8 @@ const swordTrialRun = campaignMode === 'sword-trial';
 const campaignVariant = extendedCampaign && campaignMode !== 'all' ? campaignMode : 'default';
 // The long Canvas bot is opt-in; the short trial remains a separate CI case.
 test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${extendedCampaign ? '63' : 'six'}-stage campaign with natural combat`, { skip: !(swordTrialRun || extendedCampaign) }, () => {
-  const game = loadGame(42, swordTrialRun ? '?seed=42' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '?campaign=1', undefined, !swordTrialRun);
-  if(swordTrialRun){
-    game.click('btnSwordTrial');
-    game.evalGame("pickPath('sword')");
-  }
+  const game = loadGame(42, swordTrialRun ? '?seed=42&trial=sword&auto=1&path=1' : campaignMode === 'gentle' ? '?latehp=gentle' : campaignMode === 'maskoff' ? '?balance=maskoff' : '?campaign=1', undefined, !swordTrialRun);
+  if(swordTrialRun) game.evalGame("pickPath('sword')");
   const g = game.G;
   const clears = [];
   const lastStage = swordTrialRun ? 1 : extendedCampaign ? game.CFG.stageCount : 6;

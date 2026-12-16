@@ -491,7 +491,7 @@
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
       <button type="button" class="btn secondary" id="btnContinueRun" hidden>继续上局</button>
-      <button type="button" class="btn secondary" id="btnSwordTrial"><span>玄剑宗试炼（2D）<small class="trial-note">单关 · 不影响战役存档</small></span></button>
+      <button type="button" class="btn secondary" id="btnSwordTrial"><span>玄剑宗试炼（2D）<small class="trial-note">无尽生存 · 不影响战役存档</small></span></button>
       <div class="start-settings">
         <button class="btn secondary" id="btnSound" type="button" aria-pressed="true">音效：开</button>
         <button class="btn secondary" id="btnMotion" type="button" aria-pressed="false">动效：完整</button>
@@ -624,10 +624,11 @@
         <span class="ic"><svg width="16" height="16" viewBox="0 0 20 20"><path d="M5 3 L17 10 L5 17 Z" fill="#08110F"/></svg></span>
         续命一次
       </button>
-      <div class="note">回满气血 · 清空周围追兵</div>
+      <div class="note" id="resReviveNote">回满气血 · 清空周围追兵</div>
       <button class="btn secondary" id="btnDouble">本局积分翻倍</button>
-      <div class="note">本局积分 ×2</div>
+      <div class="note" id="resDoubleNote">本局积分 ×2</div>
       <button class="btn ghost" id="btnAgain">重开一局</button>
+      <button type="button" class="btn ghost" id="btnResultHome" hidden>返回主页</button>
     </div>
   </div>
 </div>
@@ -1237,7 +1238,11 @@ const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
 const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
-let swordTrial = trialMode === 'sword';
+let runMode = trialMode === 'sword' ? 'sword' : 'campaign';
+const isSwordTrial = () => runMode !== 'campaign';
+const ENDLESS_WAVE_SECONDS = 60;
+const ENDLESS_FIRST_ELDER = 180;
+const ENDLESS_ELDER_INTERVAL = 120;
 const animatedActors = pageOptions.get('motion') !== 'classic';
 const heroMotion = ActorMotion.createHeroTracker();
 const actorTracker = ActorMotion.createTracker();
@@ -1247,20 +1252,22 @@ const spacedReinforcements = pageOptions.get('reinforcements') === 'spaced';
 const encounterTrial = pageOptions.get('encounters') === 'pilot';
 const lateHpTrial = pageOptions.get('latehp') === 'gentle';
 const maskoffBalanceTrial = pageOptions.get('balance') === 'maskoff';
-const preview3dRequested = !swordTrial && pageOptions.get('renderer') === '3d';
+const preview3dRequested = !isSwordTrial() && pageOptions.get('renderer') === '3d';
 let preview3d = null;
 let lowGraphics = pageOptions.get('graphics') === 'low';
 let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-function firstStageTrial(){ return (trialMode === 'guided' || swordTrial) && G.stage === 1; }
-function currentStageGoal(){ return swordTrial && G.stage === 1 ? { quota:null, seconds:180 } : GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial); }
-function stageSeconds(){ return currentStageGoal().seconds; }
+function firstStageTrial(){ return (trialMode === 'guided' || isSwordTrial()) && G.stage === 1; }
+function currentStageGoal(){
+  if(G.endless) return { quota:null, seconds:Infinity };
+  return isSwordTrial() && G.stage === 1 ? { quota:null, seconds:180 } : GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial);
+}
 function updateMotionButton(){
   const button = document.getElementById('btnMotion');
   button.setAttribute('aria-pressed', String(reducedMotion));
   button.textContent = '动效：' + (reducedMotion ? '减弱' : '完整');
 }
 updateMotionButton();
-document.getElementById('stageCountIntro').textContent = swordTrial ? '玄剑宗 · 守关、破阵、撤离' : '共 ' + CFG.stageCount + ' 关 · 门派逐关叠加';
+document.getElementById('stageCountIntro').textContent = '主线共 ' + CFG.stageCount + ' 关 · 门派逐关叠加';
 
 /* 修为名：等级 1-25 */
 /* 修为名（v0.12：40 级，六段） */
@@ -1310,6 +1317,7 @@ function isBossStage(stage){ return stage % CFG.bossEvery === 0; }
 function bossTier(stage){ return 1; }   /* v0.20.5：血量已按关线性递增，不再叠档位 */
 /* 难度系数：关卡与时间双轨取大值（时间压力，学雨中冒险） */
 function stageHpK(){
+  if(G.endless) return 0.85 * (1 + (G.endless.wave - 1) * 0.28);
   /* v0.38.5：回到 v0.37 原曲线——7 关起 2.95 × 1.18^(n-6)，50 关封顶。
      上一轮错用了 v0.37.1 合并时引入的线性分支（0.85 + 0.42×(n-1)），
      20 关只有 8.8 倍血，比原版 25 倍薄了近三倍，这才是「全程太简单」的主因。 */
@@ -1318,6 +1326,7 @@ function stageHpK(){
   return 2.95 * Math.pow(1.18, st - 6);
 }
 function diffK(){
+  if(G.endless) return 1 + (G.endless.wave - 1) * 0.28;
   const stageK = 1 + 0.06 * ((G.stage || 1) - 1);
   /* v0.31：难度只跟斩杀进度走，不跟真实耗时走，避免清得慢的人被时间罚 */
   const t = progress() * CFG.stageSec;
@@ -1917,7 +1926,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !swordTrial && !window.__dbg && !pageOptions.has('auto') && (!pageOptions.has('trial') || trialMode === 'sword') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
+  return !isSwordTrial() && !window.__dbg && !pageOptions.has('auto') && (!pageOptions.has('trial') || trialMode === 'sword') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
 }
 function readCheckpoint(){
   if(!checkpointEnabled()) return null;
@@ -2012,7 +2021,8 @@ function startStage(){
   p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0;
   G.lastPX = p.x;
   heroMotion.reset(p);
-  G.swordTrial = swordTrial && st === 1 ? GameRules.createSwordTrial(CFG,grid,p) : null;
+  G.endless = runMode === 'endless' ? { wave:1, elders:0, nextElder:ENDLESS_FIRST_ELDER } : null;
+  G.swordTrial = isSwordTrial() && st === 1 ? GameRules.createSwordTrial(CFG,grid,p) : null;
   if(G.swordTrial){
     const partner = { sword:'frost', frost:'sword', talisman:'thunder', thunder:'talisman' }[focusKey()];
     if(partner) addWeapon(partner);
@@ -2028,7 +2038,7 @@ function startStage(){
   syncHud();
   const target = currentStageGoal();
   const goal = target.quota === null ? '坚守 ' + target.seconds + ' 秒' : '斩杀 ' + target.quota + ' 只召长老';
-  banner(G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' : '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
+  banner(G.endless ? '玄剑宗无尽试炼 · 追兵不停 · 阵眼可选' : G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' : '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
 }
 
 let activeOverlay = null;
@@ -2064,6 +2074,7 @@ function hideAllOverlays(){
 function bossTotalHp(){
   /* v0.34：第 45 关封顶——实测满级功法打 45 关刚好，再厚就成木桩 */
   const st = Math.min(CFG.bossHpEndStage, G.stage || 1);
+  if(G.endless) return 3000 * (1 + G.endless.elders * 0.65);
   const base = firstStageTrial() ? 3000 : CFG.bossBaseHp;
   if(st <= 6) return base * Math.pow(CFG.bossHpMul, st - 1) * bossTier(st);
   const lateMultiplier = lateHpTrial ? 1.08 : CFG.bossHpEndMul;
@@ -2076,7 +2087,7 @@ function spawnBoss(){
   /* v0.31：记下长老降临时的等级，长老战期间最多再升两级 */
   G.bossLevelMark = G.player ? G.player.level : 1;
   // 长老占名额。守关队列不会带进长老战。
-  if(enforceEnemyCap()){
+  if(!G.endless && enforceEnemyCap()){
     const room = Math.max(0, stageEnemyCap() - n);
     while(G.zombies.length > room) G.zombies.shift();
     G.hordeQueue.length = 0;
@@ -3028,6 +3039,8 @@ function banner(text){
 function trialEnemyCap(){ return G.bossSpawned ? 10 : Math.min(30, 8 + Math.floor(G.stageTime / 5)); }
 function enforceEnemyCap(){ return !legacyDirector || firstStageTrial(); }
 function stageEnemyCap(){
+  // Reserve a slot for the elder so its arrival never despawns an existing enemy.
+  if(G.endless) return Math.min(100, 20 + G.endless.wave * 8) - (G.boss ? 0 : 1);
   if(firstStageTrial()) return trialEnemyCap();
   /* v0.34：前六关维持原样；第七关起同屏上限抬到 260，后期才割得动 */
   const st = G.stage || 1;
@@ -3050,7 +3063,7 @@ function makeZ(type, x, y, opts){
     id: G.zid++, type:type, x:x, y:y, r:d.r,
     hp: d.hp * hpMul, maxHp: d.hp * hpMul,
     spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + runRandom() * 0.12),
-    dmg: d.dmg * (1 + 0.20 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
+    dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
     color: col, dark: s.dark,
     atkCd: 0, shootCd: 1 + runRandom(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
     idle: !!opts.idle, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
@@ -3196,6 +3209,7 @@ function sealStage(){
 }
 
 function progress(){
+  if(G.endless) return Math.min(1, G.stageTime / ENDLESS_FIRST_ELDER);
   const goal = currentStageGoal();
   const fraction = goal.quota === null ? G.stageTime / goal.seconds : (G.stageKills || 0) / goal.quota;
   return Math.max(0, Math.min(1, fraction));
@@ -3646,7 +3660,8 @@ function update(dt){
   const goal = currentStageGoal();
   const quotaDone = goal.quota !== null && G.stageKills >= goal.quota;
   const graceDone = G.stageTime >= goal.seconds;
-  if(!G.bossSpawned && (quotaDone || graceDone)){
+  if(G.endless) updateEndless();
+  else if(!G.bossSpawned && (quotaDone || graceDone)){
     G.bossSpawned = true;
     G.stageReport.bossSpawn = G.stageTime;
     G.stageReport.trigger = quotaDone ? 'quota' : (goal.quota === null ? 'trial' : 'fallback');
@@ -3708,8 +3723,25 @@ function update(dt){
   syncHud(dt);
 }
 
+function updateEndless(){
+  const endless = G.endless;
+  const wave = 1 + Math.floor(G.stageTime / ENDLESS_WAVE_SECONDS);
+  if(wave !== endless.wave){
+    endless.wave = wave;
+    banner('无尽第 ' + wave + ' 波 · 追兵攻势增强');
+  }
+  if(G.boss || G.stageTime < endless.nextElder) return;
+  G.bossSpawned = true;
+  G.stageReport.bossSpawn ??= G.stageTime;
+  G.stageReport.trigger = 'endless';
+  spawnBoss();
+  banner(G.boss.name + ' 降临 · 追兵仍在涌入');
+  G.flashW = 0.8; G.shake = 12;
+  Sfx.level();
+}
+
 function updateSwordTrial(dt){
-  if(G.state !== 'playing' || G.bossSpawned) return;
+  if(G.state !== 'playing' || (!G.endless && G.bossSpawned)) return;
   GameRules.advanceSwordTrial(G.swordTrial,G.player,dt,node => {
     for(let i = 0; i < 8; i++){
       const angle = i * Math.PI / 4;
@@ -3725,7 +3757,7 @@ function updateSwordTrial(dt){
 
 function drawSwordTrial(){
   const trial = G.swordTrial;
-  if(!trial || G.bossSpawned || trial.chosen) return;
+  if(!trial || (!G.endless && G.bossSpawned) || trial.chosen) return;
   ctx.save();
   ctx.textAlign = 'center'; ctx.font = 'bold 16px sans-serif';
   for(const node of trial.nodes){
@@ -3802,7 +3834,8 @@ function updateSpawning(dt){
   const trial = firstStageTrial();
   const capZ = stageEnemyCap();
   let rate = Math.max(CFG.spawnMin * 0.55, sBase * grace / (1 + over * 0.55) / pressure);
-  if(G.bossSpawned) rate = trial ? 2.2 : (spacedReinforcements ? 1.08 : 0.54);
+  if(G.endless) rate = Math.max(0.32, 1.45 * grace / (1 + (G.endless.wave - 1) * 0.45));
+  else if(G.bossSpawned) rate = trial ? 2.2 : (spacedReinforcements ? 1.08 : 0.54);
   else if(trial) rate = Math.max(0.82, rate);
   G.spawnT -= dt;
   if(G.spawnT <= 0 && G.zombies.length < capZ){
@@ -3810,9 +3843,10 @@ function updateSpawning(dt){
     /* v0.20.3：按「同屏缺口」批量补位，杀得多补得快，不再一拍一只慢慢追 */
     const gap = capZ - G.zombies.length;
     let burst = Math.max(1, Math.min(maskoffBalanceTrial && (G.stage || 1) > 6 ? 22 : 16, Math.ceil(gap / 4)));
-    if(G.bossSpawned) burst = Math.max(1, Math.min(5, burst));
+    if(G.endless) burst = Math.min(burst, Math.min(10, 1 + G.endless.wave));
+    else if(G.bossSpawned) burst = Math.max(1, Math.min(5, burst));
     if(tsec < 6) burst = 1;
-    if(trial) burst = Math.min(burst, tsec < 30 || G.bossSpawned ? 2 : 4);
+    if(trial && !G.endless) burst = Math.min(burst, tsec < 30 || G.bossSpawned ? 2 : 4);
     for(let k = 0; k < burst; k++){
       const zk = spawnZombie();
       if(!zk) break;
@@ -3821,11 +3855,12 @@ function updateSpawning(dt){
   }
 
   G.waveT -= dt;
-  if(!G.bossSpawned && G.waveT <= 0 && G.zombies.length < capZ){
+  if((G.endless || !G.bossSpawned) && G.waveT <= 0 && G.zombies.length < capZ){
     G.waveT = Math.max(7, 15 - tsec / 14);
-    spawnWaveAhead(trial ? 4 + Math.floor(tsec / 25) : 14 + Math.round(tsec / 12));
+    spawnWaveAhead(G.endless ? Math.min(24, 3 + G.endless.wave * 2) : trial ? 4 + Math.floor(tsec / 25) : 14 + Math.round(tsec / 12));
   }
 
+  if(G.endless) return;
   /* 三波固定合围，按时间点排：1:00 / 1:50 / 2:35 */
   if(!G.bossSpawned && tsec > 60 && !G.hordeDone['a']){ G.hordeDone['a'] = true; horde(26, G.sect.name + ' 追兵合围'); }
   if(!G.bossSpawned && tsec > 110 && !G.hordeDone['b']){ G.hordeDone['b'] = true; horde(38, G.sect.name + ' 合围'); }
@@ -4088,6 +4123,14 @@ function killBoss(z){
   }
 
   if(G.stageReport) G.stageReport.bossDefeated = G.stageTime;
+  if(G.endless){
+    G.endless.elders++;
+    G.endless.nextElder = Math.max(G.endless.nextElder + ENDLESS_ELDER_INTERVAL, G.stageTime + 30);
+    G.gateOn = false;
+    banner('长老伏诛 · 追兵不退 · 继续生存');
+    maybeOpenLevelUp();
+    return;
+  }
   /* 众长老尽灭，余下小兵一并溃散，让玩家安心走去法阵 */
   for(let i = G.zombies.length - 1; i >= 0; i--){
     const zz = G.zombies[i];
@@ -5111,6 +5154,10 @@ function killZombie(z, idx){
     if(G.decals.length > 90) G.decals.shift();
   }
   G.gems.push({ x:z.x, y:z.y, v:z.xp, t:visualRandom() * 6 });
+  if(G.endless && G.gems.length > 300){
+    const oldest = G.gems.shift();
+    G.gems[0].v += oldest.v;
+  }
   /* 血食：击杀回血，但每秒合计最多回 2 点（稀有卡的上限约定） */
   if(G.mods.lifesteal > 0 && G.player && G.state === 'playing'){
     if(!G.lifestealWin || G.time - G.lifestealWin.t >= 1){
@@ -5211,7 +5258,7 @@ function separateZombies(){
 function addXp(v){
   const p = G.player;
   /* v0.37：长老一降临就不再产经验，长老期间杀的怪只折成分数 */
-  if(G.boss && !G.boss.dead){ G.score += Math.round(v * 2); return; }
+  if(!G.endless && G.boss && !G.boss.dead){ G.score += Math.round(v * 2); return; }
   if(p.level >= CFG.maxLevel){ G.score += Math.round(v * 2); return; }
   p.xp += v;
   while(p.xp >= p.xpNeed && p.level < CFG.maxLevel){
@@ -5461,7 +5508,11 @@ function openLevelUp(source){
   if(levelSource === 'battle') G.rareDraws = (G.rareDraws || 0) + 1;
   const pool = buildPool();
   if(!pool.length){
-    G.player.maxHp += 20; healPlayer(G.player.maxHp);
+    const credits = G.endless && levelSource === 'battle' && batchUpgrades ? 1 + G.pendingLevels : 1;
+    G.pendingLevels -= credits - 1;
+    G.rareDraws += credits - 1;
+    G.player.maxHp += 20 * credits;
+    healPlayer(G.player.maxHp);
     finishLevelUp(false);
     return;
   }
@@ -5643,7 +5694,7 @@ function finishLevelUp(free, continueBatch = true){
 /* ================= 开局择道（选起始流派） ================= */
 function openPathPick(){
   G.state = 'pick';
-  document.getElementById('pathSub').textContent = swordTrial ? '先选起手功法 · 剑冰、火雷自动配对 · 阵眼可跳过' : '先选一门起手，其他功法可在升级时继续修习';
+  document.getElementById('pathSub').textContent = runMode === 'endless' ? '无尽生存 · 剑冰、火雷自动配对 · 阵眼可跳过' : isSwordTrial() ? '先选起手功法 · 剑冰、火雷自动配对 · 阵眼可跳过' : '先选一门起手，其他功法可在升级时继续修习';
   const box = document.getElementById('pathCards');
   box.innerHTML = '';
   PATHS.forEach(function(pt){
@@ -5656,7 +5707,7 @@ function openPathPick(){
       '<div class="badge"><svg width="40" height="40" viewBox="0 0 52 52"><use href="#' + (ICON_OF[pt.key] || 'ic-fly') + '"/></svg></div>' +
       '<div class="c-name" style="color:' + wep.color + '">' + pt.name + ' · ' + wep.name + '</div>' +
       '<div class="c-desc">' + pt.line + '</div>' +
-      '<div class="c-foot">' + (swordTrial && pt.key !== 'qi' ? (pt.key === 'sword' || pt.key === 'frost' ? '剑＋冰 · 霜剑' : '火＋雷 · 焚雷') : pt.tag) + '</div>';
+      '<div class="c-foot">' + (isSwordTrial() && pt.key !== 'qi' ? (pt.key === 'sword' || pt.key === 'frost' ? '剑＋冰 · 霜剑' : '火＋雷 · 焚雷') : pt.tag) + '</div>';
     const bd = el.querySelector('.badge');
     if(bd) bd.style.boxShadow = 'inset 0 0 0 4px ' + wep.color;
     el.addEventListener('click', function(){ pickPath(pt.key); });
@@ -5674,7 +5725,7 @@ function pickPath(key){
 
 /* ================= 关卡结束 ================= */
 function stageClear(){
-  if(G.state !== 'playing' || G.stageSettled || G.player.hp <= 0) return;
+  if(G.endless || G.state !== 'playing' || G.stageSettled || G.player.hp <= 0) return;
   G.stageSettled = true;
   G.state = 'clear';
   const p = G.player;
@@ -5730,15 +5781,19 @@ function die(source){
   if(G.stageReport) G.stageReport.deathSource = source || null;
   G.state = 'dead';
   syncHud();
-  document.getElementById('resTag').textContent = '第 ' + G.stage + ' 关 · 陨落';
-  document.getElementById('resTitle').textContent = '陨落于' + G.sect.name + '之手';
-  document.getElementById('resSub').textContent = cultName(G.player.level) + (source ? ' · 致命来源：' + source : ' · 未及破关');
+  const endless = G.endless;
+  document.getElementById('resTag').textContent = endless ? '玄剑宗无尽试炼 · 第 ' + endless.wave + ' 波' : '第 ' + G.stage + ' 关 · 陨落';
+  document.getElementById('resTitle').textContent = endless ? '试炼结束' : '陨落于' + G.sect.name + '之手';
+  document.getElementById('resSub').textContent = cultName(G.player.level) + (source ? ' · 致命来源：' + source : endless ? '' : ' · 未及破关') + (endless ? ' · 击败长老 ' + endless.elders + ' 位 · 种子 ' + G.seed : '');
   document.getElementById('resCombatReport').textContent = combatReportText();
   document.getElementById('resScore').textContent = G.score;
   document.getElementById('resKill').textContent = G.kills;
   document.getElementById('resTime').textContent = Math.floor(G.time) + 's';
-  document.getElementById('btnRevive').style.display = G.revivesUsed ? 'none' : '';
-  document.getElementById('btnDouble').style.display = G.doubled ? 'none' : '';
+  document.getElementById('btnRevive').style.display = endless || G.revivesUsed ? 'none' : '';
+  document.getElementById('btnDouble').style.display = endless || G.doubled ? 'none' : '';
+  document.getElementById('resReviveNote').hidden = !!endless;
+  document.getElementById('resDoubleNote').hidden = !!endless;
+  document.getElementById('btnResultHome').hidden = !endless;
   showOverlay('resultOv', 'btnAgain');
 }
 
@@ -5850,7 +5905,7 @@ function syncHud(dt){
   if(mixTxt !== HUD_STATE.mix){ HUD_STATE.mix = mixTxt; hudEl('mixTxt').textContent = mixTxt; }
   const dk2 = diffK();
   const secs = Math.floor(G.stageTime || 0);
-  const cTxt = ('0' + Math.floor(secs / 60)).slice(-2) + ':' + ('0' + (secs % 60)).slice(-2);
+  const cTxt = String(Math.floor(secs / 60)).padStart(2,'0') + ':' + String(secs % 60).padStart(2,'0');
   if(cTxt !== HUD_STATE.clock){
     HUD_STATE.clock = cTxt;
     const cel = hudEl('clockTxt');
@@ -5861,7 +5916,7 @@ function syncHud(dt){
   if(dTxt !== HUD_STATE.diff){ HUD_STATE.diff = dTxt; hudEl('diffTxt').textContent = dTxt; }
 
   const s = G.sect || SECTS[0];
-  const stTxt = '第 ' + G.stage + ' 关 · ' + s.name;
+  const stTxt = G.endless ? '无尽第 ' + G.endless.wave + ' 波 · ' + s.name : '第 ' + G.stage + ' 关 · ' + s.name;
   if(stTxt !== HUD_STATE.stage){ HUD_STATE.stage = stTxt; hudEl('stageTxt').textContent = stTxt; }
 
   syncUpBtn();
@@ -5872,7 +5927,7 @@ function syncHud(dt){
     if(st) st.classList.add('hide');
   }
 
-  const pr = G.exitOn ? Math.min(1, G.exitStay / 0.8) : progress();
+  const pr = G.endless ? (G.stageTime % ENDLESS_WAVE_SECONDS) / ENDLESS_WAVE_SECONDS : G.exitOn ? Math.min(1, G.exitStay / 0.8) : progress();
   const distKey = Math.round(pr * 1000);
   if(distKey !== HUD_STATE.distKey){
     HUD_STATE.distKey = distKey;
@@ -5890,9 +5945,10 @@ function syncHud(dt){
   const directions = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
   const arrow = directions[(Math.round(Math.atan2(arrowY, arrowX) / (Math.PI / 4)) + 8) % 8];
   const t = G.swordTrial;
-  const hint = t && !G.bossSpawned ? ' · ' + (t.chosen ? t.chosen.name + '已激活' : '前方两处阵眼（可选）') : '';
+  const hint = t && (G.endless || !G.bossSpawned) ? ' · ' + (t.chosen ? t.chosen.name + '已激活' : '前方两处阵眼（可选）') : '';
   const distTxt = G.exitOn ? (Math.hypot(dx, dy) < 72 ? '法阵内 · 稍候即可过关' : arrow + ' 法阵已开 · 沿通道撤离')
     : bossAlive ? (leadBoss.idle ? arrow + ' 前往中央迎战长老' : (leadBoss.sect || s).boss.hint)
+    : G.endless ? '下一波 ' + Math.ceil(ENDLESS_WAVE_SECONDS - G.stageTime % ENDLESS_WAVE_SECONDS) + ' 秒 · 长老 ' + G.endless.elders + ' 位' + hint
     : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒' + hint
     : '还差 ' + Math.max(0, goal.quota - (G.stageKills || 0)) + ' 只 · 长老将至';
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
@@ -7821,15 +7877,15 @@ document.getElementById('btnPauseGraphics').addEventListener('click', function()
   resize();
 });
 syncGraphicsButton();
-function chooseStartMode(isTrial){
-  swordTrial = isTrial;
+function chooseStartMode(mode){
+  runMode = mode;
   if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
   openPathPick();
 }
-document.getElementById('btnStart').addEventListener('click', function(){ chooseStartMode(false); });
+document.getElementById('btnStart').addEventListener('click', function(){ chooseStartMode('campaign'); });
 const swordTrialButton = document.getElementById('btnSwordTrial');
 swordTrialButton.hidden = preview3dRequested;
-swordTrialButton.addEventListener('click', function(){ chooseStartMode(true); });
+swordTrialButton.addEventListener('click', function(){ chooseStartMode('endless'); });
 document.getElementById('btnContinueRun').addEventListener('click', resumeCheckpoint);
 document.getElementById('btnSound').addEventListener('click', function(){
   const on = Sfx.toggle();
@@ -7841,6 +7897,15 @@ document.getElementById('btnMotion').addEventListener('click', function(){
   updateMotionButton();
 });
 document.getElementById('btnAgain').addEventListener('click', function(){ openPathPick(); });
+document.getElementById('btnResultHome').addEventListener('click', function(){
+  if(G.state !== 'dead' || !G.endless) return;
+  runMode = 'campaign';
+  G.state = 'menu';
+  G.endless = null;
+  G.swordTrial = null;
+  document.getElementById('btnContinueRun').hidden = !readCheckpoint();
+  showOverlay('startOv','btnSwordTrial');
+});
 document.getElementById('btnWinAgain').addEventListener('click', function(){ openPathPick(); });
 document.getElementById('btnNextStage').addEventListener('click', function(){ if(G.state === 'clear') nextStage(); });
 document.getElementById('btnStageAd').addEventListener('click', openStageReward);
@@ -7870,7 +7935,7 @@ function openStageReward(){
   openLevelUp('stageReward');
 }
 document.getElementById('btnRevive').addEventListener('click', function(){
-  if(G.state !== 'dead' || G.revivesUsed) return;
+  if(G.state !== 'dead' || G.endless || G.revivesUsed) return;
   G.revivesUsed = 1;
   const p = G.player;
   healPlayer(p.maxHp);
@@ -7892,7 +7957,7 @@ document.getElementById('btnRevive').addEventListener('click', function(){
   banner('一缕残魂 · 重整旗鼓');
 });
 document.getElementById('btnDouble').addEventListener('click', function(){
-  if(G.state !== 'dead' || G.doubled) return;
+  if(G.state !== 'dead' || G.endless || G.doubled) return;
   G.doubled = true; G.score *= 2;
   document.getElementById('btnDouble').style.display = 'none';
   document.getElementById('resScore').textContent = G.score;
