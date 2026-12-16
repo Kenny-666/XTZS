@@ -1,7 +1,7 @@
-import { _decorator, Color, Component, EventKeyboard, EventTouch, Graphics, Input, input, KeyCode, UITransform, Vec2 } from 'cc';
+import { _decorator, Color, Component, EventKeyboard, EventTouch, Game, game, Graphics, Input, input, KeyCode, Label, UITransform, Vec2 } from 'cc';
 import { actorMotion, gameRules } from './Shared';
 
-const { ccclass } = _decorator;
+const { ccclass, property } = _decorator;
 const config = { TILE: 44, COLS: 80, ROWS: 62 };
 const speed = 250, radius = 13;
 const stone = new Color(49, 70, 76), mortar = new Color(37, 57, 65);
@@ -11,7 +11,11 @@ const robe = new Color(220, 242, 227), sword = new Color(81, 203, 190);
 @ccclass('ArenaPreview')
 export class ArenaPreview extends Component {
     private grid = gameRules.buildArena(config, gameRules.randomStream(42, 'map:1'));
-    private player = { x: 6 * config.TILE + 20, y: (config.ROWS >> 1) * config.TILE };
+    @property(Label)
+    status: Label | null = null;
+
+    private player = { x: 6 * config.TILE + 20, y: (config.ROWS >> 1) * config.TILE, r: radius };
+    private trial = gameRules.createSwordTrial(config, this.grid, this.player);
     private clock = gameRules.createSimulationClock();
     private tracker = actorMotion.createTracker();
     private time = 0;
@@ -30,6 +34,9 @@ export class ArenaPreview extends Component {
         input.on(Input.EventType.TOUCH_MOVE, this.touchMove, this);
         input.on(Input.EventType.TOUCH_END, this.touchEnd, this);
         input.on(Input.EventType.TOUCH_CANCEL, this.touchEnd, this);
+        game.on(Game.EVENT_HIDE, this.resetInput, this);
+        game.on(Game.EVENT_SHOW, this.resetInput, this);
+        this.setStatus('玄剑宗地图样板 · 可尝试两处阵眼');
     }
 
     onDisable(): void {
@@ -39,8 +46,16 @@ export class ArenaPreview extends Component {
         input.off(Input.EventType.TOUCH_MOVE, this.touchMove, this);
         input.off(Input.EventType.TOUCH_END, this.touchEnd, this);
         input.off(Input.EventType.TOUCH_CANCEL, this.touchEnd, this);
+        game.off(Game.EVENT_HIDE, this.resetInput, this);
+        game.off(Game.EVENT_SHOW, this.resetInput, this);
+        this.resetInput();
+    }
+
+    private resetInput(): void {
         this.keys.clear(); this.touchId = null; this.stick.set(0, 0); this.clock.reset();
     }
+
+    private setStatus(text: string): void { if (this.status) this.status.string = text; }
 
     private keyDown(event: EventKeyboard): void { this.keys.add(event.keyCode); }
     private keyUp(event: EventKeyboard): void { this.keys.delete(event.keyCode); }
@@ -67,6 +82,9 @@ export class ArenaPreview extends Component {
         this.clock.advance(dt, this.hitstop, (step) => {
             this.time += step;
             gameRules.moveEntity(config, this.grid, this.player, x / length * speed * step, y / length * speed * step, radius);
+            gameRules.advanceSwordTrial(this.trial, this.player, step,
+                node => this.setStatus(`${node.name}阵眼 · 停留 ${gameRules.trialChannelSeconds} 秒`),
+                node => this.setStatus(`${node.name}阵眼已激活（战斗奖励尚未接入）`));
         });
         this.paint();
     }
@@ -89,6 +107,17 @@ export class ArenaPreview extends Component {
         }
         g.strokeColor = altar; g.lineWidth = 2;
         g.circle(projectX(((cols >> 1) + 0.5) * tile), projectY(((rows >> 1) + 0.5) * tile), 54); g.stroke();
+        for (const node of this.trial.nodes) {
+            if (this.trial.chosen && node !== this.trial.chosen) continue;
+            const x = projectX(node.x), y = projectY(node.y);
+            g.strokeColor = Color.fromHEX(new Color(), node.color); g.lineWidth = 2;
+            g.circle(x, y, 62); g.stroke();
+            if (node.progress > 0) {
+                g.lineWidth = 6;
+                g.arc(x, y, 62, Math.PI / 2, Math.PI / 2 - Math.PI * 2 * Math.min(1, node.progress / gameRules.trialChannelSeconds), true);
+                g.stroke();
+            }
+        }
         const pose = this.tracker.sample(this.player, this.time);
         const px = projectX(this.player.x), py = projectY(this.player.y);
         const lean = pose.flip * pose.speed * 6;

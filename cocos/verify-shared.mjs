@@ -36,5 +36,18 @@ for(const rules of [gameRules,shared.gameRules]){
     const actor = { x:6 * 44 + 20,y:31 * 44 };
     rules.moveEntity(config,grid,actor,-actor.x,6,13);
     assert.deepEqual(actor,{ x:6 * 44 + 20,y:31 * 44 + 6 });
+    const trial = rules.createSwordTrial(config,grid,{ ...actor,r:13 });
+    const [first,second] = trial.nodes;
+    const events = [];
+    const advance = (point,dt) => rules.advanceSwordTrial(trial,point,dt,
+        node => events.push('enter:' + node.name), node => events.push('complete:' + node.name));
+    advance(first,2);
+    advance(actor,0.1);
+    advance(first,2);
+    assert.equal(trial.chosen,null);
+    advance(first,1);
+    advance(second,3);
+    assert.equal(trial.chosen,first);
+    assert.deepEqual(events,['enter:破阵','complete:破阵']);
 }
 console.log('Cocos shared JS parity:',sourceResult,'and three pre-migration map fixtures');

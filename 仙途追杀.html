@@ -849,7 +849,38 @@ const GameRules = (() => {
     }
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity };
+  const TRIAL_CHANNEL_SECONDS = 3;
+  function createSwordTrial(config,grid,p){
+    const { TILE } = config;
+    const nodes = [[-1,'破阵','下次剑阵缺口加宽','#9BEADE'],[1,'回春','激活时回复 25% 气血','#F6CF8B']].map(([side,name,reward,color]) => {
+      for(const dx of [9,8,7,6,5]){
+        const x = p.x + TILE * dx, y = p.y + side * TILE * 3;
+        const reachable = Array.from({ length:dx * 4 + 1 }, (_, i) => i / (dx * 4)).every(t =>
+          !circleHitsWall(config,grid,p.x + (x - p.x) * t, p.y + (y - p.y) * t, p.r + 2));
+        if(reachable && !circleHitsWall(config,grid,x,y,62)) return { x,y,name,reward,color,progress:0,wave:false };
+      }
+      return null;
+    }).filter(Boolean);
+    return { nodes, chosen:null, widened:false, frostSword:0, fireThunder:0 };
+  }
+
+  function advanceSwordTrial(trial,p,dt,onEnter,onComplete){
+    if(trial.chosen) return;
+    for(const node of trial.nodes){
+      if((node.x - p.x) ** 2 + (node.y - p.y) ** 2 >= 62 ** 2){ node.progress = 0; continue; }
+      if(!node.wave){
+        node.wave = true;
+        onEnter(node);
+      }
+      node.progress += dt;
+      if(node.progress + 1e-9 < TRIAL_CHANNEL_SECONDS) continue;
+      trial.chosen = node;
+      onComplete(node);
+      break;
+    }
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
@@ -1765,7 +1796,7 @@ function startStage(){
   p.inv = 1.2;
   p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0;
   G.lastPX = p.x;
-  G.swordTrial = swordTrial && st === 1 ? createSwordTrial(p) : null;
+  G.swordTrial = swordTrial && st === 1 ? GameRules.createSwordTrial(CFG,grid,p) : null;
   if(G.swordTrial){
     const partner = { sword:'frost', frost:'sword', talisman:'thunder', thunder:'talisman' }[focusKey()];
     if(partner) addWeapon(partner);
@@ -3475,41 +3506,19 @@ function update(dt){
   syncHud(dt);
 }
 
-const TRIAL_CHANNEL_SECONDS = 3;
-function createSwordTrial(p){
-  const nodes = [[-1,'破阵','下次剑阵缺口加宽','#9BEADE'],[1,'回春','激活时回复 25% 气血','#F6CF8B']].map(([side,name,reward,color]) => {
-    for(const dx of [9,8,7,6,5]){
-      const x = p.x + TILE * dx, y = p.y + side * TILE * 3;
-      const reachable = Array.from({ length:dx * 4 + 1 }, (_, i) => i / (dx * 4)).every(t =>
-        !circleHitsWall(p.x + (x - p.x) * t, p.y + (y - p.y) * t, p.r + 2));
-      if(reachable && !circleHitsWall(x,y,62)) return { x,y,name,reward,color,progress:0,wave:false };
-    }
-    return null;
-  }).filter(Boolean);
-  return { nodes, chosen:null, widened:false, frostSword:0, fireThunder:0 };
-}
-
 function updateSwordTrial(dt){
-  const trial = G.swordTrial, p = G.player;
-  if(G.state !== 'playing' || G.bossSpawned || trial.chosen) return;
-  for(const node of trial.nodes){
-    if(dist2(node.x,node.y,p.x,p.y) >= 62 ** 2){ node.progress = 0; continue; }
-    if(!node.wave){
-      node.wave = true;
-      for(let i = 0; i < 8; i++){
-        const angle = i * Math.PI / 4;
-        makeZ('walker',node.x + 180 * Math.cos(angle),node.y + 180 * Math.sin(angle),{});
-      }
-      banner(node.name + '阵眼 · 在圈内坚持 3 秒 · 离开可放弃');
+  if(G.state !== 'playing' || G.bossSpawned) return;
+  GameRules.advanceSwordTrial(G.swordTrial,G.player,dt,node => {
+    for(let i = 0; i < 8; i++){
+      const angle = i * Math.PI / 4;
+      makeZ('walker',node.x + 180 * Math.cos(angle),node.y + 180 * Math.sin(angle),{});
     }
-    node.progress += dt;
-    if(node.progress + 1e-9 < TRIAL_CHANNEL_SECONDS) continue;
-    trial.chosen = node;
-    if(node.name === '回春') healPlayer(p.maxHp * 0.25);
+    banner(node.name + '阵眼 · 在圈内坚持 3 秒 · 离开可放弃');
+  },node => {
+    if(node.name === '回春') healPlayer(G.player.maxHp * 0.25);
     FX.ring(node.x,node.y,100,node.color,{ ttl:0.65, w:3 });
     banner(node.name + '已激活 · ' + node.reward);
-    break;
-  }
+  });
 }
 
 function drawSwordTrial(){
@@ -3523,7 +3532,7 @@ function drawSwordTrial(){
     ctx.beginPath(); ctx.arc(node.x,node.y,62,0,Math.PI * 2); ctx.fill(); ctx.stroke();
     if(node.progress > 0){
       ctx.lineWidth = 6; ctx.beginPath();
-      ctx.arc(node.x,node.y,62,-Math.PI / 2,-Math.PI / 2 + Math.PI * 2 * node.progress / TRIAL_CHANNEL_SECONDS);
+      ctx.arc(node.x,node.y,62,-Math.PI / 2,-Math.PI / 2 + Math.PI * 2 * node.progress / GameRules.trialChannelSeconds);
       ctx.stroke();
     }
     ctx.fillStyle = '#081219'; ctx.fillRect(node.x - 77,node.y - 22,154,44);

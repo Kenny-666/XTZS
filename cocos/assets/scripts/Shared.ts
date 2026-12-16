@@ -6,6 +6,13 @@ interface Weighted {
 }
 interface WorldPoint { x: number; y: number }
 interface ArenaConfig { TILE: number; COLS: number; ROWS: number }
+interface TrialNode extends WorldPoint {
+    name: string;
+    reward: string;
+    color: string;
+    progress: number;
+}
+interface TrialState { nodes: TrialNode[]; chosen: TrialNode | null }
 interface MotionPose { frame: number; flip: number; speed: number; moving: boolean }
 
 export const gameRules = rules.gameRules as {
@@ -13,6 +20,9 @@ export const gameRules = rules.gameRules as {
     drawWeighted<T extends Weighted>(pool: T[], count: number, random: () => number): T[];
     buildArena(config: ArenaConfig, random: () => number): Uint8Array;
     moveEntity(config: ArenaConfig, grid: Uint8Array, entity: WorldPoint, dx: number, dy: number, radius: number): void;
+    createSwordTrial(config: ArenaConfig, grid: Uint8Array, entity: WorldPoint & { r: number }): TrialState;
+    advanceSwordTrial(trial: TrialState, player: WorldPoint, dt: number, onEnter: (node: TrialNode) => void, onComplete: (node: TrialNode) => void): void;
+    trialChannelSeconds: number;
     createSimulationClock(): { reset(): void; advance(seconds: number, state: { hitstop: number }, update: (dt: number) => void): void };
 };
 export const actorMotion = rules.actorMotion as {

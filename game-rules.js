@@ -189,7 +189,38 @@ const GameRules = (() => {
     }
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity };
+  const TRIAL_CHANNEL_SECONDS = 3;
+  function createSwordTrial(config,grid,p){
+    const { TILE } = config;
+    const nodes = [[-1,'破阵','下次剑阵缺口加宽','#9BEADE'],[1,'回春','激活时回复 25% 气血','#F6CF8B']].map(([side,name,reward,color]) => {
+      for(const dx of [9,8,7,6,5]){
+        const x = p.x + TILE * dx, y = p.y + side * TILE * 3;
+        const reachable = Array.from({ length:dx * 4 + 1 }, (_, i) => i / (dx * 4)).every(t =>
+          !circleHitsWall(config,grid,p.x + (x - p.x) * t, p.y + (y - p.y) * t, p.r + 2));
+        if(reachable && !circleHitsWall(config,grid,x,y,62)) return { x,y,name,reward,color,progress:0,wave:false };
+      }
+      return null;
+    }).filter(Boolean);
+    return { nodes, chosen:null, widened:false, frostSword:0, fireThunder:0 };
+  }
+
+  function advanceSwordTrial(trial,p,dt,onEnter,onComplete){
+    if(trial.chosen) return;
+    for(const node of trial.nodes){
+      if((node.x - p.x) ** 2 + (node.y - p.y) ** 2 >= 62 ** 2){ node.progress = 0; continue; }
+      if(!node.wave){
+        node.wave = true;
+        onEnter(node);
+      }
+      node.progress += dt;
+      if(node.progress + 1e-9 < TRIAL_CHANNEL_SECONDS) continue;
+      trial.chosen = node;
+      onComplete(node);
+      break;
+    }
+  }
+
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
