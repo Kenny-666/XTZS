@@ -3805,7 +3805,6 @@ function castChain(st){
     if(i === 0) FX.pillar(z.x, z.y, 210 + 90 * k, '#F7F5EE', 12 + 10 * k);
     G.impacts.push({ x:z.x, y:z.y - z.r * 0.3, c:'#EDEAE0', r:1.3 + 1.2 * k, t:0, ttl:0.22 });
     /* 高等级：落点炸开一圈电域（只给前 1~2 个落点，避免叠成一片） */
-    if(k > 0.34 && i < (k > 0.6 ? 2 : 1) && G.novae.length < 6) G.novae.push({ x:z.x, y:z.y, r:28 + 24 * k, t:0, c:'#141412' });
     from = z;
   }
   /* 雷池：末端留一片持续电域 */
@@ -6841,20 +6840,24 @@ function drawIceOn(z, in3d){
     const al = Math.min(1, bo.ttl / (0.2 + 0.1 * k));
     const p2 = new Path2D();
     const p3 = new Path2D();
-    const segs = 8 + Math.round(6 * k);
-    const jit = 26 + 24 * k;
+    /* v0.39.2：棱角化——每段只留 3~5 个折点，沿法向交替甩出尖峰，
+       形成硬折的黑闪电，而不是正弦式的软波浪 */
+    const segs = 4 + Math.round(2 * k);
+    const jit = 24 + 10 * k;
     for(let j = 0; j < bo.pts.length - 1; j++){
       const a1 = bo.pts[j], b1 = bo.pts[j + 1];
-      const sag = (8 + 10 * k) * (j % 2 ? 1 : -1);
+      const dx = b1.x - a1.x, dy = b1.y - a1.y;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len, ny = dx / len;
       p2.moveTo(a1.x, a1.y);
-      p3.moveTo(a1.x + 3, a1.y + 2);
+      p3.moveTo(a1.x, a1.y);
       for(let m = 1; m <= segs; m++){
         const t = m / segs;
-        const bell = Math.sin(t * Math.PI);
-        const jx = (m === segs) ? 0 : (visualRandom() - 0.5) * jit * bell;
-        const jy = (m === segs) ? 0 : (visualRandom() - 0.5) * jit * bell + sag * bell;
-        p2.lineTo(a1.x + (b1.x - a1.x) * t + jx, a1.y + (b1.y - a1.y) * t + jy);
-        p3.lineTo(a1.x + (b1.x - a1.x) * t + jx * 0.55 - 4, a1.y + (b1.y - a1.y) * t + jy * 0.55 + 3);
+        const edge = Math.sin(t * Math.PI);
+        const sgn = (m % 2 ? 1 : -1);
+        const off = (m === segs) ? 0 : sgn * jit * (0.55 + visualRandom() * 0.95) * edge;
+        p2.lineTo(a1.x + dx * t + nx * off, a1.y + dy * t + ny * off);
+        p3.lineTo(a1.x + dx * t + nx * off * 0.55 + 3, a1.y + dy * t + ny * off * 0.55 - 2);
       }
     }
     /* v0.39.1：黑电——先在落点铺一片「宣纸」，再让墨线落上去。
@@ -6870,7 +6873,7 @@ function drawIceOn(z, in3d){
       ctx.beginPath(); ctx.arc(pt.x, pt.y, R, 0, Math.PI * 2); ctx.fill();
     }
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const BW = 7.8 + 4.4 * k;          /* 墨线主体宽度 */
+    const BW = 9.0 + 5.0 * k;          /* 墨线主体宽度（世界坐标，约 0.4 折算到屏幕） */
     /* 纸晕：只做很薄一层，避免整条链发白 */
     ctx.strokeStyle = 'rgba(246,243,235,' + (al * (0.10 + 0.05 * k)) + ')';
     ctx.lineWidth = BW + 6 + 4 * k; ctx.stroke(p2);
@@ -6947,6 +6950,36 @@ function drawIceOn(z, in3d){
       ctx.beginPath(); ctx.arc(pt.x, pt.y, rr + 3.0, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = 'rgba(8,8,6,' + Math.min(1, al * 1.9) + ')';
       ctx.beginPath(); ctx.arc(pt.x, pt.y, rr, 0, Math.PI * 2); ctx.fill();
+      /* v0.39.2：落点放射黑电——一圈向外炸开的尖锐墨刺，取代原来的紫色冲击环 */
+      {
+        const inkA = Math.min(1, al * 1.7);
+        const rays = 6 + Math.round(2 * k);
+        const base = visualRandom() * Math.PI * 2;
+        const tips = [];
+        for(let d = 0; d < rays; d++){
+          const ang = base + (Math.PI * 2 / rays) * d + (visualRandom() - 0.5) * 0.5;
+          const long = (d % 3 === 0) ? 1.75 : 1;   /* 每三根出一根长电芒，炸开感更强 */
+          const out = rr + (12 + visualRandom() * 10) * (1 + 0.45 * k) * long;
+          const bend = (visualRandom() - 0.5) * 0.55;
+          const path = new Path2D();
+          /* 楔形芒刺：根部宽、尖端收成针，中间一个折角，像墨炸开的电芒 */
+          const w0 = (2.4 + 1.3 * k) * (0.7 + 0.6 * visualRandom());
+          const px2 = Math.cos(ang + Math.PI / 2), py2 = Math.sin(ang + Math.PI / 2);
+          path.moveTo(pt.x + px2 * w0, pt.y + py2 * w0);
+          path.lineTo(pt.x + Math.cos(ang) * (rr + 0.35 * (out - rr)) + Math.cos(ang + Math.PI / 2) * w0 * 0.7,
+                      pt.y + Math.sin(ang) * (rr + 0.35 * (out - rr)) + Math.sin(ang + Math.PI / 2) * w0 * 0.7);
+          path.lineTo(pt.x + Math.cos(ang + bend) * out, pt.y + Math.sin(ang + bend) * out);
+          path.lineTo(pt.x - px2 * w0, pt.y - py2 * w0);
+          path.closePath();
+          tips.push(path);
+        }
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(250,248,242,' + (inkA * 0.6) + ')';
+        ctx.lineWidth = 5.0;
+        for(const q of tips) ctx.stroke(q);
+        ctx.fillStyle = 'rgba(8,8,6,' + inkA + ')';
+        for(const q of tips) ctx.fill(q);
+      }
       ctx.fillStyle = 'rgba(252,250,244,' + (al * 0.9) + ')';
       ctx.beginPath(); ctx.arc(pt.x - 1.2, pt.y - 1.4, (1.8 + 1.3 * k) * al + 0.5, 0, Math.PI * 2); ctx.fill();
       for(let d = 0; d < 3; d++){
