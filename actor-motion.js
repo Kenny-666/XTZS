@@ -50,7 +50,8 @@ const ActorMotion = (() => {
         if(dt <= 0) return;
         const pose = get(actor), distance = Math.hypot(dx,dy);
         const speed = clamp(distance / dt / 250);
-        pose.speed += (speed - pose.speed) * (1 - Math.exp(-dt * (speed > pose.speed ? 13 : 8)));
+        pose.accel = speed - pose.speed;
+        pose.speed += pose.accel * (1 - Math.exp(-dt * (pose.accel > 0 ? 13 : 8)));
         pose.drift += (pose.speed - pose.drift) * (1 - Math.exp(-dt * 7));
         for(const point of pose.wake) point.age += dt;
         while(pose.wake.length && pose.wake[0].age > 0.24) pose.wake.shift();
@@ -73,6 +74,7 @@ const ActorMotion = (() => {
         if(!Object.hasOwn(castLengths,kind)) return;
         const pose = get(actor);
         if(pose.skill?.kind === kind && time - pose.skill.time < 0.08) return;
+        if(pose.view === 'side' && pose.skill?.kind === 'sword' && kind !== 'sword' && time - pose.skill.time < 0.12) return;
         pose.skill = { kind,angle,time,duration:castLengths[kind] };
       },
       sample(actor,time){

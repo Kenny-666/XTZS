@@ -3,16 +3,33 @@ const test = require('node:test');
 const motion = require('../actor-motion.js');
 const rig = require('../hero-rig.js');
 
-test('the new rider bends at the hips and changes arm pose for different spells', () => {
+test('restored artwork keeps its feet on the blade while torso and cloth move', () => {
   const base = { view:'side', flip:1, angle:0, speed:0, drift:0, phase:0, castProgress:0 };
-  const idle = rig.poseFor(base,false);
-  const flight = rig.poseFor({ ...base,speed:1,drift:1 },false);
-  assert.ok(flight.hipY > idle.hipY && flight.chestX > flight.hipX);
-  assert.ok(flight.cloth > idle.cloth);
-  const sword = rig.poseFor({ ...base,skill:{ kind:'sword',angle:0 } },false);
-  const thunder = rig.poseFor({ ...base,skill:{ kind:'thunder',angle:0 } },true);
-  assert.ok(sword.reach > thunder.reach);
-  assert.ok(thunder.raise > sword.raise);
+  const idle = rig.profile(base,90,false);
+  const moving = { ...base,speed:1,drift:1 };
+  const flight = rig.profile(moving,90,false);
+  assert.deepEqual(idle(0.35),{ x:0,y:0 });
+  assert.deepEqual(flight(0),{ x:0,y:0 });
+  assert.ok(flight(0.3).x < flight(0.8).x);
+  assert.ok(rig.profile(moving,90,true)(1).x < flight(1).x);
+  const thunder = rig.profile({ ...base,skill:{ kind:'thunder',angle:0 } },90,false);
+  assert.ok(thunder(0.8).y < idle(0.8).y);
+});
+
+test('side key poses keep the stance fixed and distinguish takeoff, braking and sword release', () => {
+  const p = { view:'side',speed:0.7 };
+  const launch = { ...p,accel:0.55 }, cruise = { ...p,accel:0 }, brake = { ...p,accel:-0.55 };
+  assert.equal(rig.sidePose(launch),'launch');
+  assert.equal(rig.sidePose(brake),'brake');
+  for(const pose of [launch,cruise,brake]) assert.deepEqual(rig.sideProfile(pose,90,false)(0),{ x:0,y:0 });
+  assert.ok(rig.sideProfile(launch,90,false)(1).y > rig.sideProfile(cruise,90,false)(1).y);
+  assert.ok(rig.sideProfile(brake,90,false)(1).x < 0);
+  assert.equal(rig.sidePose({ ...p,skill:{kind:'sword'},castProgress:0.7 }),'recover');
+  const tracker = motion.createHeroTracker(), actor = { x:0,y:0 };
+  tracker.travel(actor,5,0,0.02);
+  tracker.cast(actor,'sword',0,1);
+  tracker.cast(actor,'frost',0,1);
+  assert.equal(tracker.sample(actor,1.01).skill.kind,'sword');
 });
 
 test('stride follows displacement rather than elapsed time and stops on freeze or teleport', () => {
