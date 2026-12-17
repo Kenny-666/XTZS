@@ -55,6 +55,10 @@ const dev = `
     '<div class="dv-h"><span>调试面板 · 仙途追杀</span><span id="dvClose">收起</span></div>' +
     '<div class="dv-lab">一键速测：新开一局 → 按关卡给起手强度 → 直接站到长老面前</div>' +
     '<div class="dv-g s3" id="dvPreset"></div>' +
+    '<div class="dv-lab">长老速测：点门派直接召唤，自动无敌 + 循环放招，专看技能演出</div>' +
+    '<div class="dv-g s3" id="dvSect"></div>' +
+    '<div class="dv-g s4" id="dvBoss"></div>' +
+    '<div class="dv-g s3" id="dvSkill"></div>' +
     '<div class="dv-lab">跳关（红色 = 长老关，点一下直接进图）</div>' +
     '<div class="dv-g s5" id="dvStages"></div>' +
     '<div class="dv-lab">手动升级：升完停下来，卡自己点（不自动选）</div>' +
@@ -81,7 +85,7 @@ const dev = `
     D.open = v;
     pn.classList.toggle('on', v);
     btn.classList.toggle('on', v);
-    if(v){ refresh(); refreshWp(); refreshMix(); }
+    if(v){ refresh(); refreshWp(); refreshMix(); if(typeof refreshSkillBtns === 'function') refreshSkillBtns(); }
   }
 
   /* ---------- 核心操作 ---------- */
@@ -136,7 +140,6 @@ const dev = `
     levelAndPick(n);
     jump(st);
     if(isBossStage(st)){
-      G.stageTime = stageSeconds();
       G.bossSpawned = true;
       spawnBoss();
       warpToBoss();
@@ -238,6 +241,121 @@ const dev = `
       G.zombies.splice(i, 1);
     }
   }
+
+  /* ---------- 长老速测 ---------- */
+  const D2 = { sect:0, auto:true, idx:0 };
+  const LV = { 1:'一阶', 2:'二阶' };
+
+  function refreshSkillBtns(){
+    const box = $('dvSkill');
+    if(!box) return;
+    box.innerHTML = '';
+    const b = G.boss;
+    if(!b || b.dead){ box.innerHTML = '<div class="dv-i" style="grid-column:1/-1">先点上面的门派召唤一位长老</div>'; return; }
+    const pool = bossSkillPool(b);
+    for(let i = 0; i < pool.length; i++){
+      const id = pool[i];
+      mkBtn(box, bossSkillName(b, id) + '<br><span style="font-size:10px;opacity:.65">' + id + '</span>', 'pre',
+        function(){ forceSkill(id); });
+    }
+  }
+
+  function forceSkill(kind){
+    const b = G.boss;
+    if(!b || b.dead){ banner('先召唤长老'); return; }
+    b.idle = false;
+    b.cast = null;
+    b.rush = null;
+    b.skillCd = 0;
+    prepareBossCast(b, kind);
+    b.skillCd = b.phase === 2 ? 2.4 : 3.3;
+  }
+
+  function demoBoss(i){
+    if(!G.player || G.state === 'dead' || G.state === 'win') startRun();
+    hideAllOverlays();
+    G.state = 'playing';
+    const st = Math.max(1, Math.min(CFG.stageCount, G.stage || 1));
+    G.stage = st;
+    startStage();
+    /* startStage 会按关卡重置门派，召唤指定门派要在它之后 */
+    G.sectList = [SECTS[i]];
+    G.sect = SECTS[i];
+    D2.sect = i;
+    D2.idx = 0;
+    G.zombies.length = 0;
+    G.warns.length = 0;
+    G.ebull.length = 0;
+    G.bosses = [];
+    G.bossSpawned = true;
+    spawnBoss();
+    const b = G.boss;
+    if(b){ b.idle = false; b.skillCd = 0.5; }
+    warpToBoss();
+    window.__god = true;
+    D.god = true;
+    if(godBtn){ godBtn.textContent = '无敌：开'; godBtn.classList.add('act'); }
+    setPhaseBtn(1);
+    refresh();
+    refreshSkillBtns();
+    /* 召唤完把面板收起，好把长老和演出看全；要切招再点 DEV */
+    openPanel(false);
+    banner('调试 · ' + SECTS[i].boss.name + ' · 连放' + (D2.auto ? '开' : '关'));
+  }
+
+  let phaseBtns = [];
+  function setPhaseBtn(ph){
+    phaseBtns.forEach(function(b){ b.classList.toggle('act', Number(b.dataset.ph) === ph); });
+  }
+
+  function setPhase(ph){
+    const b = G.boss;
+    if(!b || b.dead){ banner('先召唤长老'); return; }
+    if(ph === 2){
+      b.phase = 2;
+      if(!b.phaseBoosted){ b.spd *= 1.2; b.phaseBoosted = true; }
+      b.hp = Math.min(b.hp, b.maxHp * 0.45);
+    } else {
+      b.phase = 1;
+      b.hp = Math.max(b.hp, b.maxHp * 0.8);
+    }
+    b.cast = null;
+    b.rush = null;
+    b.skillCd = 0.4;
+    setPhaseBtn(ph);
+    refresh();
+    refreshSkillBtns();
+    banner(SECTS[D2.sect].boss.name + ' → ' + LV[ph]);
+  }
+
+  const sectBox = $('dvSect');
+  SECTS.forEach(function(sc, i){
+    mkBtn(sectBox, sc.name + '<br><span style="font-size:10px;opacity:.6">' + sc.boss.desc + '</span>', '',
+      function(){ demoBoss(i); });
+  });
+
+  const bossBox = $('dvBoss');
+  mkBtn(bossBox, '重召<br>本派', '', function(){ demoBoss(D2.sect); });
+  phaseBtns.push(mkBtn(bossBox, '切<br>一阶', 'pre', function(){ setPhase(1); }));
+  phaseBtns[phaseBtns.length - 1].dataset.ph = '1';
+  phaseBtns.push(mkBtn(bossBox, '切<br>二阶', 'pre', function(){ setPhase(2); }));
+  phaseBtns[phaseBtns.length - 1].dataset.ph = '2';
+  const autoSkillBtn = mkBtn(bossBox, '连放：开', 'act', function(b){
+    D2.auto = !D2.auto;
+    b.textContent = '连放：' + (D2.auto ? '开' : '关');
+    b.classList.toggle('act', D2.auto);
+  });
+
+  /* 循环放招：前一招落地就起下一招，按技能池轮转 */
+  setInterval(function(){
+    if(!D2.auto || !G.boss || G.boss.dead) return;
+    const b = G.boss;
+    if(b.cast || b.rush || b.skillCd > 0.35) return;
+    const pool = bossSkillPool(b);
+    const kind = pool[D2.idx % pool.length];
+    D2.idx++;
+    forceSkill(kind);
+  }, 260);
 
   /* ---------- 预设 ---------- */
   const pb = $('dvPreset');
@@ -371,7 +489,9 @@ const dev = `
     god: function(v){ D.god = !!v; window.__GOD = D.god; },
     panel: openPanel,
     levelManual: levelManual, reroll: reroll, closePick: closePick,
-    addWp: addWp, resetWp: resetWp, allWpPlus: allWpPlus, clearBreak: clearBreak, forceBreak: forceBreak
+    addWp: addWp, resetWp: resetWp, allWpPlus: allWpPlus, clearBreak: clearBreak, forceBreak: forceBreak,
+    demoBoss: demoBoss, forceSkill: forceSkill, setPhase: setPhase,
+    bossAuto: function(v){ D2.auto = !!v; if(autoSkillBtn){ autoSkillBtn.textContent = '连放：' + (D2.auto ? '开' : '关'); autoSkillBtn.classList.toggle('act', D2.auto); } }
   };
 })();
 `;

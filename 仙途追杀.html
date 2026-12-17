@@ -4403,12 +4403,12 @@ function bossExtraWarns(z, kind){
   return out;
 }
 
-function prepareBossCast(z){
+function prepareBossCast(z, forceKind){
   const p = G.player;
   const sect = z.sect || G.sect;
   const pool = bossSkillPool(z);
-  let kind = pool[(runRandom() * pool.length) | 0];
-  if(pool.length > 1 && kind === z.lastSkill) kind = pool[(pool.indexOf(kind) + 1) % pool.length];
+  let kind = (forceKind && pool.indexOf(forceKind) >= 0) ? forceKind : pool[(runRandom() * pool.length) | 0];
+  if(!forceKind && pool.length > 1 && kind === z.lastSkill) kind = pool[(pool.indexOf(kind) + 1) % pool.length];
   z.lastSkill = kind;
   const angle = Math.atan2(p.y - z.y, p.x - z.x);
   z.castSequence = (z.castSequence || 0) + 1;
@@ -5420,7 +5420,7 @@ function drawStatBar(){
   ];
 
   const small = vw < 520;
-  const fs = small ? 10 : 11, padX = small ? 6 : 9, gap = small ? 6 : 9, h = small ? 16 : 18;
+  const fs = small ? 9 : 10, padX = small ? 5 : 6, gap = small ? 5 : 7, h = small ? 14 : 15;
   const maxW = vw - (small ? 28 : 60);
   ctx.save();
   ctx.font = '600 ' + fs + 'px system-ui, -apple-system, sans-serif';
@@ -5440,15 +5440,15 @@ function drawStatBar(){
   if(row.length) rows.push({ items: row, w: rowW - gap });
   if(rows.length > 2){ rows.length = 2; }
 
-  const rowH = h + 4, blockH = rows.length * rowH + 6;
-  const baseY = vh - (small ? 150 : 100), topY = baseY - blockH + 10 + h / 2;
-  const boxW = Math.max(...rows.map(r => r.w)) + 22;
+  const rowH = h + 3, blockH = rows.length * rowH + 5;
+  const baseY = vh - (small ? 150 : 100), topY = baseY - blockH + 8 + h / 2;
+  const boxW = Math.max(...rows.map(r => r.w)) + 14;
   const x0 = (vw - boxW) / 2;
   /* 底板 */
-  ctx.fillStyle = 'rgba(6,10,14,.52)';
-  roundRectPath(x0, baseY - blockH + 4, boxW, blockH, blockH / 2 > 10 ? 10 : blockH / 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(120,146,158,.22)'; ctx.lineWidth = 1;
-  roundRectPath(x0, baseY - blockH + 4, boxW, blockH, blockH / 2 > 10 ? 10 : blockH / 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(6,10,14,.44)';
+  roundRectPath(x0, baseY - blockH + 3, boxW, blockH, 8); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,146,158,.18)'; ctx.lineWidth = 1;
+  roundRectPath(x0, baseY - blockH + 3, boxW, blockH, 8); ctx.stroke();
   /* 逐行绘制 */
   rows.forEach((r, ri) => {
     let x = (vw - r.w) / 2;
@@ -5460,7 +5460,7 @@ function drawStatBar(){
       ctx.fillStyle = hexA(it.c, it.on ? 0.9 : 0.42);
       ctx.fillText(it.k, x, y);
       ctx.fillStyle = it.on ? '#F2F8FB' : '#7E8D96';
-      ctx.fillText(it.v, x + kw + 4, y);
+      ctx.fillText(it.v, x + kw + 3, y);
       x += cell.w;
     }
   });
