@@ -26,7 +26,7 @@
   #hudSvg .scv{font-size:17px;font-weight:800;fill:#E8F1F2;font-variant-numeric:tabular-nums;}
   #hudSvg .bn{font-size:11px;font-weight:700;fill:#FF8A75;letter-spacing:1.5px;}
   @keyframes hudPulse{0%,100%{opacity:1}50%{opacity:.5}}
-  #hpFill.low{animation:hudPulse 1s ease-in-out infinite;}
+  #hpRing.low{animation:hudPulse 1s ease-in-out infinite;}
 
   /* ---------- 横屏（手机主力形态） ---------- */
   .top{left:calc(10px + env(safe-area-inset-left,0px));right:calc(10px + env(safe-area-inset-right,0px));}
@@ -419,61 +419,48 @@
   </defs>
 
   <g id="hudRoot">
-    <!-- 左上：气血 / 修为 一体铭板（斜角矩形 + 右端单斜切） -->
-    <g id="hpPlate" transform="translate(18,10)">
+    <!-- 左上：罗盘环（外环气血 / 内环修为 / 中心血量） -->
+    <g id="hpPlate" transform="translate(22,26)">
       <defs>
-        <clipPath id="hpBarClip"><path d="M28 3 L208 3 L197 33 L28 33 Z"/></clipPath>
-        <clipPath id="xpBarClip"><path d="M36 39 L186 39 L176 51 L36 51 Z"/></clipPath>
-        <linearGradient id="hpFillGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#5E110B"/><stop offset="0.55" stop-color="#C43B29"/><stop offset="1" stop-color="#FF9478"/>
+        <linearGradient id="hpRingGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stop-color="#FF9074"/><stop offset="0.45" stop-color="#D8452C"/><stop offset="1" stop-color="#9A2418"/>
         </linearGradient>
-        <linearGradient id="hpFillGradLow" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#6B0A0A"/><stop offset="0.5" stop-color="#D8452C"/><stop offset="1" stop-color="#FFB8A6"/>
+        <linearGradient id="hpRingGradLow" x1="0.5" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stop-color="#FFB6A2"/><stop offset="0.45" stop-color="#E05038"/><stop offset="1" stop-color="#6B0A0A"/>
         </linearGradient>
-        <linearGradient id="xpFillGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#0E5A52"/><stop offset="1" stop-color="#6BE6D4"/>
+        <linearGradient id="xpRingGrad" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#0B4A43"/><stop offset="1" stop-color="#63D9C7"/>
         </linearGradient>
-        <pattern id="lossHatch" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
-          <rect width="7" height="16" fill="rgba(0,0,0,0.45)"/>
-        </pattern>
+        <filter id="hpCoreGlow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="1.8" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
       </defs>
 
-      <path d="M0 0 L300 0 L256 56 L0 56 Z" fill="rgba(10,15,20,0.95)"/>
-      <path d="M-4 -4.5 L304 -4.5 L252 60.5 L-4 60.5 Z" fill="none" stroke="rgba(232,196,106,0.22)" stroke-width="1.1"/>
+      <circle cx="48" cy="48" r="42" fill="rgba(8,12,16,0.96)"/>
+      <circle cx="48" cy="48" r="42" fill="none" stroke="#E8C46A" stroke-width="2.4"/>
+      <circle cx="48" cy="48" r="38.4" fill="none" stroke="rgba(232,196,106,0.22)" stroke-width="1.1"/>
+      <path d="M48.00 6.00 L48.00 -0.60 M90.00 48.00 L96.60 48.00 M48.00 90.00 L48.00 96.60 M6.00 48.00 L-0.60 48.00" fill="none" stroke="#F6E3A8" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M69.00 11.63 L71.10 7.99 M84.37 27.00 L88.01 24.90 M84.37 69.00 L88.01 71.10 M69.00 84.37 L71.10 88.01 M27.00 84.37 L24.90 88.01 M11.63 69.00 L7.99 71.10 M11.63 27.00 L7.99 24.90 M27.00 11.63 L24.90 7.99" fill="none" stroke="rgba(232,196,106,0.72)" stroke-width="1.7" stroke-linecap="round"/>
 
-      <path d="M28 3 L208 3 L197 33 L28 33 Z" fill="#06090C"/>
-      <g clip-path="url(#hpBarClip)">
-        <rect id="hpLoss" x="208" y="0" width="0" height="36" fill="rgba(0,0,0,0.34)"/>
-        <rect id="hpLossHatch" x="208" y="0" width="0" height="36" fill="url(#lossHatch)"/>
-      </g>
-      <g clip-path="url(#hpBarClip)">
-        <rect id="hpFill" x="28" y="3" width="180" height="30" fill="url(#hpFillGrad)"/>
-      </g>
-      <path d="M28 3 L208 3 L197 33 L28 33 Z" fill="none" stroke="rgba(232,196,106,0.6)" stroke-width="1.2"/>
+      <circle cx="48" cy="48" r="29" fill="none" stroke="rgba(54,12,9,0.78)" stroke-width="10"/>
+      <circle id="hpRing" cx="48" cy="48" r="29" fill="none" stroke="url(#hpRingGrad)" stroke-width="10"
+        stroke-dasharray="0 182.21" transform="rotate(-90 48 48)"/>
+      <circle cx="48" cy="48" r="34.2" fill="none" stroke="rgba(255,196,176,0.30)" stroke-width="1.2"/>
+      <circle cx="48" cy="48" r="23.8" fill="none" stroke="rgba(0,0,0,0.40)" stroke-width="1.6"/>
+      <path d="M19.4 34.65 A31.6 31.6 0 0 1 76.6 34.65" fill="none" stroke="rgba(255,186,166,0.40)" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M21.6 61.2 A31.6 31.6 0 0 1 74.4 61.2" fill="none" stroke="rgba(60,10,6,0.35)" stroke-width="2.4" stroke-linecap="round" transform="rotate(180 48 48)"/>
+      <circle id="hpRingGlow" cx="48" cy="48" r="23" fill="none" stroke="rgba(255,158,126,0.34)" stroke-width="2.2"
+        stroke-dasharray="0 144.51" transform="rotate(-90 48 48)" filter="url(#hpCoreGlow)"/>
 
-      <path d="M222 3 L296 3 L264 53 L222 53 Z" fill="rgba(0,0,0,0.66)" stroke="rgba(232,196,106,0.5)" stroke-width="1.2"/>
-      <text class="val" id="hpTxt" x="247" y="31" text-anchor="middle" font-size="12">100 / 100</text>
+      <circle cx="48" cy="48" r="16" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="3.4"/>
+      <circle id="xpRing" cx="48" cy="48" r="16" fill="none" stroke="url(#xpRingGrad)" stroke-width="3.4"
+        stroke-dasharray="0 100.53" transform="rotate(-90 48 48)"/>
 
-      <line x1="28" y1="35.5" x2="292" y2="35.5" stroke="rgba(232,196,106,0.3)" stroke-width="1"/>
+      <text id="hpTxt" x="48" y="53" text-anchor="middle" fill="#FFF0EA" font-size="16" font-weight="700"
+        style="font-variant-numeric:tabular-nums;filter:drop-shadow(0 0 5px rgba(255,90,60,.55))">148</text>
 
-      <path d="M36 39 L186 39 L176 51 L36 51 Z" fill="#060C0E"/>
-      <g clip-path="url(#xpBarClip)">
-        <rect id="xpFill" x="36" y="39" width="150" height="12" fill="url(#xpFillGrad)"/>
-      </g>
-      <path d="M36 39 L186 39 L176 51 L36 51 Z" fill="none" stroke="rgba(232,196,106,0.42)" stroke-width="1"/>
-
-      <path d="M0 0 L300 0 L256 56 L0 56 Z" fill="none" stroke="#E8C46A" stroke-width="2.1"/>
-      <path d="M300 0 L256 56" fill="none" stroke="#F6E3A8" stroke-width="1.8"/>
-
-      <g transform="translate(8,28)">
-        <path d="M0 -25 L21.7 -12.5 L21.7 12.5 L0 25 L-21.7 12.5 L-21.7 -12.5 Z" fill="rgba(32,23,11,0.99)" stroke="#E8C46A" stroke-width="2.1"/>
-        <path d="M0 -17.5 L15.2 -8.75 L15.2 8.75 L0 17.5 L-15.2 8.75 L-15.2 -8.75 Z" fill="none" stroke="rgba(232,196,106,0.42)" stroke-width="1.6"/>
-        <text id="sealTxt" x="0" y="5" text-anchor="middle" fill="#F6E3A8" font-size="14" font-weight="700">壹</text>
-      </g>
-
-      <text class="lv" id="lvBadge" x="2" y="78">炼气一层</text>
-      <text class="dim" id="stageTxt" x="78" y="78">第 1 关 · 玄剑宗</text>
-      <text class="dim" id="mixTxt" x="2" y="94"></text>
+      <text class="lv" id="lvBadge" x="110" y="54" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼气三层</text>
     </g>
 
     <!-- 长老血条：鎏金斜角框 + 裂纹能量条（F 的框 + G 的条） -->
@@ -6458,8 +6445,8 @@ function layoutHud(){
   const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
 
   // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
-  const hpScale = W >= 600 ? 1 : 0.74;
-  hudEl('hpPlate').setAttribute('transform', 'translate(20,22) scale(' + (hpScale * 1.18) + ')');
+  const hpScale = W >= 600 ? 1.5 : 1.35;
+  hudEl('hpPlate').setAttribute('transform', 'translate(20,18) scale(' + hpScale + ')');
 
   // 积分面板钉右上
   const scoreX = W - 24 - 160;
@@ -6499,39 +6486,28 @@ function syncHud(dt){
   const hpKey = Math.round(hpPct * 1000);
   if(hpKey !== HUD_STATE.hpKey){
     HUD_STATE.hpKey = hpKey;
-    const hf = hudEl('hpFill');
-    const barW = 180 * hpPct;
-    hf.setAttribute('width', barW);
-    hf.setAttribute('fill', hpPct <= 0.3 ? 'url(#hpFillGradLow)' : 'url(#hpFillGrad)');
+    const hf = hudEl('hpRing');
+    hf.setAttribute('stroke-dasharray', (182.21 * hpPct).toFixed(2) + ' 182.21');
+    hf.setAttribute('stroke', hpPct <= 0.3 ? '#E8503A' : '#C8382A');
     hf.classList.toggle('low', hpPct <= 0.3);
-    const lossX = 28 + barW;
-    hudEl('hpLoss').setAttribute('x', lossX);
-    hudEl('hpLoss').setAttribute('width', Math.max(0, 208 - lossX));
-    hudEl('hpLossHatch').setAttribute('x', lossX);
-    hudEl('hpLossHatch').setAttribute('width', Math.max(0, 208 - lossX));
-    hudEl('hpTxt').textContent = Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxHp;
+    hudEl('hpRingGlow').setAttribute('stroke-dasharray', (144.51 * hpPct).toFixed(2) + ' 144.51');
+    const hpNow = Math.ceil(Math.max(0, p.hp));
+    const hpEl = hudEl('hpTxt');
+    hpEl.textContent = String(hpNow);
+    hpEl.setAttribute('font-size', String(hpNow).length >= 4 ? '12' : '16');
   }
   const xpPct = Math.max(0, Math.min(1, p.xp / p.xpNeed));
   const xpKey = Math.round(xpPct * 500);
   if(xpKey !== HUD_STATE.xpKey){
     HUD_STATE.xpKey = xpKey;
-    hudEl('xpFill').setAttribute('width', 150 * xpPct);
+    hudEl('xpRing').setAttribute('stroke-dasharray', (100.53 * xpPct).toFixed(2) + ' 100.53');
   }
   if(G.score !== HUD_STATE.score){ HUD_STATE.score = G.score; hudEl('scoreTxt').textContent = G.score; }
-  const lvTxt = cultName(p.level) + ' · ' + p.level;
+  const lvTxt = cultName(p.level);
   if(lvTxt !== HUD_STATE.lv){
     HUD_STATE.lv = lvTxt;
-    hudEl('lvBadge').textContent = cultName(p.level);
-    const SEAL = ['壹','贰','叁','肆','伍','陆','柒','捌','玖','拾'];
-    hudEl('sealTxt').textContent = SEAL[p.level - 1] || String(p.level);
+    hudEl('lvBadge').textContent = lvTxt;
   }
-  const parts = [];
-  for(const wid in p.weapons){
-    if(!p.weapons[wid]) continue;
-    parts.push(WDEF[wid].name + (p.weapons[wid] >= MAX_LV ? '满' : ' ' + p.weapons[wid]));
-  }
-  const mixTxt = parts.join(' · ');
-  if(mixTxt !== HUD_STATE.mix){ HUD_STATE.mix = mixTxt; hudEl('mixTxt').textContent = mixTxt; }
   const dk2 = diffK();
   const secs = Math.floor(G.stageTime || 0);
   const cTxt = String(Math.floor(secs / 60)).padStart(2,'0') + ':' + String(secs % 60).padStart(2,'0');
@@ -6541,10 +6517,6 @@ function syncHud(dt){
     cel.textContent = cTxt;
     cel.setAttribute('fill', secs > 90 ? '#E8C46A' : '#7A8B90');
   }
-
-  const s = G.sect || SECTS[0];
-  const stTxt = G.endless ? '无尽第 ' + G.endless.wave + ' 波 · ' + s.name : '第 ' + G.stage + ' 关 · ' + s.name;
-  if(stTxt !== HUD_STATE.stage){ HUD_STATE.stage = stTxt; hudEl('stageTxt').textContent = stTxt; }
 
   syncUpBtn();
   const sealCnt = 0;
