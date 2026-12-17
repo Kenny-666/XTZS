@@ -1344,7 +1344,7 @@ const CFG = {
   TILE: 44, COLS: 80, ROWS: 62,          /* v0.19.1：平面秘境 3520×2728，横 14 秒 / 纵 11 秒 */
   playerR: 13, playerSpeed: 250, playerMaxHp: 200,
   camFrac: 0.50,                 // v0.19：平面地图，玩家居中
-  stageCount: 63,                // v0.33：六门全组合，一路打到六长老同场
+  stageCount: 20,                // v0.68：主线 20 关，按同场人数阶梯排；63 关那套序列搬进无尽
   sectEvery: 1,                  // 每关换一个门派
   bossEvery: 1,                  // 每关都有长老
   healOnClear: 0.40,             // 过关回血比例
@@ -1419,6 +1419,8 @@ document.getElementById('stageCountIntro').textContent = '主线共 ' + CFG.stag
 
 /* 修为名：等级 1-25 */
 /* 修为名（v0.12：40 级，六段） */
+/* ?talk=0 关闭关底对话演出（自动测试与快速验收用） */
+const STAGE_TALK_ON = !/(?:^|[?&])talk=0(?:&|=|$)/.test((typeof location !== 'undefined' && location.search) || '');
 const CULT = (function(){
   const out = [];
   const L = '一二三四五';
@@ -1467,7 +1469,11 @@ const SECTS = [
 function sectOf(stage){ return SECTS[Math.floor((stage - 1) / CFG.sectEvery) % SECTS.length]; }
 
 /* v0.33：六门全组合取关。1-6 单门，7-21 双门(15)，22-41 三门(20)，42-56 四门(15)，57-62 五门(6)，63 六门 */
-function stageSectIdxs(stage){ return GameRules.stageSectIdxs(stage,SECTS.length); }
+function stageSectIdxs(stage){
+  /* v0.68：主线查 20 关表，无尽与其它模式仍走 63 关组合序列 */
+  if(!G.endless && stage >= 1 && stage <= STAGE_SECTS.length) return STAGE_SECTS[stage - 1].slice();
+  return GameRules.stageSectIdxs(stage,SECTS.length);
+}
 function isBossStage(stage){ return stage % CFG.bossEvery === 0; }
 function bossTier(stage){ return 1; }   /* v0.20.5：血量已按关线性递增，不再叠档位 */
 /* 难度系数：关卡与时间双轨取大值（时间压力，学雨中冒险） */
@@ -2041,6 +2047,21 @@ const G = {
   stageKills:0, bossLevelMark:1
 };
 
+/* v0.68：主线压到 20 关，门派按同场人数阶梯排 */
+const STAGE_SECTS = [
+  [0],[1],[2],[3],[4],[5],
+  [0,4],[1,2],[3,5],[2,4],[1,3],
+  [0,1,5],[2,3,4],[0,2,3],[1,4,5],[0,4,3],
+  [0,1,2,5],[3,4,5,1],[0,2,3,4],
+  [0,1,2,3,4,5]
+];
+/* 每级所需经验：主线 30 级封顶，合计约 4.1 万只小兵 */
+const MAIN_XP = [16,41,96,164,247,329,411,493,822,954,1107,1282,1488,1726,2003,
+  2324,2696,3126,3625,4206,4880,5661,6565,7617,8834,10248,11889,13790,15996];
+/* 每关长老「每人」血量：按实测单体 DPS 反推，目标 16~26 秒 */
+const MAIN_BOSS_HP = [900,5000,6000,8000,10000,11000,14000,15000,15000,18000,20000,
+  22000,24000,27000,29000,32000,35000,38000,38000,26000];
+
 /* v0.67：序章参数 */
 const PRO_KILLS = 1000;
 let prologueMode = false;
@@ -2073,7 +2094,14 @@ function newPlayer(){
     sdx: 0, sdy: 0, burnT: 0, chillT: 0, burnTick: 0, fu: [], fuT: 0
   };
 }
-function xpNeedOf(lv){ return GameRules.xpNeedOf(lv); }
+function xpNeedOf(lv){
+  /* v0.68：主线走 20 关专用表，30 级后每级 ×4 成硬墙；无尽保留原 63 关公式 */
+  if(!G.endless){
+    if(lv <= MAIN_XP.length) return MAIN_XP[lv - 1] || 20;
+    return Math.round(MAIN_XP[MAIN_XP.length - 1] * Math.pow(4, lv - MAIN_XP.length));
+  }
+  return GameRules.xpNeedOf(lv);
+}
 
 function startPrologue(){
   prologueMode = true;
@@ -2082,16 +2110,18 @@ function startPrologue(){
   clearCheckpoint();
   startRun(pageOptions.get('seed') || 'prologue');
   const p = G.player;
-  /* 剑修大成：开局直接 8 层飞剑，其余功法皆无 */
-  p.weapons = { sword: 8 };
+  /* v0.68：序章是剑修「满级」，14 层道果，四档突破全开 */
+  p.weapons = { sword: 14 };
+  p.br = { small:{ sword:'sw_split' }, big:{ sword:'sw_all' }, full:{ sword:'sw_full' }, dao:{ sword:'sw_dao' }, final:{} };
   p.cds = { sword: 0 };
   p.skillMax = {}; p.skillAt = {};
   p.maxHp = 300; p.hp = 300;
   p.level = 1;
   G.proKills = {};
+  G.talkDone = {};
   G.subtitle = null;
   syncHud();
-  banner('序章 · 剑修大成 · 屠尽千军');
+  banner('序章 · 剑修满级 · 屠尽千军');
 }
 
 function startRun(seed){
@@ -2102,7 +2132,7 @@ function startRun(seed){
   initCardRandom();
   resetMods();
   G.prologue = !!prologueMode;
-  G.proKills = {}; G.subtitle = null;
+  G.proKills = {}; G.subtitle = null; G.talkDone = {};
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
   G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = []; G.rareDraws = 0;
   G.zones = []; G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
@@ -2124,7 +2154,7 @@ function readCheckpoint(){
   try{
     const data = JSON.parse(localStorage.getItem(CHECKPOINT_KEY));
     const positive = value => Number.isFinite(value) && value >= 0;
-    if(!data || data.version !== 1 || !Number.isInteger(data.stage) || data.stage < 2 || data.stage > CFG.stageCount ||
+    if(!data || data.version !== 1 || !Number.isInteger(data.stage) || data.stage < 2 || data.stage > 999 ||
       typeof data.seed !== 'string' || !Object.hasOwn(WDEF, data.pickWeapon) || !Number.isInteger(data.cardDraws) || data.cardDraws < 0 || data.cardDraws > 100000 ||
       !data.player || !positive(data.player.hp) || !positive(data.player.maxHp) || data.player.hp <= 0 || data.player.hp > data.player.maxHp ||
       !data.player.weapons || !Object.entries(data.player.weapons).every(([id, level]) => Object.hasOwn(WDEF,id) && Number.isInteger(level) && level > 0 && level <= MAX_LV) ||
@@ -2138,6 +2168,8 @@ function readCheckpoint(){
       !Object.entries(schools).every(([id, mod]) => Object.hasOwn(WDEF,id) && mod && positive(mod.dmg) && positive(mod.cd)) ||
       !numericMap(data.player.cds) || !numericMap(data.upgradesTaken) || !data.lastPicks.every(id => typeof id === 'string')) return null;
     delete data.stageCarry;
+    /* v0.68：老存档打到 20 关以后的，夹回第 20 关而不是判废 */
+    if(data.stage > CFG.stageCount) data.stage = CFG.stageCount;
     if(!Number.isSafeInteger(data.rareDraws) || data.rareDraws < 0) data.rareDraws = 0;
     return data;
   }catch(err){ return null; }
@@ -2272,8 +2304,12 @@ function hideAllOverlays(){
 /* v0.33：本关长老总血量。前六关沿用原曲线，第七关起换成更缓的终局曲线再平分 */
 function bossTotalHp(){
   /* v0.67：序章六长老按最后一关（第 63 关）的数值，主角必然打不动 */
-  if(G.prologue){
-    return CFG.bossBaseHp * Math.pow(CFG.bossHpMul, 5) * Math.pow(CFG.bossHpEndMul, CFG.stageCount - 6);
+  if(G.prologue) return 600000;
+  /* v0.68：主线按 20 关表返回「全关总量」（表里是每人血量 × 人数） */
+  if(!G.endless){
+    const k = Math.min(MAIN_BOSS_HP.length, Math.max(1, G.stage || 1));
+    const n = (STAGE_SECTS[k - 1] || [0]).length;
+    return MAIN_BOSS_HP[k - 1] * n;
   }
   /* v0.34：第 45 关封顶——实测满级功法打 45 关刚好，再厚就成木桩 */
   const st = Math.min(CFG.bossHpEndStage, G.stage || 1);
@@ -2289,7 +2325,8 @@ function bossTotalHp(){
    第 1 关 200 血 = 基础值，第 20 关约 1.6 倍，第 45 关满血约 2.3 倍 */
 function bossDmgScale(){
   const st = G.prologue ? CFG.stageCount : Math.max(1, G.stage || 1);
-  const stageMul = Math.min(2.4, Math.pow(1.02, st - 1));
+  /* v0.68：主线 20 关改成线性爬坡，20 关收紧到 1.66 倍 */
+  const stageMul = Math.min(2.4, 0.9 + 0.04 * (st - 1));
   const hpR = G.player ? Math.min(6, Math.max(0.4, G.player.maxHp / CFG.playerMaxHp)) : 1;
   return stageMul * Math.sqrt(hpR);
 }
@@ -3442,15 +3479,15 @@ function makeZ(type, x, y, opts){
   const lvK = 1 + 0.12 * Math.max(0, ((G.player && G.player.level) || 1) - 1);
   const earlyK = (G.stage || 1) === 1 ? 0.78 : (G.stage || 1) === 2 ? 0.85 : 1;
   let hpMul = (1 + prog * 0.22) * stageHpK();   /* v0.20.6：关内也跟着时间变厚 */
-  /* v0.67：序章小兵要「剑修大成一剑一个」，血量再压一档 */
-  if(G.prologue) hpMul *= 0.42;
+  /* v0.68：序章前半段一剑一个；六长老降临后小兵立刻变硬，逼主角走到死 */
+  if(G.prologue) hpMul *= G.bossSpawned ? 9 : 0.42;
   if(!legacyDirector && circleHitsWall(x, y, d.r)) return null;
   const col = type === 'tank' ? s.dark : (type === 'runner' || type === 'mage' ? s.accent : s.color);
   const z = {
     id: G.zid++, type:type, x:x, y:y, r:d.r,
     hp: d.hp * hpMul, maxHp: d.hp * hpMul,
-    spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + runRandom() * 0.12),
-    dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)), xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
+    spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + runRandom() * 0.12) * (G.prologue && G.bossSpawned ? 1.15 : 1),
+    dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)) * (G.prologue && G.bossSpawned ? 2.6 : 1), xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
     color: col, dark: s.dark,
     atkCd: 0, shootCd: 1 + runRandom(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
     idle: !!opts.idle, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
@@ -4269,7 +4306,7 @@ function updateSpawning(dt){
     const gap = capZ - G.zombies.length;
     let burst = Math.max(1, Math.min(maskoffBalanceTrial && (G.stage || 1) > 6 ? 22 : 16, Math.ceil(gap / 4)));
     if(G.endless) burst = Math.min(burst, Math.min(10, 1 + G.endless.wave));
-    else if(G.bossSpawned) burst = Math.max(1, Math.min(5, burst));
+    else if(G.bossSpawned) burst = Math.max(1, Math.min(G.prologue ? 14 : 5, burst));
     if(tsec < 6) burst = 1;
     if(trial && !G.endless) burst = Math.min(burst, tsec < 30 || G.bossSpawned ? 2 : 4);
     for(let k = 0; k < burst; k++){
@@ -4784,8 +4821,15 @@ function killBoss(z){
   G.ebull.length = 0; G.warns.length = 0; G.hordeQueue.length = 0;
   G.hazards = G.hazards.filter(hazard => !hazard.life);
   G.exitOn = true;
+  /* v0.68：关底奖励——气血 +25 回满；第 10、20 关各多给一次自选升级 */
+  if(G.player){ G.player.maxHp += 25; healPlayer(25); }
+  if(G.stage === 10 || G.stage === 20) G.pendingLevels++;
   banner('众长老伏诛 · 法阵开启 · 走进中央法阵过关');
-  maybeOpenLevelUp();
+  const talk = STAGE_TALK['S' + G.stage];
+  if(talk && STAGE_TALK_ON && !G.talkDone[G.stage]){
+    G.talkDone[G.stage] = true;
+    startStory('S' + G.stage, function(){ maybeOpenLevelUp(); });
+  } else maybeOpenLevelUp();
 }
 
 /* ================= 战斗 ================= */
@@ -6789,8 +6833,39 @@ const STORY = {
   ]
 };
 
+/* v0.68：20 段关底对话，击败长老后插一段 */
+const STAGE_TALK = {
+  S1:[{who:'boss',idx:0,text:'玄剑宗的剑，什么时候学会杀自己人了？'},{who:'hero',text:'从你们把剑修到护不住人的那天起。'}],
+  S2:[{who:'boss',idx:1,text:'符火不认旧情，烧干净了才好看。'},{who:'hero',text:'那就先烧你的符。'}],
+  S3:[{who:'boss',idx:2,text:'冰封三尺，你连骨头都留不下。'},{who:'hero',text:'冰化了，还是一滩水。'}],
+  S4:[{who:'boss',idx:3,text:'死在这儿，老夫给你留个全尸。'},{who:'hero',text:'你连自己的骨都留不住。'}],
+  S5:[{who:'boss',idx:4,text:'年轻人气血冲，正好泡一缸。'},{who:'hero',text:'缸里泡的，从来是炼毒的人。'}],
+  S6:[{who:'boss',idx:5,text:'一曲送我宗弟子，也送你上路。'},{who:'hero',text:'曲终了，人还没死。'}],
+  S7:[{who:'boss',idx:4,text:'剑修也来抢功？'},{who:'boss',idx:0,text:'我宗的人，我自己收。'},{who:'hero',text:'一起上，省得我跑两趟。'}],
+  S8:[{who:'boss',idx:1,text:'冰宫的，别冻着我的人。'},{who:'boss',idx:2,text:'你的火也配近身？'},{who:'hero',text:'你们先吵完，我再动手。'}],
+  S9:[{who:'boss',idx:3,text:'这具骨架归我。'},{who:'boss',idx:5,text:'先听一曲，再谈骨。'},{who:'hero',text:'骨头和曲子，我都不留。'}],
+  S10:[{who:'boss',idx:2,text:'毒雾冻住，更好收。'},{who:'boss',idx:4,text:'冻住的血，不好喝。'},{who:'hero',text:'那你们谁也喝不到。'}],
+  S11:[{who:'boss',idx:1,text:'烧成灰，你再收骨。'},{who:'boss',idx:3,text:'焦骨不值钱。'},{who:'hero',text:'两个都别走。'}],
+  S12:[{who:'boss',idx:5,text:'三宗联手，你该跪了。'},{who:'hero',text:'序章那天，我也是这么想的。'}],
+  S13:[{who:'boss',idx:3,text:'这次的骨架，我亲自拆。'},{who:'hero',text:'上次你也这么说。'}],
+  S14:[{who:'boss',idx:0,text:'你的剑，我教过。'},{who:'hero',text:'所以你该知道，我学得比你好。'}],
+  S15:[{who:'boss',idx:4,text:'这小子越来越难缠。'},{who:'boss',idx:5,text:'慌什么，人多。'},{who:'hero',text:'人多，才够我一次杀完。'}],
+  S16:[{who:'boss',idx:3,text:'山门外已经没人了。'},{who:'hero',text:'本来也没有。'}],
+  S17:[{who:'boss',idx:1,text:'四宗齐上，你还有几分力气？'},{who:'hero',text:'够走到你面前。'}],
+  S18:[{who:'boss',idx:4,text:'长老们都在往后缩了。'},{who:'hero',text:'那就一起缩。'}],
+  S19:[{who:'boss',idx:0,text:'……你到底是什么东西？'},{who:'hero',text:'你们废掉的那个人。'}],
+  S20:[{who:'boss',idx:0,text:'六门齐至。这一次，不会再让你站着。'},
+       {who:'boss',idx:3,text:'上次废你武功，是老夫手软。'},
+       {who:'boss',idx:4,text:'这回连骨头都不留。'},
+       {who:'boss',idx:2,text:'冰封千年，慢慢想。'},
+       {who:'boss',idx:1,text:'烧了，省事。'},
+       {who:'boss',idx:5,text:'六门共誓，此子不留。'},
+       {who:'hero',text:'六年前你们六个人围着一个人。今天，还是六个。'},
+       {who:'hero',text:'这一次，我拿回来了。'}]
+};
+
 function startStory(id, onEnd){
-  const list = STORY[id];
+  const list = STORY[id] || STAGE_TALK[id];
   if(!list || !list.length) return;
   G.story = { list:list, i:0, typed:0, lineT0:nowSec(), onEnd:onEnd || null };
   G.state = 'story';
@@ -6800,6 +6875,8 @@ function startStory(id, onEnd){
   if(bw) bw.style.display = 'none';
   const hud = document.getElementById('hud');
   if(hud) hud.style.display = 'none';
+  const bn = document.getElementById('banner');
+  if(bn) bn.classList.remove('show');
   hideOverlay('levelOv');
   syncHud();
 }
@@ -6818,8 +6895,9 @@ function storyAdvance(){
     G.story = null;
     const hud = document.getElementById('hud');
     if(hud) hud.style.display = '';
+    /* v0.68 修复：先恢复 playing，再执行回调；否则回调不升级时会卡死在 story */
+    if(G.state === 'story') G.state = 'playing';
     if(cb) cb();
-    else if(G.state === 'story') G.state = 'playing';
   }
 }
 
@@ -6889,11 +6967,19 @@ function drawStory(){
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
-  /* 六长老一字排开 */
+  /* 六长老一字排开；主线关底只让本关在场的门派登场（序章仍是六人齐至） */
   const baseY = H * 0.635;
   const bossH = H * 0.41;
   const imgs = [];
-  for(let i = 0; i < 6; i++){
+  let castIdx = null;
+  const talkList = G.stage ? STAGE_TALK['S' + G.stage] : null;
+  if(!G.prologue && talkList && st.list === talkList){
+    castIdx = stageSectIdxs(G.stage) || null;
+    if(castIdx && !castIdx.length) castIdx = null;
+  }
+  const castN = castIdx ? castIdx.length : 6;
+  for(let k = 0; k < castN; k++){
+    const i = castIdx ? castIdx[k] : k;
     const img = BOSS.c && BOSS.c[i];
     if(!img) continue;
     const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
@@ -7205,10 +7291,11 @@ function syncHud(dt){
     hudEl('xpRing').setAttribute('stroke-dasharray', (100.53 * xpPct).toFixed(2) + ' 100.53');
   }
   if(G.score !== HUD_STATE.score){ HUD_STATE.score = G.score; hudEl('scoreTxt').textContent = G.score; }
-  let lvTxt = cultName(p.level);
+  let lvTxt = prologueMode ? '剑修满级' : cultName(p.level);
   const sp = lvTxt.indexOf(' ');
   if(sp > 0) lvTxt = lvTxt.slice(0, sp);
   lvTxt = lvTxt.replace('·', '');
+  if(Array.from(lvTxt).length > 6) lvTxt = Array.from(lvTxt).slice(0, 6).join('');
   if(lvTxt !== HUD_STATE.lv){
     HUD_STATE.lv = lvTxt;
     const chars = Array.from(lvTxt);
@@ -7233,7 +7320,7 @@ function syncHud(dt){
     const stEl = hudEl('stageTxt');
     if(stEl) stEl.textContent = stTxt;
   }
-  const lvNumTxt = 'Lv.' + (p.level || 1);
+  const lvNumTxt = G.prologue ? '十四层' : 'Lv.' + (p.level || 1);
   if(lvNumTxt !== HUD_STATE.lvNum){
     HUD_STATE.lvNum = lvNumTxt;
     const lvEl = hudEl('lvlTxt');

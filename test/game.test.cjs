@@ -60,6 +60,7 @@ function element(className = '') {
 }
 
 function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
+  if (!/[?&]talk=/.test(search)) search += (search.includes('?') ? '&' : '?') + 'talk=0';
   const nodes = new Map();
   for (const [tag] of markup.matchAll(/<[a-z][^<>]*\bid="[^"]+"[^<>]*>/gi)) {
     const [, id] = tag.match(/\sid="([^"]+)"/);
@@ -1231,7 +1232,7 @@ test('v0.33 mixed encounter applies separate skills and opens extraction only af
   game.update(1/60);
   assert.ok(G.bosses.every(boss => !boss.idle));
   game.evalGame('G.bosses.forEach(prepareBossCast)');
-  assert.deepEqual(Array.from(G.bosses, boss => boss.cast.kind), ['swordLanes', 'fireLine']);
+  assert.deepEqual(Array.from(G.bosses, boss => boss.cast.kind), ['swordLanes', 'poisonPool']);
   Object.assign(first, { x:G.altarX, y:G.altarY });
   Object.assign(second, { x:G.altarX + 20, y:G.altarY });
   const hp = [first.hp,second.hp];
@@ -1253,7 +1254,7 @@ test('v0.33 mixed encounter applies separate skills and opens extraction only af
 
 test('late roster sizes and quota tiers match the campaign boundaries', () => {
   const game = loadGame(42);
-  for(const [stage, count, quota] of [[7,2,1400],[22,3,3000],[42,4,3000],[57,5,3000],[63,6,3000]]){
+  for(const [stage, count, quota] of [[7,2,1400],[12,3,2057],[17,4,3000],[20,6,3000]]){
     game.G.stage = stage;
     game.startStage();
     game.G.bossSpawned = true;
@@ -1309,16 +1310,18 @@ test('the stage 55 withdrawal guide leads around the wall to the altar', () => {
   assert.equal(G.state, 'clear');
 });
 
-test('gentle late-stage trial changes only the post-six boss HP curve', () => {
+test('v0.68 campaign boss HP is table-driven while the legacy gentle option only shapes the endless trial', () => {
   const normal = loadGame(42);
   const gentle = loadGame(42, '?latehp=gentle');
-  for(const stage of [6, 7, 63]){
+  for(const stage of [6, 7, 20]){
     normal.G.stage = gentle.G.stage = stage;
     const a = normal.evalGame('bossTotalHp()'), b = gentle.evalGame('bossTotalHp()');
-    if(stage === 6) assert.equal(a,b);
-    else assert.ok(b < a);
+    assert.equal(a, b);
     assert.equal(normal.evalGame('currentStageGoal().quota'), gentle.evalGame('currentStageGoal().quota'));
   }
+  const endless = (game) => game.evalGame('G.endless = { wave:1, elders:3, nextElder:0 }; bossTotalHp()');
+  /* 无尽试炼仍走 elders 公式，未受主线改动影响 */
+  assert.equal(endless(gentle), endless(normal));
 });
 
 test('v0.42 rare cards climb a weight ladder and only join after the 10th draw', () => {
@@ -1355,7 +1358,7 @@ test('the standard and Maskoff number sets keep pressure and healing distinct', 
   const normal = loadGame(42);
   const trial = loadGame(42, '?balance=maskoff');
   const setup = `
-    G.stage = 63;
+    G.stage = 20;
     PASSIVES.find(card => card.id === 'lifesteal').apply();
     G.player.hp -= 10;
     const mob = makeZ('walker', G.altarX + 70, G.altarY, {});
@@ -1372,10 +1375,10 @@ test('the standard and Maskoff number sets keep pressure and healing distinct', 
   assert.ok(Math.abs(a.healed - 0.5) < 1e-9);
   assert.ok(Math.abs(b.healed - 0.5) < 1e-9);
   assert.equal(trial.evalGame('bossTotalHp()'), normal.evalGame('bossTotalHp()'));
-  assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 45; bossTotalHp()'));
+  assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 20; bossTotalHp()'));
 });
 
-test('Start opens the 63-stage campaign and uses its existing checkpoints', () => {
+test('Start opens the 20-stage campaign and uses its existing checkpoints', () => {
   const cells = new Map();
   const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value), removeItem:key => cells.delete(key) };
   for (const search of ['', '?trial=sword']) {
@@ -1384,7 +1387,7 @@ test('Start opens the 63-stage campaign and uses its existing checkpoints', () =
     /* v0.67：点开始先走序章（剑修大成），测试里直接跳到择道 */
     game.evalGame('openPathPick()');
     game.click('pathCards',0);
-    assert.equal(game.CFG.stageCount,63);
+    assert.equal(game.CFG.stageCount,20);
     assert.deepEqual({ ...game.evalGame('currentStageGoal()') },{ quota:1000,seconds:360 });
     assert.equal(Object.keys(game.G.player.weapons).length,1);
     assert.ok(!game.G.swordTrial);
@@ -1658,4 +1661,26 @@ test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${e
   assert.equal(g.state, extendedCampaign ? 'win' : 'playing', JSON.stringify(result));
   assert.deepEqual(clears.map(([stage]) => stage), Array.from({ length:lastStage }, (_, i) => i + 1));
   console.log('Campaign (stage, seconds, level):', JSON.stringify(clears));
+});
+
+test('v0.68 prologue starts at full sword mastery and stage-end talk plays through', () => {
+  const pro = loadGame(42);
+  pro.evalGame('startPrologue()');
+  assert.equal(pro.evalGame('G.player.weapons.sword'), 14);
+  assert.equal(pro.evalGame("dB('sword')"), 'sw_dao');
+  assert.equal(pro.G.player.maxHp, 300);
+  assert.equal(pro.G.prologue, true);
+
+  const game = loadGame(42, '?campaign=1&talk=1');
+  game.G.stage = 7;
+  game.startStage();
+  game.G.stageKills = 99999;
+  game.spawnBoss();
+  assert.equal(game.G.bosses.length, 2);
+  for (const boss of game.G.bosses.slice()) game.killBoss(boss);
+  assert.equal(game.G.state, 'story');
+  assert.ok(game.G.story && game.G.story.list.length >= 2);
+  game.evalGame('for(let k=0;k<80 && G.story;k++) storyAdvance()');
+  assert.equal(game.G.story, null);
+  assert.notEqual(game.G.state, 'story');
 });
