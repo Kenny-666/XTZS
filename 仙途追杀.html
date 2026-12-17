@@ -123,10 +123,40 @@
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);}
   .card.up{background:#12241F;box-shadow:inset 0 0 0 2px #3FB6A8;}
   .card.new{background:#201A33;box-shadow:inset 0 0 0 2px #8B5CF6;}
-  .card.pas{background:#221D12;box-shadow:inset 0 0 0 2px #E8C46A;}
+  .card.pas{background:#1E1A11;box-shadow:inset 0 0 0 2px #9C8548;}
   .card.break{background:#2B2410;box-shadow:inset 0 0 0 2px #F0B429,0 0 24px rgba(240,180,41,0.22);}
   .card.break .c-name{color:#FFD98A;}
   .card.break .badge{box-shadow:inset 0 0 0 4px #F0B429;}
+  /* ---------- 稀有卡：鎏金卡面 + 循环扫光 + 呼吸外发光 ---------- */
+  .card.rare{background:radial-gradient(120% 76% at 50% -6%,rgba(255,214,120,.26),rgba(255,214,120,0) 62%),
+      linear-gradient(158deg,#5A3F12 0%,#33230B 54%,#170F06 100%);
+    box-shadow:inset 0 0 0 2px #F6E3A8,0 0 26px rgba(246,205,100,.45);
+    animation:rareBreath 2.4s ease-in-out infinite;}
+  .card.rare::before{content:"";position:absolute;inset:-2px;border-radius:18px;padding:2px;z-index:1;
+    background:conic-gradient(from 0deg,#7A5C1C,#FFEFC0,#7A5C1C 26%,#FFFBE8 46%,#C9A24E 60%,#7A5C1C 78%,#FFEFC0);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;animation:rareSpin 3.2s linear infinite;pointer-events:none;}
+  .card.rare::after{box-shadow:inset 0 0 0 1px rgba(246,227,168,.5);}
+  .card.rare .c-name{color:#FFE9B0;text-shadow:0 0 14px rgba(246,200,90,.6);}
+  .card.rare .c-lv{color:#C9AE72;}
+  .card.rare .c-desc{color:#DAC99B;}
+  .card.rare .c-foot{color:#D9B978;}
+  .card.rare .badge{box-shadow:inset 0 0 0 4px #E8C46A,0 0 20px rgba(232,196,106,.38);}
+  .card.rare .badge svg{filter:drop-shadow(0 0 7px rgba(255,214,120,.8));}
+  .card .shine{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:2;}
+  .card .shine::before{content:"";position:absolute;top:-80%;left:-80%;width:38%;height:260%;
+    background:linear-gradient(100deg,rgba(255,236,180,0) 0%,rgba(255,240,196,.16) 28%,rgba(255,252,236,.5) 50%,rgba(255,240,196,.16) 72%,rgba(255,236,180,0) 100%);
+    transform:rotate(18deg);filter:blur(8px);animation:rareShine 2.6s ease-in-out infinite;}
+  .card .rareTag{position:absolute;right:10px;top:10px;z-index:3;font-size:9px;font-weight:800;
+    letter-spacing:2px;color:#1B1206;background:linear-gradient(180deg,#F8E7B0,#DFAE55);
+    padding:2px 7px 1px;border-radius:3px;box-shadow:0 0 12px rgba(232,196,106,.55);}
+  @keyframes rareBreath{
+    0%,100%{box-shadow:inset 0 0 0 2px #E8C46A,0 0 20px rgba(232,196,106,.20);}
+    50%{box-shadow:inset 0 0 0 2px #F6E3A8,0 0 38px rgba(246,205,100,.46);}
+  }
+  @keyframes rareShine{0%{left:-80%}50%{left:118%}100%{left:118%}}
+  @keyframes rareSpin{to{transform:rotate(360deg)}}
   .badge{width:96px;height:96px;border-radius:50%;background:#0F1A1F;flex:0 0 96px;
     display:flex;align-items:center;justify-content:center;position:relative;box-shadow:inset 0 0 0 4px #3FB6A8;}
   .badge::after{content:"";position:absolute;inset:9px;border-radius:50%;
@@ -136,7 +166,7 @@
   .card .c-name{font-size:18px;font-weight:800;letter-spacing:1px;margin-top:14px;color:#E8F1F2;}
   .card.up .c-name{color:#7FD9CC;}
   .card.new .c-name{color:#C4B5FD;}
-  .card.pas .c-name{color:#F5DE9E;}
+  .card.pas .c-name{color:#D9C68C;}
   .card .c-lv{font-size:11px;color:#8FA3A9;margin-top:5px;letter-spacing:1px;}
   .card .c-desc{font-size:12px;line-height:1.65;color:#9FB3B8;margin-top:9px;}
   .card .c-foot{position:absolute;left:0;right:0;bottom:14px;font-size:10px;letter-spacing:2px;color:#7A8B90;}
@@ -6069,6 +6099,7 @@ function buildPool(){
       kind:'pas', id:'p_' + pa.id, ref:pa.id,
       /* 稀有卡（灵力精纯 / 血食 / 悟性 / 破罡）走阶梯权重，普通被动 95，门派被动 75 */
       w:(pa.rare ? rareW : (pa.school ? 75 : 95)),
+      rare:!!pa.rare,
       tag:(pa.rare ? '被动 · 稀有' : '被动'),
       name:pa.name,
       desc:pa.desc,
@@ -6255,11 +6286,12 @@ function renderCards(){
   pendingCards.forEach(function(c){
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'card ' + ((c.kind === 'open' || c.kind === 'skip') ? 'break' : c.kind);
+    el.className = 'card ' + ((c.kind === 'open' || c.kind === 'skip') ? 'break' : c.kind) + (c.rare ? ' rare' : '');
     // c.ref: 功法/被动 id（用于取图标）
     const ico = ICON_OF[c.ref] || 'ic-fly';
     const passive = (c.kind === 'pas');
     el.innerHTML =
+      (c.rare ? '<div class="shine"></div><div class="rareTag">稀有</div>' : '') +
       '<div class="badge' + (passive ? ' passive' : '') + '">' +
         '<svg width="60" height="60" viewBox="0 0 52 52"><use href="#' + ico + '"/></svg>' +
       '</div>' +
