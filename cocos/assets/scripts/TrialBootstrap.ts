@@ -32,27 +32,30 @@ export class TrialBootstrap extends Component {
         this.button('冰', 0, () => preview.selectSchool('frost'), 70);
         this.button('雷', 96, () => preview.selectSchool('thunder'), 70);
         this.button('罡', 192, () => preview.selectSchool('qi'), 70);
-        this.button('试炼', -104, () => preview.startTrial(), 124);
-        this.button('新战役', 0, () => preview.startCampaign(), 124);
-        this.button('继续', 104, () => preview.continueCampaign(), 124);
+        this.button('无尽试炼', -174, () => preview.startEndless(), 124, 112);
+        this.button('新战役', -58, () => preview.startCampaign(), 124, 112);
+        this.button('继续战役', 58, () => preview.continueCampaign(), 124, 112);
+        this.button('暂停／继续', 174, () => preview.togglePause(), 124, 112);
     }
 
     private attach(name: string): Node {
         const node = new Node(name);
+        node.layer = this.node.layer;
         node.addComponent(UITransform);
         this.node.addChild(node);
         return node;
     }
 
-    private button(text: string, offset: number, click: () => void, bottom = 16): void {
+    private button(text: string, offset: number, click: () => void, bottom = 16, width = 96): void {
         const node = this.attach(text);
-        node.getComponent(UITransform)?.setContentSize(96,48);
+        node.getComponent(UITransform)?.setContentSize(width,48);
         const labelNode = new Node('Caption');
+        labelNode.layer = node.layer;
         node.addChild(labelNode);
         const label = labelNode.addComponent(Label);
         label.string = text; label.fontSize = 20;
         label.color = new Color(178, 239, 218);
-        labelNode.getComponent(UITransform)?.setContentSize(96,48);
+        labelNode.getComponent(UITransform)?.setContentSize(width,48);
         const position = node.addComponent(Widget);
         position.isAlignBottom = position.isAlignHorizontalCenter = true;
         position.bottom = bottom;

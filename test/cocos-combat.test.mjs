@@ -218,6 +218,132 @@ test('campaign stage 63 spawns all six distinct elder casts and only the last de
 });
 
 
+test('endless waves scale pursuers and keep the reserved elder slot at the active cap', () => {
+    const combat = createArenaCombat(42,'qi','endless'), s = combat.state;
+    Object.assign(s.player,s.altar,{ inv:200 });
+    s.player.weapons = {};
+    assert.equal(s.goal.seconds,Infinity);
+    step(combat,1);
+    const first = s.enemies[0];
+    const bases = { walker:[10,22], runner:[7,13], mage:[11,17], tank:[40,42] };
+    const [hp,damage] = bases[first.type];
+    assert.equal(first.damage,damage);
+    assert.equal(first.maxHp,hp*(1+s.time/180*0.22)*0.85);
+    step(combat,7*60+58);
+    assert.ok(s.enemies.length<27);
+    const beforeWave = s.enemies.length;
+    step(combat,1);
+    assert.ok(s.enemies.length>beforeWave,'first surround arrives at 8 seconds');
+    step(combat,52*60-1);
+    assert.equal(s.endless.wave,1);
+    step(combat,1);
+    assert.equal(s.endless.wave,2);
+    assert.equal(s.endless.nextWaveAt,120);
+    s.time=179.98;
+    step(combat,1);
+    assert.equal(s.endless.wave,3);
+    assert.equal(s.enemies.some(enemy=>enemy.elder),false);
+    step(combat,1);
+    assert.equal(s.endless.wave,4);
+    assert.equal(s.enemies.find(enemy=>enemy.elder).maxHp,3000);
+    assert.ok(s.enemies.includes(first));
+    step(combat,600);
+    assert.equal(s.enemies.length,52);
+    const [scaledHp,scaledDamage] = bases[s.enemies.at(-1).type];
+    assert.equal(s.enemies.at(-1).maxHp,scaledHp*1.22*0.85*(1+3*0.28));
+    assert.equal(s.enemies.at(-1).damage,scaledDamage*1.3);
+});
+
+function defeatElder(combat) {
+    const s = combat.state, elder = s.enemies.find(enemy=>enemy.elder);
+    s.projectiles.push({ x:elder.x,y:elder.y,vx:0,vy:0,radius:8,life:1,damage:elder.maxHp,pierce:0,hostile:false,hits:[] });
+    step(combat,1);
+}
+
+test('endless elder defeats preserve active threats and schedule later encounters without extraction', () => {
+    const combat = createArenaCombat(42,'sword','endless'), s = combat.state;
+    s.player.weapons = {};
+    Object.assign(s.player,s.altar);
+    s.time = 179.99;
+    step(combat,1);
+    s.player.inv = 1000;
+    const first = s.enemies.find(enemy=>enemy.elder);
+    const pursuer = s.enemies.find(enemy=>!enemy.elder);
+    assert.ok(pursuer);
+    const target = { ...pursuer, id:900, x:s.altar.x+350, y:s.altar.y, hp:1 };
+    s.enemies.push(target);
+    const xp = s.player.xp;
+    s.projectiles.push({ x:target.x,y:target.y,vx:0,vy:0,radius:8,life:1,damage:1,pierce:0,hostile:false,hits:[] });
+    step(combat,1);
+    assert.equal(s.player.xp,xp+target.xp,'pursuers still grant XP during an elder fight');
+    assert.equal(s.score,10);
+    first.hp=first.maxHp*0.74; first.lastCast='swordLanes'; first.cooldown=0;
+    step(combat,1);
+    assert.equal(first.cast.kind,'swordRain');
+    assert.equal(s.warnings.length,6);
+    const hazard = s.projectiles.find(projectile=>projectile.hostile) ?? { x:s.altar.x+300,y:s.altar.y,vx:0,vy:0,life:7,damage:16,radius:10,hostile:true };
+    if(!s.projectiles.includes(hazard)) s.projectiles.push(hazard);
+    defeatElder(combat);
+    assert.equal(s.phase,'survive');
+    assert.equal(s.endless.elders,1);
+    assert.equal(s.endless.nextElder,300);
+    assert.equal(s.kills,2);
+    assert.equal(s.pendingLevels,1);
+    assert.equal(s.score,310);
+    assert.ok(s.enemies.includes(pursuer));
+    assert.ok(s.projectiles.includes(hazard));
+    assert.equal(s.warnings.length,6);
+    step(combat,61);
+    assert.equal(s.phase,'survive','standing on the altar never extracts');
+    assert.equal(combat.checkpoint(),null);
+    s.time=299.999;
+    step(combat,1);
+    const second = s.enemies.find(enemy=>enemy.elder);
+    assert.equal(second.maxHp,4950);
+    s.time=480;
+    step(combat,1);
+    assert.deepEqual(s.enemies.filter(enemy=>enemy.elder),[second]);
+    defeatElder(combat);
+    assert.equal(s.endless.elders,2);
+    assert.equal(s.endless.nextElder,s.time+30);
+});
+
+test('endless supports mid-boss node channeling, death summary, and a fresh isolated retry', () => {
+    const campaign = createArenaCombat(42,'sword','campaign');
+    campaign.state.phase='clear';
+    const checkpoint=campaign.checkpoint();
+    const combat=createArenaCombat(77,'thunder','endless',checkpoint), s=combat.state;
+    assert.equal(s.stage,1);
+    assert.deepEqual(s.player.weapons,{ thunder:1,talisman:1 });
+    assert.equal(combat.summary(),null);
+    const node=s.trial.nodes.find(item=>item.name==='回春');
+    Object.assign(s.player,{ x:node.x,y:node.y,hp:80 });
+    s.time=179.99;
+    step(combat,1);
+    s.player.inv=30;
+    step(combat,179);
+    assert.equal(s.phase,'elder');
+    assert.equal(s.trial.chosen,node);
+    assert.ok(s.player.hp>=130);
+    s.player.hp=1; s.player.inv=0;
+    s.projectiles.push({ x:s.player.x,y:s.player.y,vx:0,vy:0,life:1,damage:1,radius:10,hostile:true,source:'万剑归宗' });
+    step(combat,1);
+    const summary=combat.summary();
+    assert.deepEqual(summary,{ seed:77,school:'thunder',wave:4,elders:0,seconds:183,kills:s.kills,score:s.score,level:s.player.level,
+        cause:'万剑归宗',node:'回春',frostSword:0,fireThunder:s.trial.fireThunder });
+    step(combat,120,1,0);
+    assert.deepEqual(combat.summary(),summary);
+    assert.equal(combat.openUpgrade(),false);
+    assert.equal(combat.checkpoint(),null);
+    const retry=createArenaCombat(78,'frost','endless'), r=retry.state;
+    assert.deepEqual(r.player.weapons,{ frost:1,sword:1 });
+    assert.deepEqual(r.endless,{ wave:1,elders:0,nextWaveAt:60,nextElder:180 });
+    assert.equal(r.kills+r.score+r.time+r.pendingLevels,0);
+    assert.equal(r.trial.chosen,null);
+    assert.equal(retry.summary(),null);
+    assert.deepEqual(campaign.checkpoint(),checkpoint);
+});
+
 test('seed 42 clears the Cocos 63-stage sample with serialized checkpoints', () => {
     let checkpoint;
     for(let stage=1;stage<=63;stage++) {

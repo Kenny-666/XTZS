@@ -4,6 +4,8 @@ export const schoolNames = { sword:'飞剑', talisman:'赤阳符', frost:'玄冰
 
 export function createTrialSpells(state, damage, shot) {
     const cooldowns = {};
+    const durations = {};
+    const progress = state.spellCooldowns = {};
     const { player, enemies, effects, config, grid } = state;
     function mark(kind, x, y, radius, ttl = 0.25, to) {
         if(effects.length < 80) effects.push({ kind,x,y,radius,ttl,to });
@@ -52,14 +54,16 @@ export function createTrialSpells(state, damage, shot) {
                 if(!enemy.chillFor) enemy.cold = 0;
             }
             for(const [kind,level] of Object.entries(player.weapons)) {
-                cooldowns[kind]=(cooldowns[kind] || 0)-dt;
+                cooldowns[kind]=Math.max(0,(cooldowns[kind] || 0)-dt);
+                progress[kind]=cooldowns[kind]>0 ? cooldowns[kind]/durations[kind] : 0;
                 if(cooldowns[kind]>0) continue;
                 const st=rules.schoolStats(kind,level);
                 const range=kind==='qi'?st.radius:kind==='thunder'?st.range:kind==='frost'?st.veinLen:kind==='talisman'?430:310;
                 const target=kind==='qi' ? enemies.find(enemy => !enemy.dead && !enemy.idle && Math.hypot(enemy.x-player.x,enemy.y-player.y) < range+enemy.r)
                     : kind==='sword' ? swordTarget(range) : near(player.x,player.y,range,null);
-                if(!target){ cooldowns[kind]=0; continue; }
-                cooldowns[kind]=(st.tick || st.cd)*cooldownScale;
+                if(!target) continue;
+                cooldowns[kind]=durations[kind]=(st.tick || st.cd)*cooldownScale;
+                progress[kind]=1;
                 switch(kind){
                     case 'sword': {
                         const angle=Math.atan2(target.y-player.y,target.x-player.x);

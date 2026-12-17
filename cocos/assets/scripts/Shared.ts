@@ -20,6 +20,7 @@ interface ArenaState {
     grid: Uint8Array;
     player: WorldPoint & { hp: number; maxHp: number; level: number; xp: number; xpNeed: number; weapons: Partial<Record<School, number>> };
     pendingLevels: number;
+    spellCooldowns: Partial<Record<School, number>>;
     stage: number;
     stageKills: number;
     mode: ArenaMode;
@@ -30,13 +31,19 @@ interface ArenaState {
     kills: number;
     phase: 'survive' | 'elder' | 'exit' | 'clear' | 'dead';
     notice: string;
-    enemies: (WorldPoint & { r: number; elder: boolean; releasedAt?: number; cast: (ElderCast & { volley: number[]; areas: (WorldPoint & { r: number; inner?: number })[] }) | null })[];
+    enemies: (WorldPoint & { r: number; hp: number; maxHp: number; elder: boolean; type?: 'walker' | 'runner' | 'tank' | 'mage'; releasedAt?: number; cast: (ElderCast & { volley: number[]; areas: (WorldPoint & { r: number; inner?: number })[] }) | null })[];
     projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
     effects: (WorldPoint & { kind: School; radius: number; ttl: number; to?: WorldPoint })[];
+    endless: { wave: number; elders: number; nextWaveAt: number; nextElder: number } | null;
+    warnings: (WorldPoint & { r: number; delay: number })[];
 }
 
 export type School = 'sword' | 'talisman' | 'frost' | 'thunder' | 'qi';
-export type ArenaMode = 'trial' | 'campaign';
+export type ArenaMode = 'trial' | 'campaign' | 'endless';
+interface EndlessSummary {
+    seed: number; school: School; wave: number; elders: number; seconds: number; kills: number;
+    score: number; level: number; cause: string | null; node: string | null; frostSword: number; fireThunder: number;
+}
 interface Checkpoint { version: number; seed: number; school: School; stage: number }
 export const readArenaCheckpoint = rules.readArenaCheckpoint as (raw: string | null) => Checkpoint | null;
 export const createArenaCombat = rules.createArenaCombat as (seed?: number, school?: School, mode?: ArenaMode, checkpoint?: Checkpoint) => {
@@ -45,6 +52,7 @@ export const createArenaCombat = rules.createArenaCombat as (seed?: number, scho
     resetClock(): void;
     openUpgrade(): boolean;
     chooseUpgrade(index: number): boolean;
+    summary(): EndlessSummary | null;
     checkpoint(): Checkpoint | null;
 };
 
