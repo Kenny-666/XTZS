@@ -450,7 +450,7 @@
 
   <g id="hudRoot">
     <!-- 左上：罗盘环（外环气血 / 内环修为 / 中心血量） -->
-    <g id="hpPlate" transform="translate(40,16)">
+    <g id="hpPlate" transform="translate(26,16)">
       <defs>
         <linearGradient id="hpRingGrad" x1="0.5" y1="0" x2="0.5" y2="1">
           <stop offset="0" stop-color="#FF9074"/><stop offset="0.45" stop-color="#D8452C"/><stop offset="1" stop-color="#9A2418"/>
@@ -468,22 +468,22 @@
       </defs>
 
       <g id="metaCol">
-        <text id="stageTxt" x="30" y="42" text-anchor="middle" font-size="10" font-weight="700"
+        <text id="stageTxt" x="147" y="41" text-anchor="middle" font-size="10" font-weight="700"
               fill="#E8C46A" letter-spacing="0.5" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.9));">第1关</text>
-        <text id="lvlTxt" x="30" y="58" text-anchor="middle" font-size="10" font-weight="600"
+        <text id="lvlTxt" x="147" y="57" text-anchor="middle" font-size="10" font-weight="600"
               fill="#8FA6AC" letter-spacing="0.5" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.9));">Lv.1</text>
       </g>
 
       <g id="lvBadge">
-        <text class="lv lvch" id="lvCh0" x="66" y="30" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
-        <text class="lv lvch" id="lvCh1" x="66" y="45" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
-        <text class="lv lvch" id="lvCh2" x="66" y="60" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
-        <text class="lv lvch" id="lvCh3" x="66" y="75" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
-        <text class="lv lvch" id="lvCh4" x="66" y="90" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
-        <text class="lv lvch" id="lvCh5" x="66" y="105" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh0" x="7" y="30" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh1" x="7" y="45" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh2" x="7" y="60" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh3" x="7" y="75" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh4" x="7" y="90" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh5" x="7" y="105" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
       </g>
 
-      <g id="hpRingWrap" transform="translate(82,0)">
+      <g id="hpRingWrap" transform="translate(22,0)">
       <circle cx="48" cy="48" r="42" fill="rgba(8,12,16,0.96)"/>
       <circle cx="48" cy="48" r="42" fill="none" stroke="#E8C46A" stroke-width="2.4"/>
       <circle cx="48" cy="48" r="38.4" fill="none" stroke="rgba(232,196,106,0.22)" stroke-width="1.1"/>
@@ -568,6 +568,8 @@
         <path d="M0 -7 L6 0 L0 7 L-6 0 Z" fill="rgba(232,196,106,.4)"/>
       </g>
       <text id="bossName" x="250" y="-13" text-anchor="middle" font-size="19" font-weight="700" fill="#F6E3A8" style="filter:drop-shadow(0 0 7px rgba(232,196,106,.9))">长老</text>
+      <text id="bossHpTxt" x="250" y="18" text-anchor="middle" font-size="13" font-weight="700"
+            fill="#EAF7FF" letter-spacing=".5" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.9));">0 / 0</text>
       <text id="bossCast" x="250" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#F6E3A8" opacity="0" style="filter:drop-shadow(0 0 8px rgba(255,150,80,.85))"></text>
     </g>
 
@@ -3582,7 +3584,7 @@ function update(dt){
   if(G.healT > 0){
     G.healT -= dt;
     if(G.healT <= 0){
-      if(G.healAcc >= 0.5) pushPlayerText('+' + Math.round(G.healAcc), '#77EBA0', 22);
+      if(G.healAcc >= 0.15){ pushPlayerText('+' + fmtFloat(G.healAcc), '#77EBA0', 22); G.healAcc = 0; }
       G.healAcc = 0;
     }
   }
@@ -4214,7 +4216,7 @@ function hurtPlayer(dmg, source){
   const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
   if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
   p.hp -= lost;
-  pushPlayerText('-' + Math.max(1, Math.round(lost)), '#FF7A66', 24);
+  pushPlayerText('-' + fmtFloat(Math.max(0.1, lost)), '#FF7A66', 24);
   dirOnHurt(lost, p.maxHp);
   p.inv = 0.70;
   G.shake = 7; G.hitFlash = 0.6;
@@ -4230,7 +4232,7 @@ function hurtPlayerEnv(dmg, source){
   const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
   if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
   p.hp -= lost;
-  pushPlayerText('-' + Math.max(1, Math.round(lost)), '#FF8A6A', 21);
+  pushPlayerText('-' + fmtFloat(Math.max(0.1, lost)), '#FF8A6A', 21);
   G.hitFlash = Math.max(G.hitFlash, 0.32);
   G.shake = Math.max(G.shake || 0, 4);
   addParticles(p.x, p.y - 4, 4, '#FF9A4D', 84, 2.2);
@@ -5702,9 +5704,20 @@ function roundRectPath(x, y, w, h, r){
   ctx.closePath();
 }
 
+/* v0.60：飘字数值保留一位小数，整数不带 .0 */
+function fmtFloat(v){
+  const r = Math.round((v || 0) * 10) / 10;
+  if(Math.abs(r - Math.round(r)) < 0.05) return String(Math.round(r));
+  return r.toFixed(1);
+}
+function fmtInt(v){
+  const n = Math.round(Math.max(0, v || 0));
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 function pushDmgText(x, y, val, crit, boss){
-  if(!(val >= 1)) return;
-  const n = Math.round(val);
+  if(!(val >= 0.05)) return;
+  const n = fmtFloat(val);
   if(G.texts.length > 96) G.texts.shift();
   G.texts.push({
     x: x + (visualRandom() - 0.5) * 20,
@@ -6514,7 +6527,7 @@ function layoutHud(){
 
   // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
   const hpScale = W >= 600 ? 1.12 : 1.4;
-  hudEl('hpPlate').setAttribute('transform', 'translate(40,16) scale(' + hpScale + ')');
+  hudEl('hpPlate').setAttribute('transform', 'translate(26,16) scale(' + hpScale + ')');
 
   // 积分面板钉右上
   const scoreX = W - 24 - 160;
@@ -6527,7 +6540,7 @@ function layoutHud(){
   const bs = wideTop ? 1 : 0.7;
   HUD.bossScale = bs;
   HUD.bossW = 500;
-  hudEl('bossWrap').setAttribute('transform', 'translate(' + ((W - 500 * bs) / 2) + ',' + (wideTop ? 42 : 122) + ') scale(' + bs + ')');
+  hudEl('bossWrap').setAttribute('transform', 'translate(' + ((W - 500 * bs) / 2) + ',' + (wideTop ? 42 : 172) + ') scale(' + bs + ')');
   hudEl('bossName').setAttribute('x', 250);
   hudEl('bossCast').setAttribute('x', 250);
 
@@ -6666,6 +6679,13 @@ function syncHud(dt){
     if(bTxt !== HUD_STATE.bossTxt){ HUD_STATE.bossTxt = bTxt; hudEl('bossName').textContent = bTxt; }
     const sumHp = bossList.reduce((sum, boss) => sum + Math.max(0, boss.hp), 0);
     const sumMax = G.bossEncounterMaxHp;
+    /* v0.60：血条正中显示 当前/上限 */
+    const hpTxt = fmtInt(sumHp) + ' / ' + fmtInt(sumMax);
+    if(hpTxt !== HUD_STATE.bossHpTxt){
+      HUD_STATE.bossHpTxt = hpTxt;
+      const hb = hudEl('bossHpTxt');
+      if(hb) hb.textContent = hpTxt;
+    }
     const ratio = sumMax > 0 ? Math.max(0, Math.min(1, sumHp / sumMax)) : 0;
     const bKey = Math.round(ratio * 1000) + (many ? 5000 : 0);
     if(bKey !== HUD_STATE.bossKey){
