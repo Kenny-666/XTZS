@@ -2,14 +2,9 @@ import rules from '../game-rules.js';
 import { createTrialSpells, schoolNames } from './spells.mjs';
 import { pendingBreakthrough, readBreakthroughs, schoolModifiers } from './breakthroughs.mjs';
 import { campaignEnemyCap, createCampaignDirector } from './campaign-director.mjs';
-import { CAMPAIGN_END, STAGE_SECTS, MAIN_BOSS_HP, STAGE_TALK, campaignXpNeed } from './campaign-content.mjs';
-
-export { CAMPAIGN_END };
 
 const config = { TILE:44, COLS:80, ROWS:62, stageQuotaBase:1000, stageQuotaMul:1.15, stageGrace:360 };
-const LEGACY_CAMPAIGN_END = 63;
-const BASE_HP = 200, CLEAR_HP_GAIN = 25;
-const CHECKPOINT_VERSION = 3;
+const CAMPAIGN_END = 63;
 const ELDER_SKILLS = ['swordLanes','fireLine','frostFan','summon','poisonPool','bellRing'];
 const ELDER_NAMES = ['剑冢长老','赤霄真人','冰魄仙子','白骨尊者','毒叟','天音长老'];
 const CAMPAIGN_SPECIALS = {
