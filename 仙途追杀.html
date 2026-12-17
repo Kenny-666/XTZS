@@ -443,12 +443,12 @@
       <path d="M48.00 6.00 L48.00 -0.60 M90.00 48.00 L96.60 48.00 M48.00 90.00 L48.00 96.60 M6.00 48.00 L-0.60 48.00" fill="none" stroke="#F6E3A8" stroke-width="2.6" stroke-linecap="round"/>
       <path d="M69.00 11.63 L71.10 7.99 M84.37 27.00 L88.01 24.90 M84.37 69.00 L88.01 71.10 M69.00 84.37 L71.10 88.01 M27.00 84.37 L24.90 88.01 M11.63 69.00 L7.99 71.10 M11.63 27.00 L7.99 24.90 M27.00 11.63 L24.90 7.99" fill="none" stroke="rgba(232,196,106,0.72)" stroke-width="1.7" stroke-linecap="round"/>
 
-      <circle cx="48" cy="48" r="29" fill="none" stroke="rgba(54,12,9,0.78)" stroke-width="10"/>
+      <circle cx="48" cy="48" r="29" fill="none" stroke="rgba(74,22,16,0.72)" stroke-width="10"/>
       <circle id="hpRing" cx="48" cy="48" r="29" fill="none" stroke="url(#hpRingGrad)" stroke-width="10"
         stroke-dasharray="0 182.21" transform="rotate(-90 48 48)"/>
       <circle cx="48" cy="48" r="34.2" fill="none" stroke="rgba(255,196,176,0.30)" stroke-width="1.2"/>
       <circle cx="48" cy="48" r="23.8" fill="none" stroke="rgba(0,0,0,0.40)" stroke-width="1.6"/>
-      <path d="M19.4 34.65 A31.6 31.6 0 0 1 76.6 34.65" fill="none" stroke="rgba(255,186,166,0.40)" stroke-width="2.4" stroke-linecap="round"/>
+      <circle id="hpRingHi" cx="48" cy="48" r="31.6" fill="none" stroke="rgba(255,186,166,0.42)" stroke-width="2.4" stroke-linecap="round" transform="rotate(-90 48 48)" stroke-dasharray="0 198.5"/>
       <path d="M21.6 61.2 A31.6 31.6 0 0 1 74.4 61.2" fill="none" stroke="rgba(60,10,6,0.35)" stroke-width="2.4" stroke-linecap="round" transform="rotate(180 48 48)"/>
       <circle id="hpRingGlow" cx="48" cy="48" r="23" fill="none" stroke="rgba(255,158,126,0.34)" stroke-width="2.2"
         stroke-dasharray="0 144.51" transform="rotate(-90 48 48)" filter="url(#hpCoreGlow)"/>
@@ -457,7 +457,7 @@
       <circle id="xpRing" cx="48" cy="48" r="16" fill="none" stroke="url(#xpRingGrad)" stroke-width="3.4"
         stroke-dasharray="0 100.53" transform="rotate(-90 48 48)"/>
 
-      <text id="hpTxt" x="48" y="53" text-anchor="middle" fill="#FFF0EA" font-size="16" font-weight="700"
+      <text id="hpTxt" x="48" y="53" text-anchor="middle" fill="#FFF0EA" font-size="13" font-weight="700"
         style="font-variant-numeric:tabular-nums;filter:drop-shadow(0 0 5px rgba(255,90,60,.55))">148</text>
 
       <text class="lv" id="lvBadge" x="110" y="54" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼气三层</text>
@@ -6445,7 +6445,7 @@ function layoutHud(){
   const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
 
   // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
-  const hpScale = W >= 600 ? 1.5 : 1.35;
+  const hpScale = W >= 600 ? 1.12 : 1.02;
   hudEl('hpPlate').setAttribute('transform', 'translate(20,18) scale(' + hpScale + ')');
 
   // 积分面板钉右上
@@ -6491,10 +6491,11 @@ function syncHud(dt){
     hf.setAttribute('stroke', hpPct <= 0.3 ? '#E8503A' : '#C8382A');
     hf.classList.toggle('low', hpPct <= 0.3);
     hudEl('hpRingGlow').setAttribute('stroke-dasharray', (144.51 * hpPct).toFixed(2) + ' 144.51');
+    hudEl('hpRingHi').setAttribute('stroke-dasharray', (198.5 * Math.min(hpPct, 0.36)).toFixed(2) + ' 198.5');
     const hpNow = Math.ceil(Math.max(0, p.hp));
     const hpEl = hudEl('hpTxt');
     hpEl.textContent = String(hpNow);
-    hpEl.setAttribute('font-size', String(hpNow).length >= 4 ? '12' : '16');
+    hpEl.setAttribute('font-size', String(hpNow).length >= 4 ? '10' : '13');
   }
   const xpPct = Math.max(0, Math.min(1, p.xp / p.xpNeed));
   const xpKey = Math.round(xpPct * 500);
