@@ -53,19 +53,19 @@ test('thunder branches distinguish splash from extra jumps and late tiers stack 
     fall.claim(1,1);
     const target = fall.enemy(25,0);
     fall.step();
-    approx(10000-target.hp,48*1.6);
+    approx(10000-target.hp,64*1.6);   /* v0.92：雷法 16+8/级 → 22+10.5/级 */
 
     const dual = arena('thunder',5);
     dual.claim(1);
     const targets = Array.from({length:11},(_,i)=>dual.enemy(25+15*i,0));
     dual.step();
-    assert.deepEqual(targets.map(e=>e.hp),[...Array(10).fill(9952),10000]);
+    assert.deepEqual(targets.map(e=>e.hp),[...Array(10).fill(9936),10000]);
 
     const king = arena('thunder',14);
     king.claim(4);
     const chain = Array.from({length:44},(_,i)=>king.enemy(25+9*i,0));
     king.step();
-    const power = 120*1.3*1.45;
+    const power = 158.5*1.3*1.45;
     approx(10000-chain[1].hp,power*1.08);
     approx(10000-chain[42].hp,power*(1+42*0.08));
     assert.equal(chain[43].hp,10000);
@@ -80,7 +80,7 @@ test('talisman breakthrough reacts to a burning kill and applies Dao blast and b
     a.step();
     assert.equal(sacrifice.dead,true);
     assert.ok(a.state.effects.some(effect=>effect.kind==='talisman' && effect.radius===165));
-    const power = 1.4*1.6, burn = 17*power*1.4*2, direct = (12+1.692*13)*power*0.92;
+    const power = 1.4*1.6, burn = 21.25*power*1.4*2, direct = (16+2.2*13)*power*0.92;  /* v0.92 */
     approx(10000-neighbor.hp,2*burn+direct);
     approx(neighbor.burn,3.5);
     approx(neighbor.burnDps,burn);
@@ -117,7 +117,7 @@ test('frost branches change freeze buildup or impact and late branches freeze by
     const side=ice.enemy(70,85);
     ice.step(30);
     assert.ok(side.frozenFor>0);
-    approx(10000-side.hp,(3.4+0.5*13)*2.2*1.4*1.6*1.5);
+    approx(10000-side.hp,(6.8+1.05*13)*2.2*1.4*1.6*1.5);   /* v0.92 */
 });
 
 test('qi breakthroughs add a damaging inner ring, stronger third hit, and defensive scaling', () => {
@@ -125,7 +125,7 @@ test('qi breakthroughs add a damaging inner ring, stronger third hit, and defens
     a.claim(4,1);
     const target=a.enemy(4,0);
     target.cooldown=0;
-    const power=(22+7*13)*1.4*1.6;
+    const power=(36+11.5*13)*1.4*1.6;   /* v0.92 */
     a.step();
     approx(10000-target.hp,power*1.55);
     approx(a.state.player.hp,200-8*0.8*0.85);

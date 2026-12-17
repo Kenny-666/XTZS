@@ -424,6 +424,20 @@ const dev = `
   mkBtn(tb, '直接过关', '', function(){ if(G.state === 'playing'){ openPanel(false); stageClear(); } });
   mkBtn(tb, '随机升1级', '', function(){ levelAndPick(1); });
   mkBtn(tb, '随机升5级', '', function(){ levelAndPick(5); });
+  /* v0.70：二周目与无尽解锁快测 */
+  mkBtn(tb, '解锁无尽', '', function(b){
+    window.__devUnlockEndless = true;
+    if(typeof markCleared === 'function') markCleared(1);
+    b.textContent = '无尽已解锁';
+    b.classList.add('act');
+  });
+  mkBtn(tb, '周目+1', '', function(){
+    if(G.state !== 'playing') return;
+    G.cycle = (G.cycle || 1) + 1;
+    G.stage = 1;
+    startStage();
+    refresh();
+  });
   const godBtn = mkBtn(tb, '无敌：关', '', function(b){
     D.god = !D.god;
     window.__god = D.god;

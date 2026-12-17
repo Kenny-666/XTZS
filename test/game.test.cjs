@@ -61,6 +61,8 @@ function element(className = '') {
 
 function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
   if (!/[?&]talk=/.test(search)) search += (search.includes('?') ? '&' : '?') + 'talk=0';
+  /* v0.70：无尽试炼默认放行，锁门用例自己传 locked=1 验证 */
+  if (!/[?&]locked=/.test(search)) search += '&unlock=1';
   const nodes = new Map();
   for (const [tag] of markup.matchAll(/<[a-z][^<>]*\bid="[^"]+"[^<>]*>/gi)) {
     const [, id] = tag.match(/\sid="([^"]+)"/);
@@ -325,7 +327,7 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   trial.stageClear();
   trial.click('btnNextStage');
   assert.equal(trial.evalGame('currentStageGoal().seconds'), 360);
-  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 1150 只/);
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 850 只/);
 });
 
 test('boss grace triggers below quota and boss combat freezes XP entirely', () => {
@@ -490,7 +492,7 @@ test('seeded opening campaign settles through stage six and advances to the mixe
     assert.equal(boss.dead, true, label);
     assert.equal(G.boss, null, label);
     assert.equal(G.exitOn, true, label);
-    assert.equal(G.pendingLevels, upgradesBeforeBoss + 1, `${label}: boss awards one queued upgrade`);
+    assert.equal(G.pendingLevels, upgradesBeforeBoss, `${label}: v0.69 boss no longer awards a queued upgrade`);
     tick(60);
     assert.equal(G.state, 'playing', `${label}: boss death alone does not settle`);
 
@@ -629,7 +631,7 @@ test('each of four boss finishers awards once and allows extraction in all six s
       game.evalGame(finish);
       assert.equal(G.boss, null, label);
       assert.equal(G.score, 300, label);
-      assert.equal(G.pendingLevels, 1, label);
+      assert.equal(G.pendingLevels, 0, label);
       assert.equal(G.exitOn, true, label);
       game.G.finishedBoss = boss;
       game.evalGame('killBoss(G.finishedBoss)');
@@ -923,8 +925,9 @@ test('frost vein keeps checking surviving targets after a fire chain removes ene
 test('upgrade preview reflects ice vein dao and fire seal fast-burn modifiers', () => {
   const game = loadGame(42);
   game.evalGame("G.player.br.dao.frost = 'ice_dao'; G.player.br.small.talisman = 'fu_burnfast'");
-  assert.match(game.evalGame("describeWeaponChange('frost', 13, 14)"), /冰脉单次命中.*间隔 0\.34 → 0\.32 秒/);
-  assert.match(game.evalGame("describeWeaponChange('talisman', 7, 8)"), /伤 20\.4 → 21\.9.*间隔 0\.58 → 0\.55 秒/);
+  assert.match(game.evalGame("describeWeaponChange('frost', 13, 14)"), /冰脉单次命中.*间隔 0\.24 → 0\.21 秒/);
+  /* v0.92：赤阳符直伤基数 12 → 16，预览数值随之上移 */
+  assert.match(game.evalGame("describeWeaponChange('talisman', 7, 8)"), /伤 26\.9 → 28\.9.*间隔 0\.58 → 0\.55 秒/);
 });
 
 test('claiming frost completion widens the vein, adds a branch, and increases chill slow', () => {
@@ -1243,13 +1246,13 @@ test('v0.33 mixed encounter applies separate skills and opens extraction only af
   assert.equal(G.boss, first);
   assert.equal(G.exitOn, false);
   assert.equal(game.getStageReport().bossDefeated, null);
-  assert.equal(G.pendingLevels, 1);
+  assert.equal(G.pendingLevels, 0);
   game.killBoss(second);
-  assert.equal(G.pendingLevels, 1);
+  assert.equal(G.pendingLevels, 0);
   game.killBoss(first);
   assert.equal(G.exitOn, true);
   assert.ok(game.getStageReport().bossDefeated >= game.getStageReport().bossActivated);
-  assert.equal(G.pendingLevels, 2);
+  assert.equal(G.pendingLevels, 0);
 });
 
 test('late roster sizes and quota tiers match the campaign boundaries', () => {
@@ -1324,22 +1327,23 @@ test('v0.68 campaign boss HP is table-driven while the legacy gentle option only
   assert.equal(endless(gentle), endless(normal));
 });
 
-test('v0.42 rare cards climb a weight ladder and only join after the 10th draw', () => {
+test('v0.42 rare cards climb a weight ladder and only join after the 7th draw', () => {
   const game = loadGame(42);
   const rareWeights = () => Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]);
   game.G.rareDraws = 1;
   assert.deepEqual(rareWeights(), []);
-  game.G.rareDraws = 10;
+  game.G.rareDraws = 7;
   assert.deepEqual(rareWeights(), []);
-  game.G.rareDraws = 11;
-  /* v0.61：血海（hp3）加入稀有池，权重与其余稀有卡同档 */
-  assert.deepEqual(rareWeights(), [['dmg',2],['hp3',2],['lifesteal',2],['xp',2],['pierce',2]]);
-  game.G.rareDraws = 16;
-  assert.deepEqual(rareWeights(), [['dmg',12],['hp3',12],['lifesteal',12],['xp',12],['pierce',12]]);
-  game.G.rareDraws = 22;
-  assert.deepEqual(rareWeights(), [['dmg',24],['hp3',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  /* v0.92：首现由第 11 次提前到第 8 次，步长 2→4，封顶 24→44 */
+  game.G.rareDraws = 8;
+  /* v0.69：血海（稀有加血卡）已移除，稀有池剩四张 */
+  assert.deepEqual(rareWeights(), [['dmg',4],['lifesteal',4],['xp',4],['pierce',4]]);
+  game.G.rareDraws = 12;
+  assert.deepEqual(rareWeights(), [['dmg',20],['lifesteal',20],['xp',20],['pierce',20]]);
+  game.G.rareDraws = 18;
+  assert.deepEqual(rareWeights(), [['dmg',44],['lifesteal',44],['xp',44],['pierce',44]]);
   game.G.rareDraws = 80;
-  assert.deepEqual(rareWeights(), [['dmg',24],['hp3',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  assert.deepEqual(rareWeights(), [['dmg',44],['lifesteal',44],['xp',44],['pierce',44]]);
   const killTwo = `
     G.player.hp = G.player.maxHp - 20;
     G.mods.lifesteal = 2;
@@ -1388,7 +1392,7 @@ test('Start opens the 20-stage campaign and uses its existing checkpoints', () =
     game.evalGame('openPathPick()');
     game.click('pathCards',0);
     assert.equal(game.CFG.stageCount,20);
-    assert.deepEqual({ ...game.evalGame('currentStageGoal()') },{ quota:1000,seconds:360 });
+    assert.deepEqual({ ...game.evalGame('currentStageGoal()') },{ quota:700,seconds:360 });
     assert.equal(Object.keys(game.G.player.weapons).length,1);
     assert.ok(!game.G.swordTrial);
     game.stageClear();
@@ -1663,7 +1667,7 @@ test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${e
   console.log('Campaign (stage, seconds, level):', JSON.stringify(clears));
 });
 
-test('v0.68 prologue starts at full sword mastery and stage-end talk plays through', () => {
+test('v0.69 prologue starts at full sword mastery and the stage talk fires when the elders arrive', () => {
   const pro = loadGame(42);
   pro.evalGame('startPrologue()');
   assert.equal(pro.evalGame('G.player.weapons.sword'), 14);
@@ -1675,12 +1679,115 @@ test('v0.68 prologue starts at full sword mastery and stage-end talk plays throu
   game.G.stage = 7;
   game.startStage();
   game.G.stageKills = 99999;
-  game.spawnBoss();
+  game.evalGame('G.state = "playing"');
+  game.update(0);
+  /* v0.69：长老一降临就进对白，而不是等打完 */
+  assert.equal(game.G.bossSpawned, true);
   assert.equal(game.G.bosses.length, 2);
-  for (const boss of game.G.bosses.slice()) game.killBoss(boss);
   assert.equal(game.G.state, 'story');
   assert.ok(game.G.story && game.G.story.list.length >= 2);
   game.evalGame('for(let k=0;k<80 && G.story;k++) storyAdvance()');
   assert.equal(game.G.story, null);
   assert.notEqual(game.G.state, 'story');
+
+  for (const boss of game.G.bosses.slice()) game.killBoss(boss);
+  assert.equal(game.G.exitOn, true);
+  assert.equal(game.G.story, null, '打完不再播第二遍');
+  assert.equal(game.G.pendingLevels, 0, '长老被斩不再白送升级卡');
+});
+
+test('v0.70 hp cards collapse to a single 淬血 line capped at six', () => {
+  const game = loadGame();
+  const ids = game.evalGame('PASSIVES.map(function(p){ return p.id; })');
+  assert.equal(ids.includes('hp'), false, '炼体已移除');
+  const hp2 = game.evalGame("PASSIVES.filter(function(p){ return p.id === 'hp2'; })[0]");
+  assert.equal(hp2.max, 6);
+  assert.equal(hp2.rare, undefined);
+});
+
+test('v0.70 xp table keeps climbing past level 30 without a hard wall', () => {
+  const game = loadGame();
+  const need = (lv) => game.evalGame('xpNeedOf(' + lv + ')');
+  assert.ok(need(31) > need(30));
+  assert.ok(need(31) < need(30) * 1.4, '30 级后不再 ×4');
+  assert.ok(need(40) < need(30) * 25);
+});
+
+test('v0.70 clearing stage 20 hands over to the next cycle and keeps the build', () => {
+  const game = loadGame();
+  const { G, CFG } = game;
+  G.stage = CFG.stageCount;
+  G.player.level = 32;
+  G.player.maxHp = 900;
+  game.startStage();
+  game.stageClear();
+  game.click('btnNextStage');
+  assert.equal(G.state, 'win');
+  assert.equal(G.cycle, 1);
+  assert.match(game.evalGame("document.getElementById('btnNextCycle').textContent"), /2周目/);
+
+  game.click('btnNextCycle');
+  assert.equal(G.state, 'playing');
+  assert.equal(G.cycle, 2);
+  assert.equal(G.stage, 1);
+  assert.equal(G.player.level, 32, '等级带到二周目');
+  assert.equal(G.player.maxHp, 900, '气血上限带到二周目');
+  assert.ok(Math.abs(game.evalGame('cycleK()') - 1.45) < 1e-9);
+  assert.ok(game.evalGame('bossTotalHp()') > 900);
+});
+
+test('v0.70 endless trial stays locked until one cycle is cleared', () => {
+  const cells = new Map();
+  const storage = {
+    getItem: (key) => (cells.has(key) ? cells.get(key) : null),
+    setItem: (key, value) => cells.set(key, value),
+    removeItem: (key) => cells.delete(key),
+  };
+  const game = loadGame(7, '?campaign=1&locked=1', storage, false);
+  assert.equal(game.evalGame('endlessUnlocked()'), false);
+  game.click('btnSwordTrial');
+  assert.equal(game.visible('pathOv'), false, '未通关不能进无尽');
+  game.evalGame('markCleared(1)');
+  assert.equal(game.evalGame('endlessUnlocked()'), true);
+  game.click('btnSwordTrial');
+  assert.equal(game.visible('pathOv'), true);
+});
+
+test('v0.71 rerolls start at two and redraw without spending a level', () => {
+  const game = loadGame();
+  const { G } = game;
+  assert.equal(G.rerolls, 2);
+  G.state = 'playing';
+  game.addXp(G.player.xpNeed);
+  game.evalGame('openUpgradeFromButton()');
+  assert.equal(G.state, 'levelup');
+  assert.equal(game.visible('rerollRow'), true);
+  assert.equal(G.pendingLevels, 0, '开面板时已扣掉这次升级');
+  const lvBefore = G.player.level;
+  game.click('btnReroll');
+  assert.equal(G.rerolls, 1, '刷新消耗一次');
+  assert.equal(G.player.level, lvBefore, '刷新不吃升级次数');
+  assert.equal(G.state, 'levelup');
+  assert.equal(game.cards().length, 4);
+  game.click('btnReroll');
+  assert.equal(G.rerolls, 0);
+  const before = game.cards().map(c => c.id).join(',');
+  game.click('btnReroll');
+  assert.equal(G.rerolls, 0, '用光了不再扣');
+  assert.equal(game.cards().map(c => c.id).join(','), before);
+});
+
+test('v0.71 each elder kill grants one reroll and elder fights thin out the mobs', () => {
+  const game = loadGame();
+  const { G } = game;
+  G.state = 'playing';
+  game.evalGame('spawnBoss()');
+  const boss = G.bosses[0] || G.boss;
+  assert.ok(boss);
+  const before = G.rerolls;
+  game.killBoss(boss);
+  assert.equal(G.rerolls, before + 1);
+
+  G.bossSpawned = true;
+  assert.equal(game.evalGame('stageEnemyCap()'), 30);
 });

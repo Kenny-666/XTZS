@@ -78,7 +78,10 @@ const GameRules = (() => {
     /* v0.38.4：整套配额曲线回滚到 v0.37.1 原版（用户要求难度回到那一版） */
     /* v0.38.5：配额回到 v0.37 那版的指数式——7 关起 1400 × 1.08^(n-7)，17 关到达 3000 封顶并保持到 63 关。
        之前的 1100/950/800/650/500 阶梯是 v0.37.1 合并 Kenny 改动时被换掉的，不是原设计。 */
-    const quota = stage <= 6 ? Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1))
+    /* v0.69：前三关功法没成型、清怪慢，先把门槛压低；第 4 关起沿用原曲线，后期照旧堆量 */
+    const EARLY_QUOTA = [700, 850, 1050];
+    const quota = stage <= 3 ? EARLY_QUOTA[stage - 1]
+      : stage <= 6 ? Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1))
       : Math.min(3000, Math.round(1400 * Math.pow(1.08, stage - 7)));
     return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }
@@ -258,31 +261,32 @@ const GameRules = (() => {
 
   function talismanStats(lv){
     return { cd: Math.max(0.50, 1.10 - 0.0446 * (lv - 1)),
-             dmg: 12 + 1.692 * (lv - 1),
+             dmg: 16 + 2.2 * (lv - 1),   /* v0.92：赤阳符上调（原 12 + 1.692） */
              count: 2 + Math.floor((lv - 1) / 3.25),
              blast: 50 + 3.6 * (lv - 1),
-             burn: 4 + 1.0 * (lv - 1),
+             burn: 5 + 1.25 * (lv - 1),   /* v0.92：灼烧同步上调（原 4 + 1.0） */
              spd: 900, spread: 0.02,
              color:'#FF9A4D', r: 6, life: 0.85 };
   }
 
   function frostStats(lv){
-    return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
-             dmg: 3.4 + 0.5 * (lv - 1),   /* v0.64：玄冰诀伤害上调（原 2 + 0.25） */
+    return { cd: Math.max(0.26, 0.80 - 0.042 * (lv - 1)),   /* v0.73：出招频率再加快 */
+             dmg: 6.8 + 1.05 * (lv - 1),  /* v0.92：玄冰诀再上调（原 4.6 + 0.72） */
              chill: lv >= 8 ? 2 : 1,
-             count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
-             veinLen: 220 + 14 * (lv - 1),
+             count: lv >= 11 ? 3 : (lv >= 6 ? 2 : 1),   /* v0.92：第二发 6 级、第三发 11 级提前 */
+             veinLen: 240 + 17 * (lv - 1),
              spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
              color:'#8FD8FF', r: 6, life: 1.2 };
   }
 
   function thunderStats(lv){
-    return { cd: Math.max(0.6, 1.9 - 0.16 * (lv - 1)), dmg: 16 + 8 * (lv - 1), chain: 2 + lv, range: 560 };
+    return { cd: Math.max(0.6, 1.9 - 0.16 * (lv - 1)), dmg: 22 + 10.5 * (lv - 1), chain: 2 + lv, range: 560 };  /* v0.92：紫雷诀单体上调 */
   }
 
   function qiStats(lv){
     /* v0.64：罡气阵伤害上调（原 16 + 5/层） */
-    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 22 + 7 * (lv - 1), radius: 96 + 4 * (lv - 1) };
+    /* v0.72：罡气阵范围与伤害同步上调（原 22 + 7 / 96 + 4） */
+    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 36 + 11.5 * (lv - 1), radius: 114 + 5.5 * (lv - 1) };  /* v0.92：罡气阵伤害上调 */
   }
 
   const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };
