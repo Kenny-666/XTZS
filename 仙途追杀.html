@@ -3697,8 +3697,11 @@ function update(dt){
       G.warns.splice(i, 1);
       G.blasts.push({ x:w.x, y:w.y, r:w.r, inner:w.inner, t:0, color:w.color });
       G.shake = 9;
-      if(GameRules.areaHits(w, p.x, p.y)) hurtPlayer(w.dmg, w.source || '范围攻击');
-      if(w.chill) p.chillT = Math.max(p.chillT, 1.6);
+      if(GameRules.areaHits(w, p.x, p.y)){
+        hurtPlayer(w.dmg, w.source || '范围攻击');
+        /* v0.49：冰缓必须踩进圈里才挂，站圈外只是看冰炸开 */
+        if(w.chill) p.chillT = Math.max(p.chillT, 1.6);
+      }
       addParticles(w.x, w.y, 24, w.color, 240, 3.4);
       bossWarnBurst(w);
       /* v0.47：追命刺——每次爆完都在玩家当下位置再长下一根 */
@@ -4113,7 +4116,7 @@ function updateBoss(z, dt){
     }
     return;
   }
-  if(z.phase === 1 && z.hp < z.maxHp * 0.5){
+  if(z.phase === 1 && z.hp < z.maxHp * 0.75){
     z.phase = 2;
     z.spd *= 1.2;
     banner(z.name + ' 怒起 · 攻势更急');

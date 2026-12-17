@@ -1003,6 +1003,49 @@ test('each sect uses a different encounter plan and marks the affected space', (
   }
 });
 
+test('boss turns phase 2 at three quarters hp and frost slow only lands inside the ring', () => {
+  const game = loadGame(42);
+  const { G } = game;
+  game.evalGame(`
+    G.sectList = [SECTS[2]]; G.sect = SECTS[2];
+    spawnBoss();
+    const b = G.boss;
+    b.idle = false;
+    G.zombies = G.zombies.filter(z => z.boss);
+    G.warns.length = 0; G.ebull.length = 0;
+    G.player.inv = 999;
+    b.phase = 1; b.hp = b.maxHp * 0.76;
+  `);
+  game.evalGame('updateBoss(G.boss, 1/60)');
+  assert.equal(G.boss.phase, 1, '76% 还没到二阶');
+  game.evalGame('G.boss.hp = G.boss.maxHp * 0.74; updateBoss(G.boss, 1/60)');
+  assert.equal(G.boss.phase, 2, '低于 75% 进二阶');
+
+  /* 圈外爆炸不挂冰缓 */
+  game.evalGame(`
+    G.player.chillT = 0;
+    G.warns.push({ x:G.player.x + 300, y:G.player.y, r:152, inner:74, chill:true, dmg:24, delay:0.02, t:0, color:'#CFE9FF', source:'霜华绝狱' });
+  `);
+  game.update(0.1);
+  assert.equal(G.player.chillT, 0);
+
+  /* 站在环带里才挂 */
+  game.evalGame(`
+    G.player.chillT = 0;
+    G.warns.push({ x:G.player.x - 105, y:G.player.y, r:152, inner:74, chill:true, dmg:24, delay:0.02, t:0, color:'#CFE9FF', source:'霜华绝狱' });
+  `);
+  game.update(0.1);
+  assert.ok(G.player.chillT > 0, '环带命中要挂冰缓');
+
+  /* 中心是安全区 */
+  game.evalGame(`
+    G.player.chillT = 0;
+    G.warns.push({ x:G.player.x, y:G.player.y, r:152, inner:74, chill:true, dmg:24, delay:0.02, t:0, color:'#CFE9FF', source:'霜华绝狱' });
+  `);
+  game.update(0.1);
+  assert.equal(G.player.chillT, 0, '内圈安全区不挂冰缓');
+});
+
 test('pause rotation and the low graphics setting preserve battle state', () => {
   const game = loadGame(42);
   const start = game.G.stageTime;
