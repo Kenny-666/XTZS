@@ -1,6 +1,6 @@
 # Android / TapTap release runbook
 
-**Status:** Cocos Creator 3.8.8 imported the project and built `web-mobile`; the exported game opened in a desktop browser. There is no validated Android build or release APK. The web build and Node regressions do not validate Android packaging, signing, or device behavior.
+**Status:** Cocos Creator 3.8.8 built `web-mobile` and generated an Android Gradle project. Gradle `assembleDebug` produced an arm64 APK; `apksigner` verified its debug certificate. The debug APK uses `com.example.xtzs.dev`, targets API 26, and is not for store submission. Confirm and set the store-approved target SDK rather than assuming Creator's generated value matches the compile SDK. No physical Android device was connected for runtime verification.
 
 ## 1. Prepare a Windows build host
 
@@ -69,7 +69,7 @@ Preflight checks explicit tool locations and local build inputs, exits `1` for m
 1. Open `cocos` in 3.8.8, let assets import, and preview `db://assets/Game.scene`. Confirm the scene opens directly into gameplay, not a blank Canvas. Build from a checkout containing `Game.scene`, its `.meta`, and its component metadata with their original UUIDs.
 2. In Project → Build, choose **Android**, include `Game.scene`, and select it as the startup scene. Use landscape (left/right), `arm64-v8a`, and GLES3 for the first device build. Turn off Google Play Instant and App Bundle for the TapTap APK path. Keep output under `cocos/build/`. For local smoke testing only, use a temporary application ID (e.g. `com.example.xtzs.dev`) and Creator's debug signing if needed; never upload that APK.
 3. Click **Build** to generate the native Gradle project, then **Make** to compile. Keep logs local. Diagnose import/Build errors before Gradle errors; the first Gradle build needs access to Gradle distributions, Google Maven, and Maven Central. If Creator Make fails on dependency sync, inspect the generated project/wrapper and use the [documented Android Studio sync workflow](https://docs.cocos.com/creator/3.8/manual/en/editor/publish/native-options.html#via-cocos-creator) if needed.
-4. After a successful first build, export the actual [Android Build panel options](https://docs.cocos.com/creator/3.8/manual/en/editor/publish/android/build-options-android.html) to a **local** config. Inspect it for host paths and signing fields before any sharing. Do not commit populated signing configs or generated Gradle files. Use the export rather than guessing a builder schema. For later CLI reproduction (generation only), from an interactive Windows session:
+4. Export the [Android Build panel options](https://docs.cocos.com/creator/3.8/manual/en/editor/publish/android/build-options-android.html) to a **local** config. If Creator cannot find an installed SDK or NDK via environment variables, set `packages.android.sdkPath`, `ndkPath`, and `javaHome` explicitly in that local config. This resolved Creator's Android export on the build host using NDK `27.0.12077973`. Do not commit machine paths, populated signing configs or generated Gradle files. For CLI reproduction (generation only), from an interactive Windows session:
 
 ```powershell
 $project = (Resolve-Path .\cocos).Path
