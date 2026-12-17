@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$')][string]$ApplicationId,
+    [ValidateRange(1, 2100000000)][int]$VersionCode = 1,
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$')][string]$VersionName = '1.0',
     [string]$Creator = $env:COCOS_CREATOR,
     [string]$JavaHome = $env:JAVA_HOME,
     [string]$SdkRoot = $env:ANDROID_HOME,
@@ -67,15 +69,21 @@ if (!$original.Contains($pageArg) -and !$original.Contains($oldArg)) {
 $env:ANDROID_HOME = $sdkPath
 $env:ANDROID_SDK_ROOT = $sdkPath
 $env:JAVA_HOME = $javaPath
+$codeLine = '(?m)^([ \t]*versionCode[ \t]+)\d+([ \t]*\r?)$'
+$nameLine = '(?m)^([ \t]*versionName[ \t]+)"[^"\r\n]+"([ \t]*\r?)$'
+if ([regex]::Matches($original, $codeLine).Count -ne 1 -or [regex]::Matches($original, $nameLine).Count -ne 1) {
+    throw 'Could not locate unique Android version fields in the generated template.'
+}
+$patched = [regex]::Replace($original, $codeLine, { param($m) $m.Groups[1].Value + $VersionCode + $m.Groups[2].Value })
+$patched = [regex]::Replace($patched, $nameLine, { param($m) $m.Groups[1].Value + '"' + $VersionName + '"' + $m.Groups[2].Value })
+if (!$original.Contains($pageArg)) { $patched = $patched.Replace($oldArg, "$oldArg, $pageArg") }
 Push-Location $gradleDir
 try {
-    if (!$original.Contains($pageArg)) {
-        [IO.File]::WriteAllText($appGradle, $original.Replace($oldArg, "$oldArg, $pageArg"))
-    }
+    [IO.File]::WriteAllText($appGradle, $patched)
     & .\gradlew.bat assembleRelease '-PPROP_TARGET_SDK_VERSION=36' '-PPROP_ENABLE_COMPRESS_SO=false' --no-daemon --max-workers=4 --console=plain
     if ($LASTEXITCODE) { throw 'Gradle assembleRelease failed.' }
 } finally {
-    if (!$original.Contains($pageArg)) { [IO.File]::WriteAllText($appGradle, $original) }
+    [IO.File]::WriteAllText($appGradle, $original)
     Pop-Location
 }
 
@@ -85,6 +93,7 @@ $apk = $files[0].FullName
 $tools = Join-Path $sdkPath 'build-tools\36.0.0'
 $badging = & (Join-Path $tools 'aapt2.exe') dump badging $apk
 if ($LASTEXITCODE -or !($badging -match "^package: name='$([regex]::Escape($ApplicationId))'") -or
+    !($badging -match "^package:.* versionCode='$VersionCode' versionName='$([regex]::Escape($VersionName))'") -or
     !($badging -match "^targetSdkVersion:'36'") -or ($badging -match '^application-debuggable')) {
     throw 'APK manifest does not match the unsigned release inputs.'
 }

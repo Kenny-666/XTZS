@@ -80,7 +80,7 @@ $process.ExitCode # Creator documents 36 for success; 32/34 for failures
 
 ## 3. Reproduce an unsigned candidate
 
-With the preflight environment set, run `pwsh -NoProfile -File .\cocos\android-build-unsigned.ps1 -ApplicationId com.example.xtzs.verify` from the repository root. Replace the example ID only after the release owner confirms the permanent application ID. This creates a fresh Android ARM64 output, keeps signing material out of the build, and checks target API, manifest debuggability, ZIP and ELF alignment, and the absence of a signature. It prints the path and SHA-256; the resulting APK is not signed or ready for submission. Run only one Creator Android build per checkout at a time.
+With the preflight environment set, run `pwsh -NoProfile -File .\cocos\android-build-unsigned.ps1 -ApplicationId com.example.xtzs.verify -VersionCode 67 -VersionName 0.67` from the repository root. Replace the example values with the approved permanent application ID and release version; use an increasing version code for upgrades. This creates a fresh Android ARM64 output, keeps signing material out of the build, and checks target API, manifest debuggability, ZIP and ELF alignment, and the absence of a signature. It prints the path and SHA-256; the resulting APK is not signed or ready for submission. Run only one Creator Android build per checkout at a time.
 
 ## 4. Release gates before any TapTap upload
 
