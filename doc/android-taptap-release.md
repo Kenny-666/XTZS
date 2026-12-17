@@ -78,7 +78,11 @@ $process = Start-Process -FilePath $creator -ArgumentList "--project `"$project`
 $process.ExitCode # Creator documents 36 for success; 32/34 for failures
 ```
 
-## 3. Release gates before any TapTap upload
+## 3. Reproduce an unsigned candidate
+
+With the preflight environment set, run `pwsh -NoProfile -File .\cocos\android-build-unsigned.ps1 -ApplicationId com.example.xtzs.verify` from the repository root. Replace the example ID only after the release owner confirms the permanent application ID. This creates a fresh Android ARM64 output, keeps signing material out of the build, and checks target API, manifest debuggability, ZIP and ELF alignment, and the absence of a signature. It prints the path and SHA-256; the resulting APK is not signed or ready for submission. Run only one Creator Android build per checkout at a time.
+
+## 4. Release gates before any TapTap upload
 
 - **Identity:** Release owner confirms the final application ID (reuse the existing ID if updating), approved `versionName` and increasing `versionCode`. Verify them, target/min SDK, ABI and `debuggable=false` in the actual APK; do not infer them from `cocos/package.json`.
 - **Signing:** Turn off debug signing. An authorized operator signs using the approved release key outside the workspace; keep the keystore, passwords, signed task exports, and secret-bearing Gradle settings/logs out of Git and chat. Run `apksigner.bat verify --verbose --print-certs <apk>` from the selected SDK Build Tools and check that the signer SHA-256 matches the approved release certificate. Record the APK's SHA-256 separately using `Get-FileHash`. A passing signature with the wrong certificate is not a pass.
