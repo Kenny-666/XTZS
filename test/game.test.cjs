@@ -61,6 +61,8 @@ function element(className = '') {
 
 function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
   if (!/[?&]talk=/.test(search)) search += (search.includes('?') ? '&' : '?') + 'talk=0';
+  /* v0.70：无尽试炼默认放行，锁门用例自己传 locked=1 验证 */
+  if (!/[?&]locked=/.test(search)) search += '&unlock=1';
   const nodes = new Map();
   for (const [tag] of markup.matchAll(/<[a-z][^<>]*\bid="[^"]+"[^<>]*>/gi)) {
     const [, id] = tag.match(/\sid="([^"]+)"/);
@@ -1690,4 +1692,61 @@ test('v0.69 prologue starts at full sword mastery and the stage talk fires when 
   assert.equal(game.G.exitOn, true);
   assert.equal(game.G.story, null, '打完不再播第二遍');
   assert.equal(game.G.pendingLevels, 0, '长老被斩不再白送升级卡');
+});
+
+test('v0.70 hp cards collapse to a single 淬血 line capped at six', () => {
+  const game = loadGame();
+  const ids = game.evalGame('PASSIVES.map(function(p){ return p.id; })');
+  assert.equal(ids.includes('hp'), false, '炼体已移除');
+  const hp2 = game.evalGame("PASSIVES.filter(function(p){ return p.id === 'hp2'; })[0]");
+  assert.equal(hp2.max, 6);
+  assert.equal(hp2.rare, undefined);
+});
+
+test('v0.70 xp table keeps climbing past level 30 without a hard wall', () => {
+  const game = loadGame();
+  const need = (lv) => game.evalGame('xpNeedOf(' + lv + ')');
+  assert.ok(need(31) > need(30));
+  assert.ok(need(31) < need(30) * 1.4, '30 级后不再 ×4');
+  assert.ok(need(40) < need(30) * 25);
+});
+
+test('v0.70 clearing stage 20 hands over to the next cycle and keeps the build', () => {
+  const game = loadGame();
+  const { G, CFG } = game;
+  G.stage = CFG.stageCount;
+  G.player.level = 32;
+  G.player.maxHp = 900;
+  game.startStage();
+  game.stageClear();
+  game.click('btnNextStage');
+  assert.equal(G.state, 'win');
+  assert.equal(G.cycle, 1);
+  assert.match(game.evalGame("document.getElementById('btnNextCycle').textContent"), /2周目/);
+
+  game.click('btnNextCycle');
+  assert.equal(G.state, 'playing');
+  assert.equal(G.cycle, 2);
+  assert.equal(G.stage, 1);
+  assert.equal(G.player.level, 32, '等级带到二周目');
+  assert.equal(G.player.maxHp, 900, '气血上限带到二周目');
+  assert.ok(Math.abs(game.evalGame('cycleK()') - 1.45) < 1e-9);
+  assert.ok(game.evalGame('bossTotalHp()') > 900);
+});
+
+test('v0.70 endless trial stays locked until one cycle is cleared', () => {
+  const cells = new Map();
+  const storage = {
+    getItem: (key) => (cells.has(key) ? cells.get(key) : null),
+    setItem: (key, value) => cells.set(key, value),
+    removeItem: (key) => cells.delete(key),
+  };
+  const game = loadGame(7, '?campaign=1&locked=1', storage, false);
+  assert.equal(game.evalGame('endlessUnlocked()'), false);
+  game.click('btnSwordTrial');
+  assert.equal(game.visible('pathOv'), false, '未通关不能进无尽');
+  game.evalGame('markCleared(1)');
+  assert.equal(game.evalGame('endlessUnlocked()'), true);
+  game.click('btnSwordTrial');
+  assert.equal(game.visible('pathOv'), true);
 });

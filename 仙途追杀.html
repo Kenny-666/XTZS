@@ -198,6 +198,8 @@
   .start-col .start-settings{display:flex;gap:8px;}
   .start-col .start-settings .btn{flex:1;min-width:0;justify-content:center;padding:0 6px;white-space:nowrap;}
   .start-col .trial-note{display:block;font-size:11px;letter-spacing:0;color:#ADC3C7;}
+  .btn.secondary.locked{opacity:.5;filter:grayscale(.4);}
+  .btn.secondary.locked .trial-note{color:#E8B86A;}
   #stage.compact .overlay.start{overflow-y:auto;align-items:safe center;}
   #stage.compact .start-col{min-width:min(208px,100%);}
   .st-copy{font-size:10px;letter-spacing:1px;color:#4E5F66;margin-top:16px;}
@@ -781,16 +783,17 @@
 <!-- 通关 -->
 <div id="winOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="通关结算">
   <div class="panel">
-    <div class="p-tag gold">全部关卡 · 已通过</div>
-    <div class="h2">渡劫成功</div>
-    <div class="p-sub">诸派退散，一路杀出生天</div>
+    <div class="p-tag gold" id="winTag">全部关卡 · 已通过</div>
+    <div class="h2" id="winTitle">渡劫成功</div>
+    <div class="p-sub" id="winSub">诸派退散，一路杀出生天</div>
     <div class="stats">
       <div class="stat"><b id="winScore">0</b><span>积分</span></div>
       <div class="stat"><b id="winKill">0</b><span>斩杀</span></div>
       <div class="stat"><b id="winTime">0s</b><span>总时</span></div>
     </div>
     <div class="p-btns">
-      <button class="btn primary" id="btnWinAgain">再来一世</button>
+      <button class="btn primary" id="btnNextCycle">入二周目</button>
+      <button class="btn ghost" id="btnWinAgain">再来一世</button>
     </div>
   </div>
 </div>
@@ -1974,10 +1977,8 @@ const PASSIVES = [
   { id:'dmg',    name:'灵力精纯', max:8, rare:true, desc:'所有伤害 +18%', apply:function(){ G.mods.dmg *= 1.18; } },
   { id:'cd',     name:'丹田吐纳', max:8, desc:'出招间隔 -13%', apply:function(){ G.mods.cd *= 0.87; } },
   { id:'move',   name:'轻身术',   max:6, desc:'身法 +10%', apply:function(){ G.mods.move *= 1.10; } },
-  /* v0.61：加血卡拆三张，满层 200 → 1000 */
-  { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +50 并回复 50',
-    apply:function(){ G.player.maxHp += 50; healPlayer(50); } },
-  { id:'hp2',    name:'淬血',     max:3, desc:'气血上限 +100 并回复 100',
+  /* v0.70：加血卡只留「淬血」，满层 200 → 800 */
+  { id:'hp2',    name:'淬血',     max:6, desc:'气血上限 +100 并回复 100',
     apply:function(){ G.player.maxHp += 100; healPlayer(100); } },
 
   /* v0.63：血食每层 +0.5 点/击杀，5 层封顶 2.5 点/击杀（每秒 2 点上限保留） */
@@ -2099,9 +2100,9 @@ const STAGE_SECTS = [
   [0,1,2,5],[3,4,5,1],[0,2,3,4],
   [0,1,2,3,4,5]
 ];
-/* 每级所需经验：主线 30 级封顶，合计约 4.1 万只小兵 */
+/* 每级所需经验：主线纯小兵经验打到 20 关约 30 级；30 级不是硬上限，往后继续平缓递增 */
 const MAIN_XP = [16,41,96,164,247,329,411,493,
-  ...(() => { const out = []; for(let i = 0; i < 21; i++) out.push(Math.round(700 * Math.pow(1.23, i))); return out; })()];
+  ...(() => { const out = []; for(let i = 0; i < 56; i++) out.push(Math.round(700 * Math.pow(1.23, i))); return out; })()];
 /* 每关长老「每人」血量：按实测单体 DPS 反推，目标 16~26 秒 */
 const MAIN_BOSS_HP = [900,5000,6000,8000,10000,11000,14000,15000,15000,18000,20000,
   22000,24000,27000,29000,32000,35000,38000,38000,26000];
@@ -2139,10 +2140,10 @@ function newPlayer(){
   };
 }
 function xpNeedOf(lv){
-  /* v0.68：主线走 20 关专用表，30 级后每级 ×4 成硬墙；无尽保留原 63 关公式 */
+  /* v0.68：主线走 20 关专用表；v0.70 表长延伸到 64 级，30 级后不再 ×4 硬墙，经验流可以自然超 30 级 */
   if(!G.endless){
     if(lv <= MAIN_XP.length) return MAIN_XP[lv - 1] || 20;
-    return Math.round(MAIN_XP[MAIN_XP.length - 1] * Math.pow(4, lv - MAIN_XP.length));
+    return Math.round(MAIN_XP[MAIN_XP.length - 1] * Math.pow(1.23, lv - MAIN_XP.length));
   }
   return GameRules.xpNeedOf(lv);
 }
@@ -2178,6 +2179,7 @@ function startRun(seed){
   G.prologue = !!prologueMode;
   G.proKills = {}; G.subtitle = null; G.talkDone = {};
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
+  G.cycle = 1;
   G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = []; G.rareDraws = 0;
   G.zones = []; G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
   G.player = newPlayer();
@@ -2215,6 +2217,7 @@ function readCheckpoint(){
     /* v0.68：老存档打到 20 关以后的，夹回第 20 关而不是判废 */
     if(data.stage > CFG.stageCount) data.stage = CFG.stageCount;
     if(!Number.isSafeInteger(data.rareDraws) || data.rareDraws < 0) data.rareDraws = 0;
+    if(!Number.isInteger(data.cycle) || data.cycle < 1) data.cycle = 1;
     return data;
   }catch(err){ return null; }
 }
@@ -2223,7 +2226,7 @@ function saveCheckpoint(stage){
   const { seed, pickWeapon, cardDraws, rareDraws, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
   const { hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } = G.player;
   try{
-    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, seed, pickWeapon:pickWeapon || 'sword', cardDraws, rareDraws,
+    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, cycle: G.cycle || 1, seed, pickWeapon:pickWeapon || 'sword', cardDraws, rareDraws,
       time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks,
       player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } }));
   }catch(err){ banner('浏览器无法保存进度 · 本局可继续'); }
@@ -2255,8 +2258,8 @@ function startStage(){
   G.sect = SECTS[G.sectIdx];
   G.sectList = idxs.map(function(i){ return SECTS[i]; });
   sceneLoad(G.sect ? G.sect.name : null);
-  mapRandom = GameRules.randomStream(G.seed, 'map:' + st);
-  runRandom = GameRules.randomStream(G.seed, 'combat:' + st);
+  mapRandom = GameRules.randomStream(G.seed, 'map:' + ((G.cycle || 1) > 1 ? G.cycle + ':' : '') + st);
+  runRandom = GameRules.randomStream(G.seed, 'combat:' + ((G.cycle || 1) > 1 ? G.cycle + ':' : '') + st);
   genMap(true);
   exitRoute = null;
 
@@ -2312,7 +2315,8 @@ function startStage(){
     G.subtitle = { text:'这一次，我会拿回属于我的一切', t0: nowSec(), ttl: 6.0 };
   }else{
     banner(G.prologue ? '序章 · 剑修大成 · 屠尽千军' :
-      G.endless ? '玄剑宗无尽试炼 · 追兵不停 · 阵眼可选' : G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' : '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
+      G.endless ? '玄剑宗无尽试炼 · 追兵不停 · 阵眼可选' : G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' :
+      (G.cycle > 1 ? '第 ' + G.cycle + ' 周目 · ' : '') + '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
   }
 }
 
@@ -2345,6 +2349,11 @@ function hideAllOverlays(){
   document.getElementById('bossWrap').style.display = 'none';
 }
 
+/* v0.70：二周目循环倍率。每轮回一次，怪更厚、更疼、给的经验更多，功法点数继续叠 */
+function cycleK(){ return Math.pow(1.45, Math.max(0, (G.cycle || 1) - 1)); }
+function cycleDmgK(){ return Math.pow(1.28, Math.max(0, (G.cycle || 1) - 1)); }
+function cycleXpK(){ return Math.pow(1.6, Math.max(0, (G.cycle || 1) - 1)); }
+
 /* v0.33：本关长老总血量。前六关沿用原曲线，第七关起换成更缓的终局曲线再平分 */
 function bossTotalHp(){
   /* v0.67：序章六长老按最后一关（第 63 关）的数值，主角必然打不动 */
@@ -2353,7 +2362,7 @@ function bossTotalHp(){
   if(!G.endless){
     const k = Math.min(MAIN_BOSS_HP.length, Math.max(1, G.stage || 1));
     const n = (STAGE_SECTS[k - 1] || [0]).length;
-    return MAIN_BOSS_HP[k - 1] * n;
+    return MAIN_BOSS_HP[k - 1] * n * cycleK();
   }
   /* v0.34：第 45 关封顶——实测满级功法打 45 关刚好，再厚就成木桩 */
   const st = Math.min(CFG.bossHpEndStage, G.stage || 1);
@@ -2372,7 +2381,7 @@ function bossDmgScale(){
   /* v0.68：主线 20 关改成线性爬坡，20 关收紧到 1.66 倍 */
   const stageMul = Math.min(2.4, 0.9 + 0.04 * (st - 1));
   const hpR = G.player ? Math.min(6, Math.max(0.4, G.player.maxHp / CFG.playerMaxHp)) : 1;
-  return stageMul * Math.sqrt(hpR);
+  return stageMul * Math.sqrt(hpR) * cycleDmgK();
 }
 
 function spawnBoss(){
@@ -3523,6 +3532,9 @@ function makeZ(type, x, y, opts){
   const lvK = 1 + 0.12 * Math.max(0, ((G.player && G.player.level) || 1) - 1);
   const earlyK = (G.stage || 1) === 1 ? 0.78 : (G.stage || 1) === 2 ? 0.85 : 1;
   let hpMul = (1 + prog * 0.22) * stageHpK();   /* v0.20.6：关内也跟着时间变厚 */
+  /* v0.70：二周目起逐轮加压 */
+  hpMul *= cycleK();
+  const cdk = cycleDmgK(), cxk = cycleXpK();
   /* v0.68：序章前半段一剑一个；六长老降临后小兵立刻变硬，逼主角走到死 */
   if(G.prologue) hpMul *= G.bossSpawned ? 9 : 0.42;
   if(!legacyDirector && circleHitsWall(x, y, d.r)) return null;
@@ -3531,7 +3543,7 @@ function makeZ(type, x, y, opts){
     id: G.zid++, type:type, x:x, y:y, r:d.r,
     hp: d.hp * hpMul, maxHp: d.hp * hpMul,
     spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + runRandom() * 0.12) * (G.prologue && G.bossSpawned ? 1.15 : 1),
-    dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)) * (G.prologue && G.bossSpawned ? 2.6 : 1), xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1),
+    dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)) * (G.prologue && G.bossSpawned ? 2.6 : 1) * cdk, xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1) * cxk,
     color: col, dark: s.dark,
     atkCd: 0, shootCd: 1 + runRandom(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
     idle: !!opts.idle, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
@@ -7236,11 +7248,59 @@ function die(source){
 function win(){
   clearCheckpoint();
   G.state = 'win';
+  const cyc = Math.max(1, G.cycle || 1);
+  markCleared(cyc);
+  document.getElementById('winTag').textContent = cyc === 1 ? '一周目 · 已通过' : ('第 ' + cyc + ' 周目 · 已通过');
+  document.getElementById('winTitle').textContent = cyc === 1 ? '渡劫成功' : '再渡一劫';
+  document.getElementById('winSub').textContent = cyc === 1
+    ? '六派俱灭，一路杀出生天 · 玄剑宗无尽试炼已解锁'
+    : ('循环已至第 ' + cyc + ' 周目 · 下一轮长老更厚更狠');
+  document.getElementById('btnNextCycle').textContent = '入' + (cyc + 1) + '周目';
   document.getElementById('winScore').textContent = G.score;
   document.getElementById('winKill').textContent = G.kills;
   document.getElementById('winTime').textContent = Math.floor(G.time) + 's';
-  showOverlay('winOv', 'btnWinAgain');
+  showOverlay('winOv', 'btnNextCycle');
   document.getElementById('bossWrap').style.display = 'none';
+}
+
+/* v0.70：二周目——关卡回到第 1 关，等级、功法、气血上限全部保留，怪与长老数值按轮次加压 */
+function enterNextCycle(){
+  if(G.state !== 'win') return;
+  const cyc = Math.max(1, G.cycle || 1) + 1;
+  G.cycle = cyc;
+  G.stage = 1;
+  G.revivesUsed = 0; G.doubled = false;
+  hideOverlay('winOv');
+  startStage();
+}
+
+/* v0.70：本地元进度——通关周目数，用来解锁无尽试炼 */
+const META_KEY = 'xtzs-meta-v1';
+let META_CACHE = null;
+function readMeta(){
+  if(META_CACHE) return META_CACHE;
+  try{ const m = JSON.parse(localStorage.getItem(META_KEY)); META_CACHE = m && typeof m === 'object' ? m : {}; }
+  catch(err){ META_CACHE = {}; }
+  return META_CACHE;
+}
+function markCleared(cycle){
+  const m = readMeta();
+  try{
+    m.cleared = Math.max(m.cleared || 0, cycle);
+    localStorage.setItem(META_KEY, JSON.stringify(m));
+  }catch(err){}
+  syncEndlessLock();
+}
+function endlessUnlocked(){
+  return (readMeta().cleared || 0) >= 1 || pageOptions.has('unlock') || window.__devUnlockEndless === true;
+}
+function syncEndlessLock(){
+  const btn = document.getElementById('btnSwordTrial');
+  if(!btn) return;
+  const ok = endlessUnlocked();
+  const note = btn.querySelector('.trial-note');
+  btn.classList.toggle('locked', !ok);
+  if(note) note.textContent = ok ? '无尽生存 · 不影响战役存档' : '通关一周目后开启';
 }
 
 /* ================= HUD（SVG 组件层） ================= */
@@ -7365,7 +7425,7 @@ function syncHud(dt){
     }
   }
   /* v0.59 环左侧：第 N 关 / Lv.N */
-  const stTxt = G.prologue ? '序章' : '第' + (G.stage || 1) + '关';
+  const stTxt = G.prologue ? '序章' : ((G.cycle > 1 ? '周' + G.cycle + '·' : '') + '第' + (G.stage || 1) + '关');
   if(stTxt !== HUD_STATE.stageTxt){
     HUD_STATE.stageTxt = stTxt;
     const stEl = hudEl('stageTxt');
@@ -9722,7 +9782,20 @@ document.getElementById('btnStart').addEventListener('click', function(){
 });
 const swordTrialButton = document.getElementById('btnSwordTrial');
 swordTrialButton.hidden = preview3dRequested;
-swordTrialButton.addEventListener('click', function(){ chooseStartMode('endless'); });
+swordTrialButton.addEventListener('click', function(){
+  /* v0.70：无尽试炼要先通关一周目 */
+  if(!endlessUnlocked()){
+    const note = swordTrialButton.querySelector('.trial-note');
+    if(note){
+      note.textContent = '先打完一周目的 20 关';
+      setTimeout(syncEndlessLock, 1800);
+    }
+    return;
+  }
+  chooseStartMode('endless');
+});
+syncEndlessLock();
+document.getElementById('btnNextCycle').addEventListener('click', enterNextCycle);
 document.getElementById('btnContinueRun').addEventListener('click', resumeCheckpoint);
 document.getElementById('btnSound').addEventListener('click', function(){
   const on = Sfx.toggle();
@@ -9741,6 +9814,7 @@ document.getElementById('btnResultHome').addEventListener('click', function(){
   G.endless = null;
   G.swordTrial = null;
   document.getElementById('btnContinueRun').hidden = !readCheckpoint();
+  syncEndlessLock();
   showOverlay('startOv','btnSwordTrial');
 });
 document.getElementById('btnWinAgain').addEventListener('click', function(){ openPathPick(); });
@@ -9897,7 +9971,8 @@ window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextS
   grid:function(){ return grid; }, props:function(){ return props; }, TILE:TILE, COLS:COLS, ROWS:ROWS,
   escapeX:function(){ return escapeX; }, startX:function(){ return startX; },
   DIR:DIR, dirReset:dirReset, dirOnRevive:dirOnRevive,
-  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getPreview3DStats:function(){ return preview3d && preview3d.stats(); }, getStageReport:function(){ return G.stageReport ? { ...G.stageReport, damageBySchool:{ ...G.stageReport.damageBySchool } } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS };
+  isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getPreview3DStats:function(){ return preview3d && preview3d.stats(); }, getStageReport:function(){ return G.stageReport ? { ...G.stageReport, damageBySchool:{ ...G.stageReport.damageBySchool } } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS,
+  cycleK:cycleK, cycleDmgK:cycleDmgK, cycleXpK:cycleXpK, enterNextCycle:enterNextCycle, markCleared:markCleared, endlessUnlocked:endlessUnlocked, bossTotalHp:bossTotalHp };
 /* DEV_PANEL_INSERT */
 document.getElementById('btnContinueRun').hidden = !readCheckpoint();
 if(preview3dRequested){
