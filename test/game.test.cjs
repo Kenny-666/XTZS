@@ -1367,8 +1367,9 @@ test('the standard and Maskoff number sets keep pressure and healing distinct', 
   assert.equal(a.quota, 3000);
   assert.equal(b.quota, 3000);
   assert.equal(b.hp, a.hp);
-  assert.equal(a.healed, 2);
-  assert.ok(Math.abs(b.healed - 0.02) < 1e-9);
+  /* v0.59：血食统一为每层 0.2 点/击杀，标准与 Maskoff 两套不再区分 */
+  assert.ok(Math.abs(a.healed - 0.2) < 1e-9);
+  assert.ok(Math.abs(b.healed - 0.2) < 1e-9);
   assert.equal(trial.evalGame('bossTotalHp()'), normal.evalGame('bossTotalHp()'));
   assert.equal(normal.evalGame('bossTotalHp()'), normal.evalGame('G.stage = 45; bossTotalHp()'));
 });

@@ -26,7 +26,7 @@
   #hudSvg .scv{font-size:17px;font-weight:800;fill:#E8F1F2;font-variant-numeric:tabular-nums;}
   #hudSvg .bn{font-size:11px;font-weight:700;fill:#FF8A75;letter-spacing:1.5px;}
   @keyframes hudPulse{0%,100%{opacity:1}50%{opacity:.5}}
-  #hpFill.low{animation:hudPulse 1s ease-in-out infinite;}
+  #hpRing.low{animation:hudPulse 1s ease-in-out infinite;}
 
   /* ---------- 横屏（手机主力形态） ---------- */
   .top{left:calc(10px + env(safe-area-inset-left,0px));right:calc(10px + env(safe-area-inset-right,0px));}
@@ -123,10 +123,40 @@
     box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);}
   .card.up{background:#12241F;box-shadow:inset 0 0 0 2px #3FB6A8;}
   .card.new{background:#201A33;box-shadow:inset 0 0 0 2px #8B5CF6;}
-  .card.pas{background:#221D12;box-shadow:inset 0 0 0 2px #E8C46A;}
+  .card.pas{background:#1E1A11;box-shadow:inset 0 0 0 2px #9C8548;}
   .card.break{background:#2B2410;box-shadow:inset 0 0 0 2px #F0B429,0 0 24px rgba(240,180,41,0.22);}
   .card.break .c-name{color:#FFD98A;}
   .card.break .badge{box-shadow:inset 0 0 0 4px #F0B429;}
+  /* ---------- 稀有卡：鎏金卡面 + 循环扫光 + 呼吸外发光 ---------- */
+  .card.rare{background:radial-gradient(120% 76% at 50% -6%,rgba(255,214,120,.26),rgba(255,214,120,0) 62%),
+      linear-gradient(158deg,#5A3F12 0%,#33230B 54%,#170F06 100%);
+    box-shadow:inset 0 0 0 2px #F6E3A8,0 0 26px rgba(246,205,100,.45);
+    animation:rareBreath 2.4s ease-in-out infinite;}
+  .card.rare::before{content:"";position:absolute;inset:-2px;border-radius:18px;padding:2px;z-index:1;
+    background:conic-gradient(from 0deg,#7A5C1C,#FFEFC0,#7A5C1C 26%,#FFFBE8 46%,#C9A24E 60%,#7A5C1C 78%,#FFEFC0);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;animation:rareSpin 3.2s linear infinite;pointer-events:none;}
+  .card.rare::after{box-shadow:inset 0 0 0 1px rgba(246,227,168,.5);}
+  .card.rare .c-name{color:#FFE9B0;text-shadow:0 0 14px rgba(246,200,90,.6);}
+  .card.rare .c-lv{color:#C9AE72;}
+  .card.rare .c-desc{color:#DAC99B;}
+  .card.rare .c-foot{color:#D9B978;}
+  .card.rare .badge{box-shadow:inset 0 0 0 4px #E8C46A,0 0 20px rgba(232,196,106,.38);}
+  .card.rare .badge svg{filter:drop-shadow(0 0 7px rgba(255,214,120,.8));}
+  .card .shine{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:2;}
+  .card .shine::before{content:"";position:absolute;top:-80%;left:-80%;width:38%;height:260%;
+    background:linear-gradient(100deg,rgba(255,236,180,0) 0%,rgba(255,240,196,.16) 28%,rgba(255,252,236,.5) 50%,rgba(255,240,196,.16) 72%,rgba(255,236,180,0) 100%);
+    transform:rotate(18deg);filter:blur(8px);animation:rareShine 2.6s ease-in-out infinite;}
+  .card .rareTag{position:absolute;right:10px;top:10px;z-index:3;font-size:9px;font-weight:800;
+    letter-spacing:2px;color:#1B1206;background:linear-gradient(180deg,#F8E7B0,#DFAE55);
+    padding:2px 7px 1px;border-radius:3px;box-shadow:0 0 12px rgba(232,196,106,.55);}
+  @keyframes rareBreath{
+    0%,100%{box-shadow:inset 0 0 0 2px #E8C46A,0 0 20px rgba(232,196,106,.20);}
+    50%{box-shadow:inset 0 0 0 2px #F6E3A8,0 0 38px rgba(246,205,100,.46);}
+  }
+  @keyframes rareShine{0%{left:-80%}50%{left:118%}100%{left:118%}}
+  @keyframes rareSpin{to{transform:rotate(360deg)}}
   .badge{width:96px;height:96px;border-radius:50%;background:#0F1A1F;flex:0 0 96px;
     display:flex;align-items:center;justify-content:center;position:relative;box-shadow:inset 0 0 0 4px #3FB6A8;}
   .badge::after{content:"";position:absolute;inset:9px;border-radius:50%;
@@ -136,7 +166,7 @@
   .card .c-name{font-size:18px;font-weight:800;letter-spacing:1px;margin-top:14px;color:#E8F1F2;}
   .card.up .c-name{color:#7FD9CC;}
   .card.new .c-name{color:#C4B5FD;}
-  .card.pas .c-name{color:#F5DE9E;}
+  .card.pas .c-name{color:#D9C68C;}
   .card .c-lv{font-size:11px;color:#8FA3A9;margin-top:5px;letter-spacing:1px;}
   .card .c-desc{font-size:12px;line-height:1.65;color:#9FB3B8;margin-top:9px;}
   .card .c-foot{position:absolute;left:0;right:0;bottom:14px;font-size:10px;letter-spacing:2px;color:#7A8B90;}
@@ -419,17 +449,66 @@
   </defs>
 
   <g id="hudRoot">
-    <!-- 气血 -->
-    <text class="lab" x="26" y="18">气血</text>
-    <text class="val" id="hpTxt" x="264" y="19" text-anchor="end">100 / 100</text>
-    <rect id="hpTrack" x="24" y="24" width="240" height="14" rx="7" fill="#121A1F" stroke="#3A4A50" stroke-width="2"/>
-    <rect id="hpFill" x="27" y="27" width="234" height="8" rx="4" fill="#E0533D"/>
-    <!-- 修为 -->
-    <rect id="xpTrack" x="24" y="44" width="240" height="8" rx="4" fill="#121A1F" stroke="#3A4A50" stroke-width="2"/>
-    <rect id="xpFill" x="26" y="46" width="236" height="4" rx="2" fill="#3FB6A8"/>
-    <text class="lv" id="lvBadge" x="24" y="74">炼气一层</text>
-    <text class="dim" id="stageTxt" x="24" y="90">第 1 关 · 玄剑宗</text>
-    <text class="dim" id="mixTxt" x="24" y="106"></text>
+    <!-- 左上：罗盘环（外环气血 / 内环修为 / 中心血量） -->
+    <g id="hpPlate" transform="translate(40,16)">
+      <defs>
+        <linearGradient id="hpRingGrad" x1="0.5" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stop-color="#FF9074"/><stop offset="0.45" stop-color="#D8452C"/><stop offset="1" stop-color="#9A2418"/>
+        </linearGradient>
+        <linearGradient id="hpRingGradLow" x1="0.5" y1="0" x2="0.5" y2="1">
+          <stop offset="0" stop-color="#FFB6A2"/><stop offset="0.45" stop-color="#E05038"/><stop offset="1" stop-color="#6B0A0A"/>
+        </linearGradient>
+        <linearGradient id="xpRingGrad" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0" stop-color="#0B4A43"/><stop offset="1" stop-color="#63D9C7"/>
+        </linearGradient>
+        <filter id="hpCoreGlow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="1.8" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+
+      <g id="metaCol">
+        <text id="stageTxt" x="30" y="42" text-anchor="middle" font-size="10" font-weight="700"
+              fill="#E8C46A" letter-spacing="0.5" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.9));">第1关</text>
+        <text id="lvlTxt" x="30" y="58" text-anchor="middle" font-size="10" font-weight="600"
+              fill="#8FA6AC" letter-spacing="0.5" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.9));">Lv.1</text>
+      </g>
+
+      <g id="lvBadge">
+        <text class="lv lvch" id="lvCh0" x="66" y="30" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh1" x="66" y="45" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh2" x="66" y="60" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh3" x="66" y="75" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh4" x="66" y="90" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh5" x="66" y="105" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+      </g>
+
+      <g id="hpRingWrap" transform="translate(82,0)">
+      <circle cx="48" cy="48" r="42" fill="rgba(8,12,16,0.96)"/>
+      <circle cx="48" cy="48" r="42" fill="none" stroke="#E8C46A" stroke-width="2.4"/>
+      <circle cx="48" cy="48" r="38.4" fill="none" stroke="rgba(232,196,106,0.22)" stroke-width="1.1"/>
+      <path d="M48.00 6.00 L48.00 -0.60 M90.00 48.00 L96.60 48.00 M48.00 90.00 L48.00 96.60 M6.00 48.00 L-0.60 48.00" fill="none" stroke="#F6E3A8" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M69.00 11.63 L71.10 7.99 M84.37 27.00 L88.01 24.90 M84.37 69.00 L88.01 71.10 M69.00 84.37 L71.10 88.01 M27.00 84.37 L24.90 88.01 M11.63 69.00 L7.99 71.10 M11.63 27.00 L7.99 24.90 M27.00 11.63 L24.90 7.99" fill="none" stroke="rgba(232,196,106,0.72)" stroke-width="1.7" stroke-linecap="round"/>
+
+      <circle cx="48" cy="48" r="29" fill="none" stroke="rgba(74,22,16,0.72)" stroke-width="10"/>
+      <circle id="hpRing" cx="48" cy="48" r="29" fill="none" stroke="url(#hpRingGrad)" stroke-width="10"
+        stroke-dasharray="0 182.21" transform="rotate(-90 48 48)"/>
+      <circle cx="48" cy="48" r="34.2" fill="none" stroke="rgba(255,196,176,0.30)" stroke-width="1.2"/>
+      <circle cx="48" cy="48" r="23.8" fill="none" stroke="rgba(0,0,0,0.40)" stroke-width="1.6"/>
+      <circle id="hpRingHi" cx="48" cy="48" r="31.6" fill="none" stroke="rgba(255,186,166,0.42)" stroke-width="2.4" stroke-linecap="round" transform="rotate(-90 48 48)" stroke-dasharray="0 198.5"/>
+      <path d="M21.6 61.2 A31.6 31.6 0 0 1 74.4 61.2" fill="none" stroke="rgba(60,10,6,0.35)" stroke-width="2.4" stroke-linecap="round" transform="rotate(180 48 48)"/>
+      <circle id="hpRingGlow" cx="48" cy="48" r="23" fill="none" stroke="rgba(255,158,126,0.34)" stroke-width="2.2"
+        stroke-dasharray="0 144.51" transform="rotate(-90 48 48)" filter="url(#hpCoreGlow)"/>
+
+      <circle cx="48" cy="48" r="16" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="3.4"/>
+      <circle id="xpRing" cx="48" cy="48" r="16" fill="none" stroke="url(#xpRingGrad)" stroke-width="3.4"
+        stroke-dasharray="0 100.53" transform="rotate(-90 48 48)"/>
+
+      <text id="hpTxt" x="48" y="53" text-anchor="middle" fill="#FFF0EA" font-size="13" font-weight="700"
+        style="font-variant-numeric:tabular-nums;filter:drop-shadow(0 0 5px rgba(255,90,60,.55))">148</text>
+      </g>
+
+    </g>
 
     <!-- 长老血条：鎏金斜角框 + 裂纹能量条（F 的框 + G 的条） -->
     <defs>
@@ -1259,7 +1338,7 @@ const CFG = {
   maxEnemies: 320,
   spawnBase: 0.72, spawnMin: 0.30, spawnProgCut: 0.85,
   spdProgBoost: 0.13, hpProgBoost: 0.30, hpStageBoost: 0.16, sealAt: 0.88,
-  bossBaseHp: 12000, bossHpMul: 1.95, bossDmg: 48, bossHpEndMul: 1.13, bossHpEndStage: 45, fxQ: 1,   /* v0.20.6：关1 1.2 万 → 关6 约 34 万，长老战 20 秒上下 */
+  bossBaseHp: 12000, bossHpMul: 1.95, bossDmg: 78, bossHpEndMul: 1.13, bossHpEndStage: 45, fxQ: 1,   /* v0.20.6：关1 1.2 万 → 关6 约 34 万，长老战 20 秒上下 */
   /* 操作：纯手动，推哪走哪，松手就停（不做自动推进） */
   joyMax: 62,                    // 摇杆最大半径（像素）
   joyDead: 0.12                  // 摇杆死区
@@ -1691,33 +1770,36 @@ function updateHazards(dt){
       if(h.life <= 0){ G.hazards.splice(i, 1); i--; continue; }
     }
     if(Math.abs(h.x - p.x) > 260 || Math.abs(h.y - p.y) > 260) continue;
-    if(dist2(p.x, p.y, h.x, h.y) < h.r * h.r){
+    /* v0.59：判定半径与绘制半径一致（火 ×1.30 / 毒冰 ×1.35），站进火焰贴图就吃伤害 */
+    const hr = h.r * (h.type === 'fire' ? 1.30 : 1.35);
+    if(dist2(p.x, p.y, h.x, h.y) < hr * hr){
       if(h.type === 'fire') inFire = true;
       else if(h.type === 'poison') inPoison = true;
       else if(h.type === 'ice') inIce = true;
     }
   }
-  if(inPoison){
-    p.poisonTick = (p.poisonTick || 0) - dt;
-    if(p.poisonTick <= 0){
-      p.poisonTick = 0.75;
-      hurtPlayer(11, '毒池');
-      if(G.state !== 'playing') return;
-    }
-  } else p.poisonTick = 0;
+  /* v0.59：中毒做成状态（离池仍持续 2 秒），与灼烧一样逐跳飘字 */
+  if(inPoison) p.poisonT = Math.max(p.poisonT || 0, 2.0);
   if(inFire) p.burnT = Math.max(p.burnT, 1.4);
   if(inIce) p.chillT = Math.max(p.chillT, 1.0);
+  if(p.poisonT > 0){
+    p.poisonT -= dt;
+    p.poisonTick -= dt;
+    if(p.poisonTick <= 0){
+      p.poisonTick = 0.75;
+      hurtPlayerEnv(20, '腐毒');
+      if(G.state !== 'playing') return;
+    } else if(visualRandom() < dt * 10){
+      addParticles(p.x, p.y - 6, 1, '#C9A0FF', 34, 2);
+    }
+  } else p.poisonTick = 0;
   if(p.burnT > 0){
     p.burnT -= dt;
     p.burnTick -= dt;
     if(p.burnTick <= 0){
       p.burnTick = 0.55;
-      const lost = 3 * G.mods.armor;
-      if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
-      p.hp -= lost;
-      G.hitFlash = Math.max(G.hitFlash, 0.3);
-      addParticles(p.x, p.y - 4, 5, '#FF9A4D', 96, 2.6);
-      if(p.hp <= 0){ p.hp = 0; die('地火灼烧'); return; }
+      hurtPlayerEnv(8, '地火灼烧');
+      if(G.state !== 'playing') return;
     } else if(visualRandom() < dt * 16){
       addParticles(p.x, p.y - 8, 1, '#FFC46B', 42, 2);
     }
@@ -1818,7 +1900,8 @@ const PASSIVES = [
   { id:'move',   name:'轻身术',   max:6, desc:'身法 +10%', apply:function(){ G.mods.move *= 1.10; } },
   { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +25 并回复 25',
     apply:function(){ G.player.maxHp += 25; healPlayer(25); } },
-  { id:'lifesteal', name:'血食', max:5, rare:true, desc:maskoffBalanceTrial ? '每次击杀回 0.02 点，每秒合计最多 2 点' : '每次击杀回气血 2，每秒合计最多回 2 点', apply:function(){ G.mods.lifesteal += maskoffBalanceTrial ? 0.02 : 2; } },
+  /* v0.59：血食改为每层 +0.2 点/击杀，5 层封顶 1.0 点/击杀 */
+  { id:'lifesteal', name:'血食', max:5, rare:true, desc:'每次击杀回气血 0.2，每层 +0.2', apply:function(){ G.mods.lifesteal += 0.2; } },
   { id:'xp',     name:'悟性',     max:5, rare:true, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
   { id:'regen',  name:'回春诀',   max:6, desc:'每秒回气血 0.7', apply:function(){ G.mods.regen += 0.7; } },
   { id:'armor',  name:'护体罡气', max:6, desc:'受伤 -12%', apply:function(){ G.mods.armor *= 0.88; } },
@@ -2070,7 +2153,7 @@ function startStage(){
   const p = G.player;
   p.x = startX + 20; p.y = (ROWS >> 1) * TILE;
   p.inv = 1.2;
-  p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0;
+  p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0; p.poisonT = 0;
   G.lastPX = p.x;
   heroMotion.reset(p);
   G.endless = runMode === 'endless' ? { wave:1, elders:0, nextElder:ENDLESS_FIRST_ELDER } : null;
@@ -3484,6 +3567,7 @@ function update(dt){
   dpsTick(dt);
   const p = G.player;
   G.time += dt; G.stageTime += dt; G.runT = (G.runT || 0) + dt;
+  if(!G.hordeQueue) G.hordeQueue = [];
   for(let i = G.hordeQueue.length - 1; i >= 0; i--){
     if(G.stageTime >= G.hordeQueue[i]){ G.hordeQueue.splice(i, 1); spawnZombie(); }
   }
@@ -4139,6 +4223,20 @@ function hurtPlayer(dmg, source){
   if(p.hp <= 0){ p.hp = 0; die(source); }
 }
 
+/* v0.59：环境伤害（毒池 / 灼烧）——不吃无敌帧，每跳都飘字，保证"踩进去就在掉血"看得见 */
+function hurtPlayerEnv(dmg, source){
+  const p = G.player;
+  if(!p || window.__god) return;
+  const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
+  if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
+  p.hp -= lost;
+  pushPlayerText('-' + Math.max(1, Math.round(lost)), '#FF8A6A', 21);
+  G.hitFlash = Math.max(G.hitFlash, 0.32);
+  G.shake = Math.max(G.shake || 0, 4);
+  addParticles(p.x, p.y - 4, 4, '#FF9A4D', 84, 2.2);
+  if(p.hp <= 0){ p.hp = 0; die(source); }
+}
+
 /* ================= 长老 ================= */
 function updateBoss(z, dt){
   const p = G.player;
@@ -4196,7 +4294,7 @@ function updateBoss(z, dt){
     const rr = z.r + p.r + 12;
     if(!r.hit && dist2(z.x, z.y, p.x, p.y) < rr * rr){
       r.hit = true;
-      hurtPlayer(30, z.name + ' 的亡魂白骨冲');
+      hurtPlayer(60, z.name + ' 的亡魂白骨冲');
       G.shake = Math.max(G.shake, 9);
       FX.shock(z.x, z.y + 20, z.r * 4, '#E9E2D0', { ttl:0.4, w:1.3 });
       FX.ink(z.x, z.y + 16, z.r * 1.4, '#EFE7D6');
@@ -4516,7 +4614,7 @@ function bossCast(z, cast){
       /* v0.47：阵眼破土而出，站在上面的人被骨刺扎一下 */
       FX.spike(area.x, area.y, 7, 62, '#F2ECDD');
       const pp = G.player;
-      if(pp && dist2(area.x, area.y, pp.x, pp.y) < 72 * 72) hurtPlayer(14, z.name + ' 的骨刺破土');
+      if(pp && dist2(area.x, area.y, pp.x, pp.y) < 72 * 72) hurtPlayer(30, z.name + ' 的骨刺破土');
     }
   } else if(cast.kind === 'soulRush'){
     z.rush = { dx:cast.rush.dx, dy:cast.rush.dy, t:0.52, hit:false };
@@ -6026,6 +6124,7 @@ function buildPool(){
       kind:'pas', id:'p_' + pa.id, ref:pa.id,
       /* 稀有卡（灵力精纯 / 血食 / 悟性 / 破罡）走阶梯权重，普通被动 95，门派被动 75 */
       w:(pa.rare ? rareW : (pa.school ? 75 : 95)),
+      rare:!!pa.rare,
       tag:(pa.rare ? '被动 · 稀有' : '被动'),
       name:pa.name,
       desc:pa.desc,
@@ -6212,11 +6311,12 @@ function renderCards(){
   pendingCards.forEach(function(c){
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'card ' + ((c.kind === 'open' || c.kind === 'skip') ? 'break' : c.kind);
+    el.className = 'card ' + ((c.kind === 'open' || c.kind === 'skip') ? 'break' : c.kind) + (c.rare ? ' rare' : '');
     // c.ref: 功法/被动 id（用于取图标）
     const ico = ICON_OF[c.ref] || 'ic-fly';
     const passive = (c.kind === 'pas');
     el.innerHTML =
+      (c.rare ? '<div class="shine"></div><div class="rareTag">稀有</div>' : '') +
       '<div class="badge' + (passive ? ' passive' : '') + '">' +
         '<svg width="60" height="60" viewBox="0 0 52 52"><use href="#' + ico + '"/></svg>' +
       '</div>' +
@@ -6412,6 +6512,10 @@ function layoutHud(){
   hudEl('hudRoot').setAttribute('transform', 'translate(' + ins.l + ',' + ins.t + ') scale(' + s + ')');
   const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
 
+  // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
+  const hpScale = W >= 600 ? 1.12 : 1.4;
+  hudEl('hpPlate').setAttribute('transform', 'translate(40,16) scale(' + hpScale + ')');
+
   // 积分面板钉右上
   const scoreX = W - 24 - 160;
   hudEl('scoreG').setAttribute('transform', 'translate(' + scoreX + ',18)');
@@ -6450,27 +6554,58 @@ function syncHud(dt){
   const hpKey = Math.round(hpPct * 1000);
   if(hpKey !== HUD_STATE.hpKey){
     HUD_STATE.hpKey = hpKey;
-    const hf = hudEl('hpFill');
-    hf.setAttribute('width', 234 * hpPct);
-    hf.setAttribute('fill', hpPct <= 0.3 ? '#FF8A75' : '#E0533D');
+    const hf = hudEl('hpRing');
+    hf.setAttribute('stroke-dasharray', (182.21 * hpPct).toFixed(2) + ' 182.21');
+    hf.setAttribute('stroke', hpPct <= 0.3 ? '#E8503A' : '#C8382A');
     hf.classList.toggle('low', hpPct <= 0.3);
-    hudEl('hpTxt').textContent = Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxHp;
+    hudEl('hpRingGlow').setAttribute('stroke-dasharray', (144.51 * hpPct).toFixed(2) + ' 144.51');
+    hudEl('hpRingHi').setAttribute('stroke-dasharray', (198.5 * Math.min(hpPct, 0.36)).toFixed(2) + ' 198.5');
+    const hpNow = Math.ceil(Math.max(0, p.hp));
+    const hpEl = hudEl('hpTxt');
+    hpEl.textContent = String(hpNow);
+    hpEl.setAttribute('font-size', String(hpNow).length >= 4 ? '10' : '13');
   }
-  const xpKey = Math.round(Math.max(0, Math.min(1, p.xp / p.xpNeed)) * 500);
+  const xpPct = Math.max(0, Math.min(1, p.xp / p.xpNeed));
+  const xpKey = Math.round(xpPct * 500);
   if(xpKey !== HUD_STATE.xpKey){
     HUD_STATE.xpKey = xpKey;
-    hudEl('xpFill').setAttribute('width', 236 * Math.max(0, Math.min(1, p.xp / p.xpNeed)));
+    hudEl('xpRing').setAttribute('stroke-dasharray', (100.53 * xpPct).toFixed(2) + ' 100.53');
   }
   if(G.score !== HUD_STATE.score){ HUD_STATE.score = G.score; hudEl('scoreTxt').textContent = G.score; }
-  const lvTxt = cultName(p.level) + ' · ' + p.level;
-  if(lvTxt !== HUD_STATE.lv){ HUD_STATE.lv = lvTxt; hudEl('lvBadge').textContent = lvTxt; }
-  const parts = [];
-  for(const wid in p.weapons){
-    if(!p.weapons[wid]) continue;
-    parts.push(WDEF[wid].name + (p.weapons[wid] >= MAX_LV ? '满' : ' ' + p.weapons[wid]));
+  let lvTxt = cultName(p.level);
+  const sp = lvTxt.indexOf(' ');
+  if(sp > 0) lvTxt = lvTxt.slice(0, sp);
+  lvTxt = lvTxt.replace('·', '');
+  if(lvTxt !== HUD_STATE.lv){
+    HUD_STATE.lv = lvTxt;
+    const chars = Array.from(lvTxt);
+    const step = 15;
+    const y0 = 48 - (chars.length - 1) * step / 2 + 4.5;
+    for(let i = 0; i < 6; i++){
+      const n = hudEl('lvCh' + i);
+      if(!n) continue;
+      if(i < chars.length){
+        n.textContent = chars[i];
+        n.setAttribute('y', (y0 + i * step).toFixed(1));
+        n.setAttribute('display', 'inline');
+      } else {
+        n.setAttribute('display', 'none');
+      }
+    }
   }
-  const mixTxt = parts.join(' · ');
-  if(mixTxt !== HUD_STATE.mix){ HUD_STATE.mix = mixTxt; hudEl('mixTxt').textContent = mixTxt; }
+  /* v0.59 环左侧：第 N 关 / Lv.N */
+  const stTxt = '第' + (G.stage || 1) + '关';
+  if(stTxt !== HUD_STATE.stageTxt){
+    HUD_STATE.stageTxt = stTxt;
+    const stEl = hudEl('stageTxt');
+    if(stEl) stEl.textContent = stTxt;
+  }
+  const lvNumTxt = 'Lv.' + (p.level || 1);
+  if(lvNumTxt !== HUD_STATE.lvNum){
+    HUD_STATE.lvNum = lvNumTxt;
+    const lvEl = hudEl('lvlTxt');
+    if(lvEl) lvEl.textContent = lvNumTxt;
+  }
   const dk2 = diffK();
   const secs = Math.floor(G.stageTime || 0);
   const cTxt = String(Math.floor(secs / 60)).padStart(2,'0') + ':' + String(secs % 60).padStart(2,'0');
@@ -6480,10 +6615,6 @@ function syncHud(dt){
     cel.textContent = cTxt;
     cel.setAttribute('fill', secs > 90 ? '#E8C46A' : '#7A8B90');
   }
-
-  const s = G.sect || SECTS[0];
-  const stTxt = G.endless ? '无尽第 ' + G.endless.wave + ' 波 · ' + s.name : '第 ' + G.stage + ' 关 · ' + s.name;
-  if(stTxt !== HUD_STATE.stage){ HUD_STATE.stage = stTxt; hudEl('stageTxt').textContent = stTxt; }
 
   syncUpBtn();
   const sealCnt = 0;
