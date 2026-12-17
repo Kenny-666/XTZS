@@ -307,8 +307,10 @@ export class ArenaPreview extends Component {
             }
         }
         for (const area of warnings) {
+            const x = projectX(area.x), y = projectY(area.y);
             g.strokeColor = hostile; g.lineWidth = 2;
-            g.circle(projectX(area.x),projectY(area.y),area.r); g.stroke();
+            g.circle(x,y,area.r); g.stroke();
+            if (area.inner) { g.circle(x,y,area.inner); g.stroke(); }
         }
         for (const effect of effects) {
             const fromX = projectX(effect.x), fromY = projectY(effect.y);

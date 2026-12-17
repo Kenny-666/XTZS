@@ -37,7 +37,7 @@ interface ArenaState {
     projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
     effects: (WorldPoint & { kind: School; radius: number; ttl: number; to?: WorldPoint })[];
     endless: { wave: number; elders: number; nextWaveAt: number; nextElder: number } | null;
-    warnings: (WorldPoint & { r: number; delay: number })[];
+    warnings: (WorldPoint & { r: number; inner?: number; delay: number })[];
 }
 
 export type School = 'sword' | 'talisman' | 'frost' | 'thunder' | 'qi';

@@ -287,6 +287,17 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         state.phase = 'elder';
         state.notice = '剑冢长老降临 · 追兵仍在涌入';
     }
+    function warnSwordRain() {
+        state.warnings.push({ x:player.x,y:player.y,r:46,delay:0.95 });
+        for(let i=0;i<5;i++) {
+            const angle = i*Math.PI*2/5+0.4;
+            state.warnings.push({ x:player.x+Math.cos(angle)*104,y:player.y+Math.sin(angle)*104,r:46,delay:1.12+i*0.16 });
+        }
+    }
+    function warnTripleBell() {
+        for(let i=0;i<3;i++) state.warnings.push({ x:player.x,y:player.y,r:138+i*44,inner:40+i*44,
+            delay:0.9+i*0.36,damage:23,source:'三叠惊魂钟' });
+    }
     function tick(dt, dx, dy) {
         if(['dead','clear','story','path'].includes(state.phase)) return;
         state.time += dt;
@@ -335,7 +346,8 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             const area = state.warnings[i];
             if((area.delay -= dt)>0) continue;
             state.warnings.splice(i,1);
-            if(rules.areaHits(area,player.x,player.y)) hurt(20,'剑雨覆顶');
+            if(rules.areaHits(area,player.x,player.y)) hurt((area.damage ?? 20)*(prologue ? PROLOGUE_BOSS_DAMAGE : 1),area.source ?? '剑雨覆顶');
+            if(prologue && state.phase === 'story') return;
         }
         if(state.phase === 'dead') return;
         spells.update(dt,damageScale,cooldownScale);
@@ -382,23 +394,21 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 enemy.cooldown -= dt;
                 if(enemy.elder && enemy.cooldown<=0 && (endless || distance<550)) {
                     enemy.sequence = (enemy.sequence || 0)+1;
-                    const direction = Math.atan2(dy,dx), phase = enemy.hp < enemy.maxHp * (endless ? 0.75 : 0.5) ? 2 : 1;
-                    const rain = endless && phase===2 && (enemy.lastCast==='swordLanes' || (!enemy.lastCast && rng()<0.5));
-                    const kind = rain ? 'swordRain' : ELDER_SKILLS[enemy.sect];
+                    const direction = Math.atan2(dy,dx), phase = enemy.hp < enemy.maxHp * (endless || campaign ? 0.75 : 0.5) ? 2 : 1;
+                    const base = ELDER_SKILLS[enemy.sect];
+                    const rain = phase===2 && (endless ? enemy.lastCast==='swordLanes' || (!enemy.lastCast && rng()<0.5)
+                        : campaign && base==='swordLanes' && enemy.lastCast!=='swordRain');
+                    const triple = campaign && phase===2 && base==='bellRing' && enemy.lastCast!=='bellTriple';
+                    const kind = rain ? 'swordRain' : triple ? 'bellTriple' : base;
                     enemy.lastCast = kind;
                     const gap = (!endless || kind==='swordLanes') && trial.chosen?.name === '破阵' && !trial.widened ? 2 : 1;
                     if(gap === 2) trial.widened = true;
                     const volley = kind === 'swordLanes' || kind === 'frostFan' ? rules.bossVolley(kind,direction,phase,enemy.sequence,gap) : [];
                     const source = kind === 'summon' ? enemy : player;
-                    const areas = volley.length || rain ? [] : rules.bossAreas(kind,source.x,source.y,direction,phase);
-                    if(rain) {
-                        state.warnings.push({ x:player.x,y:player.y,r:46,delay:0.95 });
-                        for(let i=0;i<5;i++) {
-                            const angle = i*Math.PI*2/5+0.4;
-                            state.warnings.push({ x:player.x+Math.cos(angle)*104,y:player.y+Math.sin(angle)*104,r:46,delay:1.12+i*0.16 });
-                        }
-                    }
-                    enemy.cast = { kind, remaining:rain ? 0.55 : volley.length ? 0.65 : 1.15, volley, areas };
+                    const areas = volley.length || rain || triple ? [] : rules.bossAreas(kind,source.x,source.y,direction,phase);
+                    if(rain) warnSwordRain();
+                    if(triple) warnTripleBell();
+                    enemy.cast = { kind, remaining:rain || triple ? 0.55 : volley.length ? 0.65 : 1.15, volley, areas };
                     enemy.cooldown = endless ? (phase===2 ? 2.4 : 3.3)*(0.9+rng()*0.25) : 3.3;
                 } else if(!enemy.elder && enemy.cooldown<=0 && distance<enemy.r+player.r+(endless ? 2 : 0)) {
                     enemy.cooldown = 0.75;
@@ -433,6 +443,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             if(prologue) { player.hp = 0; startStory('aftermath'); return; }
             state.phase = 'exit'; state.notice = '法阵已开 · 返回中央撤离';
             state.enemies.length = 0; state.projectiles.length = 0; state.effects.length = 0;
+            if(campaign) state.warnings.length = 0;
         } else {
             for(let i=state.enemies.length-1;i>=0;i--) if(state.enemies[i].dead) state.enemies.splice(i,1);
         }

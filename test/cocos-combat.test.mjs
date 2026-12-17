@@ -278,6 +278,81 @@ test('campaign stage 63 spawns all six distinct elder casts and only the last de
 });
 
 
+function startCampaignElder(stage) {
+    const run=createArenaCombat(42,'sword','campaign');
+    run.state.phase='clear';
+    const combat=createArenaCombat(42,'sword','campaign',{ ...run.checkpoint(),stage });
+    const s=combat.state;
+    Object.assign(s.player,s.altar,{inv:0,weapons:{}});
+    s.stageKills=s.goal.quota;
+    step(combat,1);
+    return { combat, s, elder:s.enemies.find(enemy=>enemy.elder) };
+}
+
+test('campaign Sword Rain unlocks strictly below 75%, then alternates with the phase-two volley', () => {
+    const { combat,s,elder }=startCampaignElder(1);
+    elder.hp=elder.maxHp*0.75;
+    elder.cooldown=0;
+    step(combat,1);
+    assert.equal(elder.cast.kind,'swordLanes');
+    assert.equal(elder.cast.volley.length,4);
+    step(combat,40);
+    s.projectiles.length=0;
+    elder.hp--;
+    elder.cooldown=0;
+    step(combat,1);
+    assert.equal(elder.cast.kind,'swordRain');
+    const [center,...outer]=s.warnings;
+    assert.deepEqual([center.x,center.y,center.r],[s.player.x,s.player.y,46]);
+    assert.equal(outer.length,5);
+    assert.ok(outer.every((area,i)=>area.delay>(i ? outer[i-1] : center).delay));
+    step(combat,56);
+    assert.equal(s.player.hp,s.player.maxHp);
+    step(combat,2);
+    assert.equal(s.player.hp,s.player.maxHp-20);
+    assert.equal(s.warnings.length,5);
+    elder.cooldown=0;
+    step(combat,1);
+    assert.equal(elder.cast.kind,'swordLanes');
+    assert.equal(elder.cast.volley.length,8);
+    elder.dead=true;
+    step(combat,1);
+    assert.equal(s.phase,'exit');
+    assert.equal(s.warnings.length,0);
+});
+
+test('campaign Triple Bell telegraphs three delayed annuli with a safe center and dodge window', () => {
+    const { combat,s,elder }=startCampaignElder(6);
+    elder.cooldown=0;
+    step(combat,1);
+    assert.equal(elder.cast.kind,'bellRing');
+    step(combat,70);
+    elder.hp=elder.maxHp*0.74;
+    elder.cooldown=0;
+    step(combat,1);
+    assert.equal(elder.cast.kind,'bellTriple');
+    assert.deepEqual(s.warnings.map(({x,y,inner,r,delay})=>[x,y,inner,r,delay]),[
+        [s.altar.x,s.altar.y,40,138,0.9],
+        [s.altar.x,s.altar.y,84,182,1.26],
+        [s.altar.x,s.altar.y,128,226,1.62],
+    ]);
+    step(combat,55);
+    assert.equal(s.warnings.length,2);
+    assert.equal(s.player.hp,s.player.maxHp);
+    s.player.x+=110;
+    step(combat,20);
+    assert.equal(s.player.hp,s.player.maxHp);
+    step(combat,1);
+    assert.equal(s.warnings.length,1);
+    assert.equal(s.player.hp,s.player.maxHp-23);
+    // Dodge into the third ring's safe center; disable immunity to test the geometry.
+    s.player.inv=0;
+    step(combat,22);
+    assert.equal(s.warnings.length,0);
+    assert.equal(s.player.hp,s.player.maxHp-23);
+});
+
+
 test('endless waves scale pursuers and keep the reserved elder slot at the active cap', () => {
     const combat = createArenaCombat(42,'qi','endless'), s = combat.state;
     Object.assign(s.player,s.altar,{ inv:200 });

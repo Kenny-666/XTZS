@@ -1,10 +1,12 @@
-import { _decorator, Button, Color, Component, Label, Node, UITransform, Widget } from 'cc';
+import { _decorator, Button, Color, Component, Label, Node, SafeArea, UITransform, Widget } from 'cc';
 import { ArenaPreview } from './ArenaPreview';
 
 const { ccclass } = _decorator;
 
 @ccclass('TrialBootstrap')
 export class TrialBootstrap extends Component {
+    private hudRoot: Node | null = null;
+
     start(): void {
         const arena = this.attach('Arena');
         const fill = arena.addComponent(Widget);
@@ -12,7 +14,12 @@ export class TrialBootstrap extends Component {
         fill.left = fill.right = fill.top = fill.bottom = 0;
         fill.updateAlignment();
         const preview = arena.addComponent(ArenaPreview);
-        const hud = this.attach('Status').addComponent(Label);
+        const safeHud = this.attach('Safe HUD');
+        const safeArea = safeHud.addComponent(SafeArea);
+        safeArea.symmetric = false;
+        safeArea.updateArea();
+        this.hudRoot = safeHud;
+        const hud = this.attach('Status', safeHud).addComponent(Label);
         hud.fontSize = 19;
         hud.lineHeight = 24;
         hud.color = new Color(238, 249, 244);
@@ -40,16 +47,16 @@ export class TrialBootstrap extends Component {
         preview.storyButton.active = false;
     }
 
-    private attach(name: string): Node {
+    private attach(name: string, parent = this.node): Node {
         const node = new Node(name);
-        node.layer = this.node.layer;
+        node.layer = parent.layer;
         node.addComponent(UITransform);
-        this.node.addChild(node);
+        parent.addChild(node);
         return node;
     }
 
     private button(text: string, offset: number, click: () => void, bottom = 16, width = 96): Node {
-        const node = this.attach(text);
+        const node = this.attach(text, this.hudRoot ?? this.node);
         node.getComponent(UITransform)?.setContentSize(width,48);
         const labelNode = new Node('Caption');
         labelNode.layer = node.layer;
