@@ -1081,7 +1081,7 @@ const GameRules = (() => {
 
   function frostStats(lv){
     return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
-             dmg: 2 + 0.25 * (lv - 1),
+             dmg: 3.4 + 0.5 * (lv - 1),   /* v0.64：玄冰诀伤害上调（原 2 + 0.25） */
              chill: lv >= 8 ? 2 : 1,
              count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
              veinLen: 220 + 14 * (lv - 1),
@@ -1094,7 +1094,8 @@ const GameRules = (() => {
   }
 
   function qiStats(lv){
-    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 16 + 5 * (lv - 1), radius: 96 + 4 * (lv - 1) };
+    /* v0.64：罡气阵伤害上调（原 16 + 5/层） */
+    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 22 + 7 * (lv - 1), radius: 96 + 4 * (lv - 1) };
   }
 
   const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };
@@ -2161,7 +2162,7 @@ function startStage(){
   G.fx = []; G.fxFlash = 0; G.fxLines = 0;
   G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
   G.spawnT = 0; G.zid = 1; G.shake = 0; G.hitFlash = 0;
-  G.hitstop = 0; G.flashW = 0; G.combo = 0; G.comboT = 0; G.texts = []; G.trail = [];
+  G.hitstop = 0; G.flashW = 0; G.combo = 0; G.comboT = 0; G.texts = []; G.trail = []; G.levelFx = [];
   G.hordeDone = {}; G.hordeQueue = []; G.daoLast = -Infinity; G.gateOn = false; G.boss = null; G.bosses = []; G.bossEncounterMaxHp = 0;
   G.stallT = 0; G.waveT = 8; G.stageTime = 0; G.runT = (G.runT || 0); G.sealOn = false; G.sealT = 0;
   /* v0.32：每关斩杀进度归零，不做跨关带入 */
@@ -5981,6 +5982,10 @@ function addXp(v){
     healPlayer(8);
     G.pendingLevels++;
     G.flashW = Math.max(G.flashW, 0.55);
+    /* v0.64：升级金光 */
+    if(!G.levelFx) G.levelFx = [];
+    G.levelFx.push({ t: G.time });
+    if(!lowGraphics) addParticles(p.x, p.y - 4, 16, '#FFD98A', 210, 3.1);
     G.texts.push({ x:p.x, y:p.y - 26, txt:'修为 +1', t:0, ttl:0.9, c:'#FFD98A' });
     dirOnUpgrade();
   }
@@ -7524,6 +7529,106 @@ function fjShadow(p, view, WW){
   ctx.restore();
 }
 
+/* ===== v0.64：升级金光、四派得道外显 ===== */
+const DAO_COLORS = ['#7CE7FF', '#FF9A4D', '#8FD8FF', '#C4B5FD'];   /* 剑 火 冰 雷 */
+function heroDaoComplete(){
+  const w = G.player && G.player.weapons;
+  if(!w) return false;
+  return (w.sword || 0) >= MAX_LV && (w.talisman || 0) >= MAX_LV
+      && (w.frost || 0) >= MAX_LV && (w.thunder || 0) >= MAX_LV;
+}
+
+function drawDaoAura(p){
+  if(!heroDaoComplete()) return;
+  const t = G.time, cx = p.x, cy = p.y + 8;
+  /* 地面鎏金底盘 */
+  const g0 = ctx.createRadialGradient(cx, cy, 4, cx, cy, 70);
+  g0.addColorStop(0, 'rgba(255,228,150,.24)');
+  g0.addColorStop(0.55, 'rgba(255,196,90,.10)');
+  g0.addColorStop(1, 'rgba(255,196,90,0)');
+  ctx.fillStyle = g0;
+  ctx.beginPath(); ctx.ellipse(cx, cy, 70, 32, 0, 0, Math.PI * 2); ctx.fill();
+
+  /* 四色旋弧 */
+  const rot = reducedMotion ? 0 : t * 0.85;
+  ctx.save();
+  ctx.translate(cx, cy - 26);
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 0.82;
+  for(let i = 0; i < 4; i++){
+    const a0 = rot + i * Math.PI / 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 56, a0, a0 + Math.PI * 0.4);
+    ctx.strokeStyle = DAO_COLORS[i];
+    ctx.shadowColor = DAO_COLORS[i];
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 4.4;
+    ctx.stroke();
+  }
+  /* 反向金环，压住四色 */
+  ctx.beginPath();
+  ctx.arc(0, 0, 49, -rot * 0.7, -rot * 0.7 + Math.PI * 1.62);
+  ctx.strokeStyle = 'rgba(255,214,120,.55)';
+  ctx.shadowColor = 'rgba(255,214,120,.9)';
+  ctx.shadowBlur = 10;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+
+  /* 四色灵光绕身 */
+  ctx.save();
+  ctx.translate(cx, cy - 28);
+  for(let i = 0; i < 4; i++){
+    const a = -rot * 1.5 + i * Math.PI / 2;
+    const px = Math.cos(a) * 54, py = Math.sin(a) * 20 - 6;
+    const gg = ctx.createRadialGradient(px, py, 0, px, py, 13);
+    gg.addColorStop(0, DAO_COLORS[i]);
+    gg.addColorStop(0.45, hexA(DAO_COLORS[i], 0.55));
+    gg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = gg;
+    ctx.globalAlpha = 0.95;
+    ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = DAO_COLORS[i];
+    ctx.beginPath(); ctx.arc(px, py, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath(); ctx.arc(px, py, 1.3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawLevelFx(p){
+  const list = G.levelFx;
+  if(!list || !list.length) return;
+  const TTL = 1.15;
+  const cx = p.x, cy = p.y + 6;
+  for(let i = list.length - 1; i >= 0; i--){
+    const age = G.time - list[i].t;
+    if(age > TTL){ list.splice(i, 1); continue; }
+    const k = age / TTL;
+    /* 金色柔光（径向，无硬边） */
+    if(!lowGraphics){
+      const gg = ctx.createRadialGradient(cx, cy - 34, 3, cx, cy - 34, 78);
+      gg.addColorStop(0, 'rgba(255,232,168,' + (0.40 * (1 - k)).toFixed(3) + ')');
+      gg.addColorStop(0.55, 'rgba(255,214,120,' + (0.20 * (1 - k)).toFixed(3) + ')');
+      gg.addColorStop(1, 'rgba(255,214,120,0)');
+      ctx.fillStyle = gg;
+      ctx.beginPath(); ctx.ellipse(cx, cy - 34, 66, 96, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    /* 三重扩散环 */
+    for(let r = 0; r < 3; r++){
+      const kk = k - r * 0.13;
+      if(kk <= 0 || kk > 1) continue;
+      const rad = 24 + 118 * kk;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rad, rad * 0.52, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,214,120,' + (0.9 * (1 - kk) * (1 - kk)).toFixed(3) + ')';
+      ctx.lineWidth = 3.6 * (1 - kk) + 0.7;
+      ctx.stroke();
+    }
+  }
+}
+
 function fjGlow(p){
   const g = ctx.createRadialGradient(p.x, p.y + 8, 2, p.x, p.y + 8, 36);
   g.addColorStop(0, 'rgba(127,217,204,0.26)');
@@ -7648,6 +7753,7 @@ function drawHero(p){
   const castLean = motion?.skill && !reducedMotion ? Math.cos(motion.skill.angle)*flip*(1-motion.castProgress)*0.11 : 0;
   if(motion) drawHeroWake(p,motion,lift);
 
+  drawDaoAura(p);
   fjShadow(p, view, WW);
   fjGlow(p);
   fjSword(p, view, WW, flip, lift, tilt);
@@ -8367,6 +8473,7 @@ function drawIceOn(z, in3d){
     }
   }
   if(!in3d) drawHero(p);
+  if(!in3d) drawLevelFx(p);
   drawFuPapers();
   ctx.globalAlpha = 1;
 
