@@ -926,7 +926,8 @@ test('upgrade preview reflects ice vein dao and fire seal fast-burn modifiers', 
   const game = loadGame(42);
   game.evalGame("G.player.br.dao.frost = 'ice_dao'; G.player.br.small.talisman = 'fu_burnfast'");
   assert.match(game.evalGame("describeWeaponChange('frost', 13, 14)"), /冰脉单次命中.*间隔 0\.24 → 0\.21 秒/);
-  assert.match(game.evalGame("describeWeaponChange('talisman', 7, 8)"), /伤 20\.4 → 21\.9.*间隔 0\.58 → 0\.55 秒/);
+  /* v0.92：赤阳符直伤基数 12 → 16，预览数值随之上移 */
+  assert.match(game.evalGame("describeWeaponChange('talisman', 7, 8)"), /伤 26\.9 → 28\.9.*间隔 0\.58 → 0\.55 秒/);
 });
 
 test('claiming frost completion widens the vein, adds a branch, and increases chill slow', () => {
@@ -1326,22 +1327,23 @@ test('v0.68 campaign boss HP is table-driven while the legacy gentle option only
   assert.equal(endless(gentle), endless(normal));
 });
 
-test('v0.42 rare cards climb a weight ladder and only join after the 10th draw', () => {
+test('v0.42 rare cards climb a weight ladder and only join after the 7th draw', () => {
   const game = loadGame(42);
   const rareWeights = () => Array.from(game.buildPool().filter(c => c.tag.includes('稀有')), c => [c.ref,c.w]);
   game.G.rareDraws = 1;
   assert.deepEqual(rareWeights(), []);
-  game.G.rareDraws = 10;
+  game.G.rareDraws = 7;
   assert.deepEqual(rareWeights(), []);
-  game.G.rareDraws = 11;
+  /* v0.92：首现由第 11 次提前到第 8 次，步长 2→4，封顶 24→44 */
+  game.G.rareDraws = 8;
   /* v0.69：血海（稀有加血卡）已移除，稀有池剩四张 */
-  assert.deepEqual(rareWeights(), [['dmg',2],['lifesteal',2],['xp',2],['pierce',2]]);
-  game.G.rareDraws = 16;
-  assert.deepEqual(rareWeights(), [['dmg',12],['lifesteal',12],['xp',12],['pierce',12]]);
-  game.G.rareDraws = 22;
-  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  assert.deepEqual(rareWeights(), [['dmg',4],['lifesteal',4],['xp',4],['pierce',4]]);
+  game.G.rareDraws = 12;
+  assert.deepEqual(rareWeights(), [['dmg',20],['lifesteal',20],['xp',20],['pierce',20]]);
+  game.G.rareDraws = 18;
+  assert.deepEqual(rareWeights(), [['dmg',44],['lifesteal',44],['xp',44],['pierce',44]]);
   game.G.rareDraws = 80;
-  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  assert.deepEqual(rareWeights(), [['dmg',44],['lifesteal',44],['xp',44],['pierce',44]]);
   const killTwo = `
     G.player.hp = G.player.maxHp - 20;
     G.mods.lifesteal = 2;

@@ -261,32 +261,32 @@ const GameRules = (() => {
 
   function talismanStats(lv){
     return { cd: Math.max(0.50, 1.10 - 0.0446 * (lv - 1)),
-             dmg: 12 + 1.692 * (lv - 1),
+             dmg: 16 + 2.2 * (lv - 1),   /* v0.92：赤阳符上调（原 12 + 1.692） */
              count: 2 + Math.floor((lv - 1) / 3.25),
              blast: 50 + 3.6 * (lv - 1),
-             burn: 4 + 1.0 * (lv - 1),
+             burn: 5 + 1.25 * (lv - 1),   /* v0.92：灼烧同步上调（原 4 + 1.0） */
              spd: 900, spread: 0.02,
              color:'#FF9A4D', r: 6, life: 0.85 };
   }
 
   function frostStats(lv){
     return { cd: Math.max(0.26, 0.80 - 0.042 * (lv - 1)),   /* v0.73：出招频率再加快 */
-             dmg: 4.6 + 0.72 * (lv - 1),  /* v0.72：玄冰诀伤害再上调（原 3.4 + 0.5） */
+             dmg: 6.8 + 1.05 * (lv - 1),  /* v0.92：玄冰诀再上调（原 4.6 + 0.72） */
              chill: lv >= 8 ? 2 : 1,
-             count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
+             count: lv >= 11 ? 3 : (lv >= 6 ? 2 : 1),   /* v0.92：第二发 6 级、第三发 11 级提前 */
              veinLen: 240 + 17 * (lv - 1),
              spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
              color:'#8FD8FF', r: 6, life: 1.2 };
   }
 
   function thunderStats(lv){
-    return { cd: Math.max(0.6, 1.9 - 0.16 * (lv - 1)), dmg: 16 + 8 * (lv - 1), chain: 2 + lv, range: 560 };
+    return { cd: Math.max(0.6, 1.9 - 0.16 * (lv - 1)), dmg: 22 + 10.5 * (lv - 1), chain: 2 + lv, range: 560 };  /* v0.92：紫雷诀单体上调 */
   }
 
   function qiStats(lv){
     /* v0.64：罡气阵伤害上调（原 16 + 5/层） */
     /* v0.72：罡气阵范围与伤害同步上调（原 22 + 7 / 96 + 4） */
-    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 28 + 9 * (lv - 1), radius: 114 + 5.5 * (lv - 1) };
+    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 36 + 11.5 * (lv - 1), radius: 114 + 5.5 * (lv - 1) };  /* v0.92：罡气阵伤害上调 */
   }
 
   const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };

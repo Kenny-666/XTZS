@@ -164,7 +164,7 @@ export function createTrialSpells(state, damage, shot) {
                 progress[kind]=cooldowns[kind]>0 ? cooldowns[kind]/durations[kind] : 0;
                 if(cooldowns[kind]>0) continue;
                 const range=kind==='qi'?radius:kind==='thunder'?st.range:kind==='frost'?st.veinLen:kind==='talisman'?430:310;
-                const target=kind==='qi' ? enemies.find(enemy => !enemy.dead && !enemy.idle && Math.hypot(enemy.x-player.x,enemy.y-player.y) < range+enemy.r)
+                const target=kind==='qi' ? enemies.find(enemy => !enemy.dead && !enemy.idle && Math.hypot(enemy.x-player.x,enemy.y-player.y) < range)   /* v0.92：与网页版一致，阵内判定不含敌人半径 */
                     : kind==='sword' ? swordTarget(range) : near(player.x,player.y,range,null);
                 if(!target) continue;
                 cooldowns[kind]=durations[kind]=interval;
@@ -248,11 +248,12 @@ export function createTrialSpells(state, damage, shot) {
                     }
                     case 'qi':
                         mark(kind,player.x,player.y,radius,0.30);
-                        around(player.x,player.y,radius,enemy=>{
+                        /* v0.92：阵内判定不含敌人半径，与网页版 d2 < R2 对齐 */
+                        for(const enemy of enemies) if(!enemy.dead && Math.hypot(enemy.x-player.x,enemy.y-player.y) < radius){
                             const heavy=mod.full && ++qiHits%3===0;
                             if(heavy) mark(kind,player.x,player.y,radius*0.86,0.30);
                             damage(enemy,st.dmg*power*(heavy?2.2:1));
-                        });
+                        }
                         break;
                 }
             }
