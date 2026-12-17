@@ -3526,6 +3526,7 @@ function update(dt){
   dpsTick(dt);
   const p = G.player;
   G.time += dt; G.stageTime += dt; G.runT = (G.runT || 0) + dt;
+  if(!G.hordeQueue) G.hordeQueue = [];
   for(let i = G.hordeQueue.length - 1; i >= 0; i--){
     if(G.stageTime >= G.hordeQueue[i]){ G.hordeQueue.splice(i, 1); spawnZombie(); }
   }
@@ -6514,7 +6515,10 @@ function syncHud(dt){
     hudEl('xpRing').setAttribute('stroke-dasharray', (100.53 * xpPct).toFixed(2) + ' 100.53');
   }
   if(G.score !== HUD_STATE.score){ HUD_STATE.score = G.score; hudEl('scoreTxt').textContent = G.score; }
-  const lvTxt = cultName(p.level);
+  let lvTxt = cultName(p.level);
+  const sp = lvTxt.indexOf(' ');
+  if(sp > 0) lvTxt = lvTxt.slice(0, sp);
+  lvTxt = lvTxt.replace('·', '');
   if(lvTxt !== HUD_STATE.lv){
     HUD_STATE.lv = lvTxt;
     const chars = Array.from(lvTxt);
