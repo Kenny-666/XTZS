@@ -49,12 +49,19 @@ interface EndlessSummary {
     seed: number; school: School; wave: number; elders: number; seconds: number; kills: number;
     score: number; level: number; cause: string | null; node: string | null; frostSword: number; fireThunder: number;
 }
-interface Checkpoint { version: number; seed: number; school: School; stage: number }
+type Breakthroughs = Partial<Record<School, Partial<Record<5 | 8 | 11 | 14, string>>>>;
+interface Checkpoint {
+    version: 2; seed: number; school: School; stage: number;
+    player: Pick<ArenaState['player'], 'hp' | 'maxHp' | 'level' | 'xp' | 'xpNeed' | 'weapons'> & { swordLevel: number; breakthroughs: Breakthroughs };
+    taken: { dmg: number; cd: number; armor: number };
+    pendingLevels: number; score: number; kills: number; cardDraws: number;
+}
 export const readArenaCheckpoint = rules.readArenaCheckpoint as (raw: string | null) => Checkpoint | null;
 interface ArenaCombat {
     state: ArenaState;
     advance(seconds: number, x: number, y: number): void;
     resetClock(): void;
+    hasPendingBreakthrough(): boolean;
     openUpgrade(): boolean;
     chooseUpgrade(index: number): boolean;
     summary(): EndlessSummary | null;

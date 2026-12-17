@@ -257,6 +257,57 @@ test('campaign checkpoints isolate trial saves and preserve upgrades into the ne
     const trial=createArenaCombat(); trial.state.phase='clear'; assert.equal(trial.checkpoint(),null);
 });
 
+test('legacy checkpoints unlock earned breakthroughs; claims are free, ordered and persist', () => {
+    const initial=createArenaCombat(42,'sword','campaign');
+    initial.state.phase='clear';
+    const legacy=initial.checkpoint();
+    legacy.version=1;
+    delete legacy.player.breakthroughs;
+    Object.assign(legacy.player,{ swordLevel:14,weapons:{sword:14,qi:5} });
+    const migrated=readArenaCheckpoint(JSON.stringify(legacy));
+    assert.ok(migrated);
+    assert.deepEqual(migrated.player.breakthroughs,{});
+    const combat=createArenaCombat(42,'sword','campaign',migrated,'prologue');
+    const { state }=combat;
+    assert.equal(state.prologue,null);
+    state.pendingLevels=1;
+    assert.ok(combat.hasPendingBreakthrough());
+    assert.ok(combat.openUpgrade());
+    assert.deepEqual(state.offer.slice(0,2).map(c=>c.id),['sw_split','sw_trace']);
+    assert.ok(combat.chooseUpgrade(2));
+    assert.equal(state.pendingLevels,0);
+    assert.ok(combat.openUpgrade());
+    assert.equal(state.offer.length,2);
+    assert.ok(combat.chooseUpgrade(1));
+    assert.ok(combat.openUpgrade());
+    assert.deepEqual(state.offer.map(c=>c.id),['qi_eight','qi_fast']);
+    assert.ok(combat.chooseUpgrade(1));
+    for(const id of ['sw_all','sw_full','sw_dao']) {
+        assert.ok(combat.openUpgrade());
+        assert.deepEqual(state.offer.map(c=>c.id),[id]);
+        assert.ok(combat.chooseUpgrade(0));
+        assert.equal(state.pendingLevels,0);
+    }
+    assert.equal(combat.hasPendingBreakthrough(),false);
+    assert.equal(combat.openUpgrade(),false);
+    state.phase='clear';
+    const saved=readArenaCheckpoint(JSON.stringify(combat.checkpoint()));
+    assert.equal(saved.version,2);
+    const resumed=createArenaCombat(42,'sword','campaign',saved);
+    assert.deepEqual(resumed.state.player.breakthroughs,{ sword:{ 5:'sw_trace',8:'sw_all',11:'sw_full',14:'sw_dao' },qi:{ 5:'qi_fast' } });
+    assert.equal(resumed.openUpgrade(),false);
+    saved.player.breakthroughs.qi[8]='qi_shaz';
+    assert.equal(readArenaCheckpoint(JSON.stringify(saved)),null);
+    assert.equal(resumed.state.player.breakthroughs.qi[8],undefined);
+    delete saved.player.breakthroughs.qi[8];
+    saved.player.breakthroughs.sword[5]='qi_fast';
+    assert.equal(readArenaCheckpoint(JSON.stringify(saved)),null);
+
+    const opening=createArenaCombat(42,'sword','campaign',undefined,'prologue');
+    assert.equal(opening.hasPendingBreakthrough(),false);
+    assert.equal(opening.openUpgrade(),false);
+});
+
 test('campaign stage 63 spawns all six distinct elder casts and only the last defeat opens the altar', () => {
     const run=createArenaCombat(42,'sword','campaign'); run.state.phase='clear';
     const saved={ ...run.checkpoint(),stage:63 };

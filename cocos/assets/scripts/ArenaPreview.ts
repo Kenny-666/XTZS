@@ -226,7 +226,9 @@ export class ArenaPreview extends Component {
             : endless || state.phase === 'survive' ? [goal,state.notice].filter(Boolean).join(' · ') : state.notice;
         const progress = `气血 ${Math.ceil(state.player.hp)}/${state.player.maxHp} · 修为 ${state.player.level} 级 ${Math.floor(state.player.xp)}/${state.player.xpNeed} · 斩杀 ${state.kills}`;
         const cards = state.offer.map((card, i) => `${i + 1}. ${card.title}（${card.description}）`).join('\n');
-        const upgrade = state.pendingLevels && (state.phase === 'survive' || state.phase === 'elder') ? ` · E 选卡 ×${state.pendingLevels}` : '';
+        const hasBreakthrough = this.combat.hasPendingBreakthrough();
+        const upgrade = hasBreakthrough ? ` · E 突破 · 免费${state.pendingLevels ? `（升级 ×${state.pendingLevels}）` : ''}`
+            : !prologue && state.pendingLevels && (state.phase === 'survive' || state.phase === 'elder') ? ` · E 选卡 ×${state.pendingLevels}` : '';
         const synergy = state.trial.frostSword || state.trial.fireThunder ? ` · 霜剑 ${state.trial.frostSword} / 焚雷 ${state.trial.fireThunder}` : '';
         const summary = this.combat.summary();
         if (summary) {

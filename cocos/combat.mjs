@@ -1,5 +1,6 @@
 import rules from '../game-rules.js';
 import { createTrialSpells, schoolNames } from './spells.mjs';
+import { pendingBreakthrough, readBreakthroughs, schoolModifiers } from './breakthroughs.mjs';
 
 const config = { TILE:44, COLS:80, ROWS:62, stageQuotaBase:1000, stageQuotaMul:1.15, stageGrace:360 };
 const CAMPAIGN_END = 63;
@@ -67,7 +68,7 @@ export function readArenaCheckpoint(raw) {
         const save = JSON.parse(raw);
         const whole = (n,min,max) => Number.isSafeInteger(n) && n>=min && n<=max;
         const p = save?.player, t = save?.taken;
-        if(save?.version!==1 || !whole(save.seed,0,0xffffffff) || !Object.hasOwn(schoolNames,save.school) ||
+        if(![1,2].includes(save?.version) || !whole(save.seed,0,0xffffffff) || !Object.hasOwn(schoolNames,save.school) ||
             !whole(save.stage,2,CAMPAIGN_END) || !p || p.maxHp!==200 || !(p.hp>0 && p.hp<=200) || typeof p.hp!=='number' ||
             !whole(p.level,1,1000) || !whole(p.xp,0,10000000) || p.xpNeed!==(p.level===1?15:rules.xpNeedOf(p.level)) || p.xp>=p.xpNeed ||
             !p.weapons || !Object.hasOwn(p.weapons,save.school) ||
@@ -76,7 +77,9 @@ export function readArenaCheckpoint(raw) {
             !whole(save.pendingLevels,0,1000) || !whole(save.cardDraws,0,100000) ||
             !whole(save.kills,0,10000000) || !whole(save.score,0,1000000000)) return null;
         const { hp,maxHp,level,xp,xpNeed,swordLevel,weapons } = p;
-        return { version:1, seed:save.seed, school:save.school, stage:save.stage, player:{hp,maxHp,level,xp,xpNeed,swordLevel,weapons},
+        const breakthroughs = save.version===1 ? {} : readBreakthroughs(p.breakthroughs,weapons);
+        if(!breakthroughs) return null;
+        return { version:2, seed:save.seed, school:save.school, stage:save.stage, player:{hp,maxHp,level,xp,xpNeed,swordLevel,weapons,breakthroughs},
             taken:{ dmg:t.dmg,cd:t.cd,armor:t.armor }, pendingLevels:save.pendingLevels, cardDraws:save.cardDraws,kills:save.kills,score:save.score };
     } catch { return null; }
 }
@@ -98,9 +101,9 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     let cardDraws = checkpoint?.cardDraws || 0;
     for(let i=0;i<cardDraws;i++) draw();
     const cardsRandom = () => { cardDraws++; return draw(); };
-    const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0, level:1, xp:0, xpNeed:15, swordLevel:school === 'sword' ? 1 : 0, weapons:{ [school]:1 } };
+    const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0, breakthroughs:{}, level:1, xp:0, xpNeed:15, swordLevel:school === 'sword' ? 1 : 0, weapons:{ [school]:1 } };
     if(prologue) Object.assign(player,{ hp:300,maxHp:300,inv:1.2,swordLevel:8,weapons:{ sword:8 } });
-    if(checkpoint) Object.assign(player,checkpoint.player,{ weapons:{...checkpoint.player.weapons} });
+    if(checkpoint) Object.assign(player,checkpoint.player,{ weapons:{...checkpoint.player.weapons}, breakthroughs:readBreakthroughs(checkpoint.player.breakthroughs,checkpoint.player.weapons) ?? {} });
     if(endless) {
         const partner = TRIAL_PARTNER[school];
         if(partner) player.weapons[partner] = 1;
@@ -144,14 +147,20 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         state.enemies.push(entity);
         return entity;
     }
-    function shot(origin, angle, hostile) {
+    function shot(origin, angle, hostile, options = {}) {
         const sword = rules.swordStats(player.weapons.sword || 1);
+        const mod = schoolModifiers(player.breakthroughs,'sword');
         const mage = hostile && origin.type === 'mage';
         const speed = mage ? 235 : hostile ? 205 : sword.spd;
+        const homing = !hostile && !options.orbit && mod.full;
+        const damage = options.damage ?? sword.dmg*(options.orbit?0.9:0.88)*damageScale*mod.damage;
         state.projectiles.push({ x:origin.x,y:origin.y, vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
             life:mage ? 2.6 : hostile ? 7 : sword.life, radius:mage ? 5 : hostile ? 10 : sword.r,
-            damage:mage ? origin.damage : hostile ? 16*(prologue ? PROLOGUE_BOSS_DAMAGE : 1) : sword.dmg*0.88*damageScale, pierce:sword.pierce,
-            hostile, hits:[], source:mage ? '执剑弟子弹幕' : hostile ? '万剑归宗' : null });
+            damage:mage ? origin.damage : hostile ? 16*(prologue ? PROLOGUE_BOSS_DAMAGE : 1) : damage,
+            pierce:options.secondary ? 0 : sword.pierce+(mod.dao?2:0), hostile, hits:options.hits || [],
+            secondary:options.secondary, home:homing ? 8.8 : options.secondary || options.orbit ? 5.5 : 0,
+            turnLeft:homing ? Infinity : Math.PI*(options.orbit?1/3:1.1), lockRange:homing ? 600 : 320,
+            source:mage ? '执剑弟子弹幕' : hostile ? '万剑归宗' : null });
     }
     function startStory(kind) {
         prologue.story = { kind, index:0 };
@@ -163,8 +172,10 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         if((!environmental && player.inv > 0) || state.phase === 'dead' || state.phase === 'story') return;
         const scale = environmental || kind === 'rush'
             ? Math.min(2.4,1.02**((prologue ? CAMPAIGN_END : stage)-1))*Math.sqrt(Math.min(6,Math.max(0.4,player.maxHp/200))) : 1;
+        const qi = player.breakthroughs.qi;
+        const armor = armorScale*(qi?.[8]?0.8:1)*(qi?.[14]?0.85:1);
         // The opening horde cannot end the run before the elder encounter.
-        player.hp = Math.max(prologue && state.phase === 'survive' ? 1 : 0,player.hp - damage*scale*armorScale);
+        player.hp = Math.max(prologue && state.phase === 'survive' ? 1 : 0,player.hp - damage*scale*armor);
         if(!environmental) player.inv = endless || kind ? 0.70 : 0.6;
         if(!player.hp) {
             if(prologue) startStory('aftermath');
@@ -208,7 +219,11 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     function damageEnemy(target,amount) {
         if(target.dead) return;
         target.hp -= amount;
-        if(target.hp <= 0) { target.dead = true; rewardKill(target); }
+        if(target.hp <= 0) {
+            target.dead = true;
+            rewardKill(target);
+            spells.enemyKilled(target,damageScale);
+        }
     }
     function spawnAtRange(angle, radius, type) {
         const x = player.x+radius*Math.cos(angle), y = player.y+radius*Math.sin(angle);
@@ -455,7 +470,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 const dir = distance>330 ? 1 : distance<230 ? -1 : 0;
                 enemy.wob += dt*2.2;
                 const side = Math.sin(enemy.wob)*0.3;
-                const step = enemy.speed*dt*(enemy.chillFor>0 ? 0.62 : 1)/distance;
+                const step = enemy.speed*dt*spells.enemySpeedScale(enemy)/distance;
                 rules.moveEntity(config,grid,enemy,(dir*dx-side*dy)*step,(dir*dy+side*dx)*step,enemy.r);
                 enemy.shootCd -= dt;
                 if(enemy.shootCd<=0 && distance<430) {
@@ -479,7 +494,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 }
             } else {
                 const speed = enemy.elder ? (distance > 205 ? 82 : 0) : enemy.speed ?? 83;
-                const step = speed*dt*(enemy.chillFor > 0 ? 0.62 : 1)/distance;
+                const step = speed*dt*spells.enemySpeedScale(enemy)/distance;
                 const side = enemy.type ? Math.sin(enemy.wob += dt*2.2)*0.25 : 0;
                 rules.moveEntity(config,grid,enemy,(dx-side*dy)*step,(dy+side*dx)*step,enemy.r);
                 enemy.cooldown -= dt;
@@ -530,6 +545,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         if(state.phase === 'dead') return;
         for(let i=state.projectiles.length-1;i>=0;i--) {
             const b = state.projectiles[i], x = b.x, y = b.y;
+            if(!b.hostile) spells.steerSword(b,dt);
             b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
             if(b.life <= 0 || rules.isWallTile(config,grid,Math.floor(b.x/config.TILE),Math.floor(b.y/config.TILE))) {
                 state.projectiles.splice(i,1); continue;
@@ -541,6 +557,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 }
                 continue;
             }
+            spells.traceSword(b,x,y);
             for(const target of state.enemies) {
                 if(target.dead || b.hits.includes(target.id) || rules.segDist2(x,y,b.x,b.y,target.x,target.y) >= (b.radius+target.r)**2) continue;
                 b.hits.push(target.id);
@@ -558,8 +575,11 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             for(let i=state.enemies.length-1;i>=0;i--) if(state.enemies[i].dead) state.enemies.splice(i,1);
         }
     }
+    const eligibleForUpgrade = () => !prologue && ['survive','elder'].includes(state.phase);
+    const pendingBreak = () => eligibleForUpgrade() ? pendingBreakthrough(player.weapons,player.breakthroughs) : null;
     return {
         state,
+        hasPendingBreakthrough: () => !!pendingBreak(),
         advance(seconds,x,y) {
             if(state.offer.length || state.phase === 'story' || state.phase === 'path') return;
             const length = Math.max(1,Math.hypot(x,y));
@@ -586,7 +606,9 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             return createArenaCombat(seed,school,'campaign',undefined,'afterPrologue');
         },
         openUpgrade() {
-            if(prologue || !state.pendingLevels || state.offer.length || !['survive','elder'].includes(state.phase)) return false;
+            if(!eligibleForUpgrade() || state.offer.length) return false;
+            const breakthroughs = pendingBreak() ?? [];
+            if(!breakthroughs.length && !state.pendingLevels) return false;
             const upgrades = UPGRADES.filter(card => card.id === 'sword' ? player.swordLevel > 0 && player.swordLevel < card.cap : taken[card.id] < card.cap)
                 .map(card => ({ ...card, w:card.weight }));
             for(const [id,title] of Object.entries(schoolNames)){
@@ -594,7 +616,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 const level = player.weapons[id] || 0;
                 if(level < 14) upgrades.push({ id, title:level ? title + '精进' : '新修 · ' + title, description:level ? '功法升一层' : '习得功法', w:level ? 130 : 60 });
             }
-            state.offer = rules.drawWeighted(upgrades,3,cardsRandom);
+            state.offer = [...breakthroughs,...(state.pendingLevels ? rules.drawWeighted(upgrades,3-breakthroughs.length,cardsRandom) : [])];
             if(!state.offer.length) return false;
             clock.reset();
             return true;
@@ -602,8 +624,12 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         chooseUpgrade(index) {
             if(!Number.isInteger(index)) return false;
             const card = state.offer[index];
-            if(!card) return false;
+            if(!card || (!card.school && !state.pendingLevels)) return false;
             state.offer = [];
+            if(card.school) {
+                (player.breakthroughs[card.school] ??= {})[card.level] = card.id;
+                return true;
+            }
             state.pendingLevels--;
             if(Object.hasOwn(schoolNames,card.id)) {
                 player.weapons[card.id] = (player.weapons[card.id] || 0)+1;
@@ -622,8 +648,9 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         },
         checkpoint() {
             if(!campaign || prologue || state.phase!=='clear' || stage>=CAMPAIGN_END) return null;
-            const { hp,maxHp,level,xp,xpNeed,swordLevel,weapons } = player;
-            return { version:1, seed, school, stage:stage+1, player:{ hp:Math.min(maxHp,hp+maxHp*0.4),maxHp,level,xp,xpNeed,swordLevel,weapons:{...weapons} },
+            const { hp,maxHp,level,xp,xpNeed,swordLevel,weapons,breakthroughs } = player;
+            return { version:2, seed, school, stage:stage+1, player:{ hp:Math.min(maxHp,hp+maxHp*0.4),maxHp,level,xp,xpNeed,swordLevel,weapons:{...weapons},
+                breakthroughs:readBreakthroughs(breakthroughs,weapons) },
                 taken:{...taken}, pendingLevels:state.pendingLevels, score:state.score, kills:state.kills, cardDraws };
         },
         resetClock() { clock.reset(); },
