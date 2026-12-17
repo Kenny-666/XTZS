@@ -420,7 +420,7 @@
 
   <g id="hudRoot">
     <!-- 左上：罗盘环（外环气血 / 内环修为 / 中心血量） -->
-    <g id="hpPlate" transform="translate(22,26)">
+    <g id="hpPlate" transform="translate(26,16)">
       <defs>
         <linearGradient id="hpRingGrad" x1="0.5" y1="0" x2="0.5" y2="1">
           <stop offset="0" stop-color="#FF9074"/><stop offset="0.45" stop-color="#D8452C"/><stop offset="1" stop-color="#9A2418"/>
@@ -437,6 +437,16 @@
         </filter>
       </defs>
 
+      <g id="lvBadge">
+        <text class="lv lvch" id="lvCh0" x="7" y="30" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh1" x="7" y="45" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh2" x="7" y="60" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh3" x="7" y="75" text-anchor="middle" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh4" x="7" y="90" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+        <text class="lv lvch" id="lvCh5" x="7" y="105" text-anchor="middle" display="none" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼</text>
+      </g>
+
+      <g id="hpRingWrap" transform="translate(22,0)">
       <circle cx="48" cy="48" r="42" fill="rgba(8,12,16,0.96)"/>
       <circle cx="48" cy="48" r="42" fill="none" stroke="#E8C46A" stroke-width="2.4"/>
       <circle cx="48" cy="48" r="38.4" fill="none" stroke="rgba(232,196,106,0.22)" stroke-width="1.1"/>
@@ -459,8 +469,8 @@
 
       <text id="hpTxt" x="48" y="53" text-anchor="middle" fill="#FFF0EA" font-size="13" font-weight="700"
         style="font-variant-numeric:tabular-nums;filter:drop-shadow(0 0 5px rgba(255,90,60,.55))">148</text>
+      </g>
 
-      <text class="lv" id="lvBadge" x="110" y="54" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));">炼气三层</text>
     </g>
 
     <!-- 长老血条：鎏金斜角框 + 裂纹能量条（F 的框 + G 的条） -->
@@ -6445,8 +6455,8 @@ function layoutHud(){
   const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
 
   // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
-  const hpScale = W >= 600 ? 1.12 : 1.02;
-  hudEl('hpPlate').setAttribute('transform', 'translate(20,18) scale(' + hpScale + ')');
+  const hpScale = W >= 600 ? 1.12 : 1.4;
+  hudEl('hpPlate').setAttribute('transform', 'translate(26,16) scale(' + hpScale + ')');
 
   // 积分面板钉右上
   const scoreX = W - 24 - 160;
@@ -6507,7 +6517,20 @@ function syncHud(dt){
   const lvTxt = cultName(p.level);
   if(lvTxt !== HUD_STATE.lv){
     HUD_STATE.lv = lvTxt;
-    hudEl('lvBadge').textContent = lvTxt;
+    const chars = Array.from(lvTxt);
+    const step = 15;
+    const y0 = 48 - (chars.length - 1) * step / 2 + 4.5;
+    for(let i = 0; i < 6; i++){
+      const n = hudEl('lvCh' + i);
+      if(!n) continue;
+      if(i < chars.length){
+        n.textContent = chars[i];
+        n.setAttribute('y', (y0 + i * step).toFixed(1));
+        n.setAttribute('display', 'inline');
+      } else {
+        n.setAttribute('display', 'none');
+      }
+    }
   }
   const dk2 = diffK();
   const secs = Math.floor(G.stageTime || 0);
