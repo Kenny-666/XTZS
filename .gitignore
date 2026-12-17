@@ -6,4 +6,5 @@ dist/
 /cocos/build/
 /cocos/profiles/
 /cocos/assets/scripts/shared.generated.js
+/cocos/assets/scripts/shared.generated.js.meta
 art/

@@ -1,4 +1,4 @@
-import rules from './shared.generated';
+import rules from './shared.generated.js';
 
 interface Weighted {
     id: string;

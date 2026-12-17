@@ -1,6 +1,6 @@
 # Android / TapTap release runbook
 
-**Status:** Preparation only. There is no validated Android build or release APK. Node regression tests do not validate Creator import, Android packaging, signing, or device behavior.
+**Status:** Cocos Creator 3.8.8 imported the project and built `web-mobile`; the exported game opened in a desktop browser. There is no validated Android build or release APK. The web build and Node regressions do not validate Android packaging, signing, or device behavior.
 
 ## 1. Prepare a Windows build host
 
