@@ -325,7 +325,7 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   trial.stageClear();
   trial.click('btnNextStage');
   assert.equal(trial.evalGame('currentStageGoal().seconds'), 360);
-  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 1150 只/);
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 850 只/);
 });
 
 test('boss grace triggers below quota and boss combat freezes XP entirely', () => {
@@ -490,7 +490,7 @@ test('seeded opening campaign settles through stage six and advances to the mixe
     assert.equal(boss.dead, true, label);
     assert.equal(G.boss, null, label);
     assert.equal(G.exitOn, true, label);
-    assert.equal(G.pendingLevels, upgradesBeforeBoss + 1, `${label}: boss awards one queued upgrade`);
+    assert.equal(G.pendingLevels, upgradesBeforeBoss, `${label}: v0.69 boss no longer awards a queued upgrade`);
     tick(60);
     assert.equal(G.state, 'playing', `${label}: boss death alone does not settle`);
 
@@ -629,7 +629,7 @@ test('each of four boss finishers awards once and allows extraction in all six s
       game.evalGame(finish);
       assert.equal(G.boss, null, label);
       assert.equal(G.score, 300, label);
-      assert.equal(G.pendingLevels, 1, label);
+      assert.equal(G.pendingLevels, 0, label);
       assert.equal(G.exitOn, true, label);
       game.G.finishedBoss = boss;
       game.evalGame('killBoss(G.finishedBoss)');
@@ -1243,13 +1243,13 @@ test('v0.33 mixed encounter applies separate skills and opens extraction only af
   assert.equal(G.boss, first);
   assert.equal(G.exitOn, false);
   assert.equal(game.getStageReport().bossDefeated, null);
-  assert.equal(G.pendingLevels, 1);
+  assert.equal(G.pendingLevels, 0);
   game.killBoss(second);
-  assert.equal(G.pendingLevels, 1);
+  assert.equal(G.pendingLevels, 0);
   game.killBoss(first);
   assert.equal(G.exitOn, true);
   assert.ok(game.getStageReport().bossDefeated >= game.getStageReport().bossActivated);
-  assert.equal(G.pendingLevels, 2);
+  assert.equal(G.pendingLevels, 0);
 });
 
 test('late roster sizes and quota tiers match the campaign boundaries', () => {
@@ -1332,14 +1332,14 @@ test('v0.42 rare cards climb a weight ladder and only join after the 10th draw',
   game.G.rareDraws = 10;
   assert.deepEqual(rareWeights(), []);
   game.G.rareDraws = 11;
-  /* v0.61：血海（hp3）加入稀有池，权重与其余稀有卡同档 */
-  assert.deepEqual(rareWeights(), [['dmg',2],['hp3',2],['lifesteal',2],['xp',2],['pierce',2]]);
+  /* v0.69：血海（稀有加血卡）已移除，稀有池剩四张 */
+  assert.deepEqual(rareWeights(), [['dmg',2],['lifesteal',2],['xp',2],['pierce',2]]);
   game.G.rareDraws = 16;
-  assert.deepEqual(rareWeights(), [['dmg',12],['hp3',12],['lifesteal',12],['xp',12],['pierce',12]]);
+  assert.deepEqual(rareWeights(), [['dmg',12],['lifesteal',12],['xp',12],['pierce',12]]);
   game.G.rareDraws = 22;
-  assert.deepEqual(rareWeights(), [['dmg',24],['hp3',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
   game.G.rareDraws = 80;
-  assert.deepEqual(rareWeights(), [['dmg',24],['hp3',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
   const killTwo = `
     G.player.hp = G.player.maxHp - 20;
     G.mods.lifesteal = 2;
@@ -1388,7 +1388,7 @@ test('Start opens the 20-stage campaign and uses its existing checkpoints', () =
     game.evalGame('openPathPick()');
     game.click('pathCards',0);
     assert.equal(game.CFG.stageCount,20);
-    assert.deepEqual({ ...game.evalGame('currentStageGoal()') },{ quota:1000,seconds:360 });
+    assert.deepEqual({ ...game.evalGame('currentStageGoal()') },{ quota:700,seconds:360 });
     assert.equal(Object.keys(game.G.player.weapons).length,1);
     assert.ok(!game.G.swordTrial);
     game.stageClear();
@@ -1663,7 +1663,7 @@ test(swordTrialRun ? 'sword trial with natural combat' : `${campaignVariant} ${e
   console.log('Campaign (stage, seconds, level):', JSON.stringify(clears));
 });
 
-test('v0.68 prologue starts at full sword mastery and stage-end talk plays through', () => {
+test('v0.69 prologue starts at full sword mastery and the stage talk fires when the elders arrive', () => {
   const pro = loadGame(42);
   pro.evalGame('startPrologue()');
   assert.equal(pro.evalGame('G.player.weapons.sword'), 14);
@@ -1675,12 +1675,19 @@ test('v0.68 prologue starts at full sword mastery and stage-end talk plays throu
   game.G.stage = 7;
   game.startStage();
   game.G.stageKills = 99999;
-  game.spawnBoss();
+  game.evalGame('G.state = "playing"');
+  game.update(0);
+  /* v0.69：长老一降临就进对白，而不是等打完 */
+  assert.equal(game.G.bossSpawned, true);
   assert.equal(game.G.bosses.length, 2);
-  for (const boss of game.G.bosses.slice()) game.killBoss(boss);
   assert.equal(game.G.state, 'story');
   assert.ok(game.G.story && game.G.story.list.length >= 2);
   game.evalGame('for(let k=0;k<80 && G.story;k++) storyAdvance()');
   assert.equal(game.G.story, null);
   assert.notEqual(game.G.state, 'story');
+
+  for (const boss of game.G.bosses.slice()) game.killBoss(boss);
+  assert.equal(game.G.exitOn, true);
+  assert.equal(game.G.story, null, '打完不再播第二遍');
+  assert.equal(game.G.pendingLevels, 0, '长老被斩不再白送升级卡');
 });

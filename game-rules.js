@@ -78,7 +78,10 @@ const GameRules = (() => {
     /* v0.38.4：整套配额曲线回滚到 v0.37.1 原版（用户要求难度回到那一版） */
     /* v0.38.5：配额回到 v0.37 那版的指数式——7 关起 1400 × 1.08^(n-7)，17 关到达 3000 封顶并保持到 63 关。
        之前的 1100/950/800/650/500 阶梯是 v0.37.1 合并 Kenny 改动时被换掉的，不是原设计。 */
-    const quota = stage <= 6 ? Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1))
+    /* v0.69：前三关功法没成型、清怪慢，先把门槛压低；第 4 关起沿用原曲线，后期照旧堆量 */
+    const EARLY_QUOTA = [700, 850, 1050];
+    const quota = stage <= 3 ? EARLY_QUOTA[stage - 1]
+      : stage <= 6 ? Math.round(config.stageQuotaBase * Math.pow(config.stageQuotaMul, stage - 1))
       : Math.min(3000, Math.round(1400 * Math.pow(1.08, stage - 7)));
     return { quota: timed ? null : quota, seconds: timed ? 105 : config.stageGrace };
   }
