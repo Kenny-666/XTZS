@@ -1927,8 +1927,8 @@ const PASSIVES = [
     apply:function(){ G.player.maxHp += 100; healPlayer(100); } },
   { id:'hp3',    name:'血海',     max:2, rare:true, desc:'气血上限 +100 并回复 100',
     apply:function(){ G.player.maxHp += 100; healPlayer(100); } },
-  /* v0.59：血食改为每层 +0.2 点/击杀，5 层封顶 1.0 点/击杀 */
-  { id:'lifesteal', name:'血食', max:5, rare:true, desc:'每次击杀回气血 0.2，每层 +0.2', apply:function(){ G.mods.lifesteal += 0.2; } },
+  /* v0.63：血食每层 +0.5 点/击杀，5 层封顶 2.5 点/击杀（每秒 2 点上限保留） */
+  { id:'lifesteal', name:'血食', max:5, rare:true, desc:'每次击杀回气血 0.5，每层 +0.5', apply:function(){ G.mods.lifesteal += 0.5; } },
   { id:'xp',     name:'悟性',     max:5, rare:true, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
   { id:'regen',  name:'回春诀',   max:6, desc:'每秒回气血 0.7', apply:function(){ G.mods.regen += 0.7; } },
   { id:'armor',  name:'护体罡气', max:6, desc:'受伤 -12%', apply:function(){ G.mods.armor *= 0.88; } },
