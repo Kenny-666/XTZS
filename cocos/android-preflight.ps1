@@ -45,7 +45,7 @@ $bundlePath = Join-Path $PSScriptRoot 'assets/scripts/shared.generated.js'
 Test-File 'Generated gameplay module (npm run build:cocos-shared)' $PSScriptRoot 'assets/scripts/shared.generated.js'
 if (Test-Path -LiteralPath $bundlePath -PathType Leaf) {
     $bundleTime = (Get-Item -LiteralPath $bundlePath).LastWriteTimeUtc
-    $inputs = @('shared-entry.mjs', 'combat.mjs', 'spells.mjs', 'breakthroughs.mjs', '..\game-rules.js', '..\actor-motion.js')
+    $inputs = @('shared-entry.mjs', 'combat.mjs', 'spells.mjs', 'breakthroughs.mjs', 'campaign-director.mjs', '..\game-rules.js', '..\actor-motion.js')
     $newer = $inputs | Where-Object { (Get-Item -LiteralPath (Join-Path $PSScriptRoot $_)).LastWriteTimeUtc -gt $bundleTime }
     if ($newer) {
         Write-Host 'MISS  Stale gameplay module; run npm run build:cocos-shared'

@@ -8,6 +8,7 @@ const schoolColors: Record<School, Color> = {
     thunder:new Color(196,181,253), qi:new Color(240,166,255),
 };
 import { ActorSprites } from './ActorSprites';
+import { StoryPortraits } from './StoryPortraits';
 
 const { ccclass, property } = _decorator;
 const hostile = new Color(255, 170, 105), enemyColor = new Color(103, 179, 148);
@@ -29,6 +30,10 @@ export class ArenaPreview extends Component {
     @property(Label)
     status: Label | null = null;
     storyButton: Node | null = null;
+    private portraits: StoryPortraits | null = null;
+    private storyText = '';
+    private storyElapsed = 0;
+    private storyRevealed = false;
 
     private tracker = actorMotion.createTracker();
     private lastStatus = '';
@@ -45,7 +50,7 @@ export class ArenaPreview extends Component {
     private facingX = 0;
     private facingY = 1;
 
-    onDestroy(): void { this.actors?.dispose(); }
+    onDestroy(): void { this.actors?.dispose(); this.portraits?.dispose(); }
 
     onEnable(): void {
         this.graphics = this.getComponent(Graphics) || this.addComponent(Graphics);
@@ -120,7 +125,16 @@ export class ArenaPreview extends Component {
     private startingSchool: School = 'sword';
 
     advanceStory(): void {
-        if (!this.paused && this.combat.advanceStory()) this.resetInput();
+        const line = this.combat.storyLine();
+        if (this.paused || !line) return;
+        if (!this.storyRevealed && this.storyElapsed * 30 < line.text.length) {
+            this.storyRevealed = true;
+            return;
+        }
+        if (this.combat.advanceStory()) {
+            this.storyText = '';
+            this.resetInput();
+        }
     }
 
     selectSchool(school: School): void {
@@ -238,7 +252,14 @@ export class ArenaPreview extends Component {
         } else if (this.paused) {
             this.setStatus(`${context} · 已暂停，点「暂停／继续」返回游戏`);
         } else if (story) {
-            this.setStatus(`${context}${story.speaker ? ` · ${story.speaker}` : ''}\n${story.text}`);
+            if (this.storyText !== story.text) {
+                this.storyText = story.text;
+                this.storyElapsed = 0;
+                this.storyRevealed = false;
+            }
+            this.storyElapsed += Math.min(dt, 0.1);
+            const dialogue = this.storyRevealed ? story.text : story.text.slice(0, Math.floor(this.storyElapsed * 30));
+            this.setStatus(`${context}${story.speaker ? ` · ${story.speaker}` : ''}\n${dialogue}`);
         } else if (state.phase === 'path') {
             this.setStatus(`${context} · 武功尽废，重新择道\n点下方「剑／火／冰／雷／罡」进入第一关`);
         } else if (cards) {
@@ -257,6 +278,10 @@ export class ArenaPreview extends Component {
             } catch { /* Storage may be unavailable; the current play session remains usable. */ }
         }
         this.paint();
+        const ui = this.getComponent(UITransform);
+        if (story && ui && !this.portraits) this.portraits = new StoryPortraits(this.node);
+        if (ui) this.portraits?.show(story?.speaker ?? null, ui.width, ui.height);
+        if (!story) this.storyText = '';
     }
 
     private paint(): void {

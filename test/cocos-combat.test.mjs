@@ -341,6 +341,41 @@ function startCampaignElder(stage) {
     return { combat, s, elder:s.enemies.find(enemy=>enemy.elder) };
 }
 
+test('native campaign fills legal seeded spawn positions and reserves room for all elders without culling', () => {
+    function populate() {
+        const initial=createArenaCombat(42,'sword','campaign');
+        initial.state.phase='clear';
+        const combat=createArenaCombat(42,'sword','campaign',{ ...initial.checkpoint(),stage:63 });
+        const { state:s }=combat;
+        Object.assign(s.player,s.altar,{ inv:1000,weapons:{} });
+        step(combat,1);
+        const first=s.enemies[0];
+        const distance=Math.hypot(first.x-s.player.x,first.y-s.player.y);
+        assert.ok(distance>480 && distance<=680);
+        step(combat,3600);
+        assert.equal(s.enemies.length,194);
+        assert.ok(new Set(s.enemies.map(e=>e.type)).size>=3);
+        assert.ok(s.enemies.every(e=>!rules.circleHitsWall(s.config,s.grid,e.x,e.y,e.r)));
+        return combat;
+    }
+    const combat=populate(), s=combat.state;
+    assert.deepEqual(s.enemies,populate().state.enemies);
+    const pursuers=s.enemies.slice();
+    s.stageKills=s.goal.quota;
+    step(combat,1);
+    const elders=s.enemies.filter(e=>e.elder);
+    assert.equal(elders.length,6);
+    assert.deepEqual(s.enemies.filter(e=>!e.elder),pursuers);
+    s.enemies.splice(0,pursuers.length);
+    step(combat,60);
+    assert.ok(s.enemies.length>elders.length);
+    for(const elder of elders) elder.dead=true;
+    step(combat,1);
+    assert.equal(s.phase,'exit');
+    step(combat,30);
+    assert.equal(s.enemies.length,0);
+});
+
 test('campaign Sword Rain unlocks strictly below 75%, then alternates with the phase-two volley', () => {
     const { combat,s,elder }=startCampaignElder(1);
     elder.hp=elder.maxHp*0.75;

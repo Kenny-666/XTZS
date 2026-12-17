@@ -1,6 +1,7 @@
 import rules from '../game-rules.js';
 import { createTrialSpells, schoolNames } from './spells.mjs';
 import { pendingBreakthrough, readBreakthroughs, schoolModifiers } from './breakthroughs.mjs';
+import { campaignEnemyCap, createCampaignDirector } from './campaign-director.mjs';
 
 const config = { TILE:44, COLS:80, ROWS:62, stageQuotaBase:1000, stageQuotaMul:1.15, stageGrace:360 };
 const CAMPAIGN_END = 63;
@@ -130,16 +131,36 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     const progress = () => Math.min(1,state.time/TRIAL_TIME);
     const waveStrength = () => 1 + (endless.wave-1)*0.28;
     const enemyCap = () => Math.min(100,20+endless.wave*8) - (bosses.length ? 0 : 1);
+    const campaignRandom = campaign && !prologue ? rules.randomStream(seed,'director:' + map) : null;
+    const director = campaignRandom && createCampaignDirector(stage,roster.length,campaignRandom);
+    const campaignProgress = () => Math.min(1,state.stageKills/goal.quota);
+    const campaignField = {
+        get time() { return state.time; },
+        get progress() { return campaignProgress(); },
+        get elder() { return state.phase === 'elder'; },
+        get count() { return state.enemies.length; },
+        fieldHp: () => state.enemies.reduce((hp,enemy)=>hp+(!enemy.elder && !enemy.dead ? Math.max(0,enemy.hp) : 0),0),
+        spawn: (angle,radius,type) => spawnAtRange(angle,radius,type)?.maxHp,
+        announce: notice => { state.notice = notice; },
+    };
 
     function spawn(x, y, elder = false, sect = 0, type = 'walker') {
-        const def = (endless || prologue) && !elder ? PURSUERS[type] : null;
+        const def = (endless || prologue || director) && !elder ? PURSUERS[type] : null;
         const r = elder ? 34 : def?.r ?? 14;
-        const cap = prologue ? PROLOGUE_CAP : endless ? enemyCap() + (elder && !bosses.length ? 1 : 0) : ACTIVE_CAP;
+        const cap = prologue ? PROLOGUE_CAP : endless ? enemyCap() + (elder && !bosses.length ? 1 : 0)
+            : director ? campaignEnemyCap(stage,campaignProgress(),state.phase === 'elder',elder ? 0 : roster.length) : ACTIVE_CAP;
         if(state.enemies.length >= cap || rules.circleHitsWall(config,grid,x,y,r)) return;
+        // Keep native campaign balance bounded rather than importing the browser's exponential HP and damage scaling.
         const hp = elder ? prologue ? PROLOGUE_ELDER_HP : campaign ? Math.round(3000 * (1 + (Math.min(stage,45)-1)*0.4) / roster.length)
-            : Math.round(3000 * (1 + (endless?.elders || 0)*0.65)) : prologue ? def.hp*0.42 : def ? def.hp*(1+progress()*0.22)*0.85*waveStrength() : 30;
+            : Math.round(3000 * (1 + (endless?.elders || 0)*0.65)) : prologue ? def.hp*0.42
+            : director ? def.hp*(1+campaignProgress()*0.22)*(1+Math.min(12,stage-1)*0.32)
+            : def ? def.hp*(1+progress()*0.22)*0.85*waveStrength() : 30;
         const entity = { id:++id, x,y,r, hp,maxHp:hp, elder, sect, cooldown:elder ? 2.2 + (prologue ? sect*0.55 : 0) : 0, cast:null };
         if(prologue && def) Object.assign(entity,{ type,speed:def.speed,damage:3,wob:rng()*Math.PI*2 });
+        else if(director && def) Object.assign(entity,{
+            type, speed:def.speed*(1+campaignProgress()*0.13)*(0.94+campaignRandom()*0.12),
+            damage:def.damage*0.36, shootCd:1+campaignRandom(), wob:campaignRandom()*Math.PI*2,
+        });
         else if(def) Object.assign(entity,{
             type, speed:def.speed*(1+progress()*0.13)*(0.94+rng()*0.12), damage:def.damage*(1+(endless.wave-1)*0.10),
             xp:def.xp*0.85*4.6*(1+Math.max(0,waveStrength()-1.3)*0.6), shootCd:1+rng(), wob:rng()*Math.PI*2,
@@ -175,8 +196,12 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         const qi = player.breakthroughs.qi;
         const armor = armorScale*(qi?.[8]?0.8:1)*(qi?.[14]?0.85:1);
         // The opening horde cannot end the run before the elder encounter.
-        player.hp = Math.max(prologue && state.phase === 'survive' ? 1 : 0,player.hp - damage*scale*armor);
-        if(!environmental) player.inv = endless || kind ? 0.70 : 0.6;
+        const lost = damage*scale*armor;
+        player.hp = Math.max(prologue && state.phase === 'survive' ? 1 : 0,player.hp - lost);
+        if(!environmental) {
+            director?.recordHurt(lost,player.maxHp);
+            player.inv = endless || kind ? 0.70 : 0.6;
+        }
         if(!player.hp) {
             if(prologue) startStory('aftermath');
             else { state.phase = 'dead'; deathCause = cause; }
@@ -218,6 +243,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     }
     function damageEnemy(target,amount) {
         if(target.dead) return;
+        director?.recordHit(target.hp,amount,target.elder);
         target.hp -= amount;
         if(target.hp <= 0) {
             target.dead = true;
@@ -397,7 +423,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 if(prologue) {
                     state.enemies.length = 0; state.projectiles.length = 0; state.effects.length = 0;
                     Object.assign(player,{ x:altar.x,y:altar.y+72,inv:1.6 });
-                } else while(state.enemies.length > ACTIVE_CAP - roster.length) state.enemies.shift();
+                } else if(!director) while(state.enemies.length > ACTIVE_CAP - roster.length) state.enemies.shift();
                 for(const [i,sect] of roster.entries()){
                     const angle = (i / roster.length)*Math.PI*2 - (prologue ? Math.PI/2 : 0);
                     const spread = prologue ? 264 : roster.length > 1 ? 104 : 0;
@@ -413,7 +439,8 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         if(endless) spawnEndless(dt);
         else if(prologue) {
             if(state.phase === 'survive') updatePrologue(dt);
-        } else {
+        } else if(director) director.update(dt,campaignField);
+        else {
             spawnCd -= dt;
             if(spawnCd <= 0) {
                 const angle = rng()*Math.PI*2;
@@ -628,6 +655,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             state.offer = [];
             if(card.school) {
                 (player.breakthroughs[card.school] ??= {})[card.level] = card.id;
+                director?.onUpgrade();
                 return true;
             }
             state.pendingLevels--;
@@ -638,6 +666,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             if(card.id === 'dmg') damageScale *= 1.18;
             if(card.id === 'cd') cooldownScale *= 0.87;
             if(card.id === 'armor') armorScale *= 0.88;
+            director?.onUpgrade();
             return true;
         },
         summary() {
