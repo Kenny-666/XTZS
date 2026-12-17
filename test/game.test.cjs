@@ -925,7 +925,7 @@ test('frost vein keeps checking surviving targets after a fire chain removes ene
 test('upgrade preview reflects ice vein dao and fire seal fast-burn modifiers', () => {
   const game = loadGame(42);
   game.evalGame("G.player.br.dao.frost = 'ice_dao'; G.player.br.small.talisman = 'fu_burnfast'");
-  assert.match(game.evalGame("describeWeaponChange('frost', 13, 14)"), /冰脉单次命中.*间隔 0\.34 → 0\.32 秒/);
+  assert.match(game.evalGame("describeWeaponChange('frost', 13, 14)"), /冰脉单次命中.*间隔 0\.24 → 0\.21 秒/);
   assert.match(game.evalGame("describeWeaponChange('talisman', 7, 8)"), /伤 20\.4 → 21\.9.*间隔 0\.58 → 0\.55 秒/);
 });
 

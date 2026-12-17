@@ -270,7 +270,7 @@ const GameRules = (() => {
   }
 
   function frostStats(lv){
-    return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
+    return { cd: Math.max(0.26, 0.80 - 0.042 * (lv - 1)),   /* v0.73：出招频率再加快 */
              dmg: 4.6 + 0.72 * (lv - 1),  /* v0.72：玄冰诀伤害再上调（原 3.4 + 0.5） */
              chill: lv >= 8 ? 2 : 1,
              count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
