@@ -381,6 +381,25 @@
       <path d="M45 14 l3 -3 M46 22 l4 0 M44 30 l3 3" stroke="#F5DE9E" stroke-width="2.4" stroke-linecap="round"/>
 </symbol>
 
+<!-- 淬血（被动）：血滴 -->
+<symbol id="ic-blood" viewBox="0 0 52 52">
+  <path d="M26 4 C33 15 40 22 40 30 A14 14 0 0 1 12 30 C12 22 19 15 26 4 Z"
+        fill="#C8382A" stroke="#0A1013" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M26 4 C33 15 40 22 40 30 A14 14 0 0 1 12 30 C12 22 19 15 26 4 Z"
+        fill="none" stroke="#F5DE9E" stroke-width="1.2" opacity=".55"/>
+  <path d="M20 27 q0 -6 5 -10" stroke="#FFD9CF" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".85"/>
+  <path d="M44 16 l3 -2 M45 24 l4 0 M43 32 l3 2" stroke="#F5DE9E" stroke-width="2.2" stroke-linecap="round"/>
+</symbol>
+
+<!-- 血海（稀有被动）：脉环 -->
+<symbol id="ic-vital" viewBox="0 0 52 52">
+  <circle cx="26" cy="26" r="18" fill="none" stroke="#E8C46A" stroke-width="3" opacity=".85"/>
+  <circle cx="26" cy="26" r="18" fill="none" stroke="#C8382A" stroke-width="1.4" opacity=".8"/>
+  <path d="M8 26 h7 l3 -7 l4 14 l4 -11 l3 6 h15" fill="none" stroke="#FF9A7E" stroke-width="2.8"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="26" cy="26" r="23" fill="none" stroke="#F5DE9E" stroke-width="1.2" opacity=".4" stroke-dasharray="3 6"/>
+</symbol>
+
 <!-- 神识（被动） -->
 <symbol id="ic-sense" viewBox="0 0 52 52">
 <circle cx="26" cy="26" r="19" fill="none" stroke="#6AA8E8" stroke-width="2.6" opacity=".3"/>
@@ -1900,8 +1919,13 @@ const PASSIVES = [
   { id:'dmg',    name:'灵力精纯', max:8, rare:true, desc:'所有伤害 +18%', apply:function(){ G.mods.dmg *= 1.18; } },
   { id:'cd',     name:'丹田吐纳', max:8, desc:'出招间隔 -13%', apply:function(){ G.mods.cd *= 0.87; } },
   { id:'move',   name:'轻身术',   max:6, desc:'身法 +10%', apply:function(){ G.mods.move *= 1.10; } },
-  { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +25 并回复 25',
-    apply:function(){ G.player.maxHp += 25; healPlayer(25); } },
+  /* v0.61：加血卡拆三张，满层 200 → 1000 */
+  { id:'hp',     name:'炼体',     max:6, desc:'气血上限 +50 并回复 50',
+    apply:function(){ G.player.maxHp += 50; healPlayer(50); } },
+  { id:'hp2',    name:'淬血',     max:3, desc:'气血上限 +100 并回复 100',
+    apply:function(){ G.player.maxHp += 100; healPlayer(100); } },
+  { id:'hp3',    name:'血海',     max:2, rare:true, desc:'气血上限 +100 并回复 100',
+    apply:function(){ G.player.maxHp += 100; healPlayer(100); } },
   /* v0.59：血食改为每层 +0.2 点/击杀，5 层封顶 1.0 点/击杀 */
   { id:'lifesteal', name:'血食', max:5, rare:true, desc:'每次击杀回气血 0.2，每层 +0.2', apply:function(){ G.mods.lifesteal += 0.2; } },
   { id:'xp',     name:'悟性',     max:5, rare:true, desc:'修为获取 +22%', apply:function(){ G.mods.xp *= 1.22; } },
@@ -6305,7 +6329,7 @@ function checkFinal(){
 /* 功法/被动 → 图标 symbol 对照 */
 const ICON_OF = {
   sword:'ic-fly', talisman:'ic-fu', frost:'ic-ice', thunder:'ic-thunder', qi:'ic-burst',
-  dmg:'ic-pure', cd:'ic-breath', move:'ic-feather', hp:'ic-body', lifesteal:'ic-heal',
+  dmg:'ic-pure', cd:'ic-breath', move:'ic-feather', hp:'ic-body', hp2:'ic-blood', hp3:'ic-vital', lifesteal:'ic-heal',
   xp:'ic-insight', regen:'ic-heal', armor:'ic-shield', pierce:'ic-pierce',
   electrify:'ic-thunder', chain:'ic-thunder', boltpool:'ic-thunder',
   burnmul:'ic-fu', boom:'ic-fu', burntime:'ic-fu',

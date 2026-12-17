@@ -1329,13 +1329,14 @@ test('v0.42 rare cards climb a weight ladder and only join after the 10th draw',
   game.G.rareDraws = 10;
   assert.deepEqual(rareWeights(), []);
   game.G.rareDraws = 11;
-  assert.deepEqual(rareWeights(), [['dmg',2],['lifesteal',2],['xp',2],['pierce',2]]);
+  /* v0.61：血海（hp3）加入稀有池，权重与其余稀有卡同档 */
+  assert.deepEqual(rareWeights(), [['dmg',2],['hp3',2],['lifesteal',2],['xp',2],['pierce',2]]);
   game.G.rareDraws = 16;
-  assert.deepEqual(rareWeights(), [['dmg',12],['lifesteal',12],['xp',12],['pierce',12]]);
+  assert.deepEqual(rareWeights(), [['dmg',12],['hp3',12],['lifesteal',12],['xp',12],['pierce',12]]);
   game.G.rareDraws = 22;
-  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  assert.deepEqual(rareWeights(), [['dmg',24],['hp3',24],['lifesteal',24],['xp',24],['pierce',24]]);
   game.G.rareDraws = 80;
-  assert.deepEqual(rareWeights(), [['dmg',24],['lifesteal',24],['xp',24],['pierce',24]]);
+  assert.deepEqual(rareWeights(), [['dmg',24],['hp3',24],['lifesteal',24],['xp',24],['pierce',24]]);
   const killTwo = `
     G.player.hp = G.player.maxHp - 20;
     G.mods.lifesteal = 2;
