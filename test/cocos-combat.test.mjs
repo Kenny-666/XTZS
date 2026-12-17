@@ -268,7 +268,8 @@ test('campaign stage 63 spawns all six distinct elder casts and only the last de
     assert.equal(elders.length,6);
     for(const elder of elders) elder.cooldown=0;
     step(combat,1);
-    assert.deepEqual(elders.map(e=>e.cast.kind),['swordLanes','fireLine','frostFan','summon','poisonPool','bellRing']);
+    assert.deepEqual(elders.filter(e=>e.sect!==3).map(e=>e.cast.kind),['swordLanes','fireLine','frostFan','poisonPool','bellRing']);
+    assert.ok(['summon','boneSpikes'].includes(elders[3].cast.kind));
     for(const elder of elders.slice(0,-1)) elder.dead=true;
     step(combat,1); assert.equal(s.phase,'elder');
     elders.at(-1).dead=true;
@@ -352,6 +353,160 @@ test('campaign Triple Bell telegraphs three delayed annuli with a safe center an
     assert.equal(s.player.hp,s.player.maxHp-23);
 });
 
+
+function nextElderCast({ combat,s,elder }, previous = null) {
+    elder.lastCast=previous;
+    elder.cooldown=0;
+    step(combat,1);
+    return elder.cast;
+}
+
+const near = (actual,expected) => assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
+
+for(const [stage,base,kind,offset,angle,radius,delay,spacing,impact,terrain,reach,dot,interval] of [
+    [2,'fireLine','fireNova',104,0.8,62,0.72,0.1,22,'fire',1.30,8,0.55],
+    [5,'poisonPool','poisonRain',96,0.3,64,0.7,0.12,19,'poison',1.35,20,0.75],
+]) {
+    test(`campaign ${kind} filters wall tiles and leaves persistent ${terrain} with unshielded lingering ticks`, () => {
+        const run=startCampaignElder(stage), { combat,s,elder }=run;
+        elder.hp=elder.maxHp*0.75;
+        assert.equal(nextElderCast(run,base).kind,base);
+        step(combat,70);
+        elder.hp--;
+        const { x,y }=s.player;
+        const points=Array.from({length:5},(_,i)=>({ x:x+Math.cos(i*Math.PI*2/5+angle)*offset,
+            y:y+Math.sin(i*Math.PI*2/5+angle)*offset }));
+        const tileOf = p => Math.floor(p.y/s.config.TILE)*s.config.COLS+Math.floor(p.x/s.config.TILE);
+        s.grid[tileOf(points[4])]=0;
+        assert.equal(nextElderCast(run,base).kind,kind);
+        const pools=s.warnings.filter(w=>w.terrain);
+        assert.equal(pools.length,4);
+        for(const [i,area] of pools.entries()) {
+            assert.deepEqual([area.x,area.y,area.r,area.damage,area.duration,area.terrain],
+                [points[i].x,points[i].y,radius,impact,3.6,terrain]);
+            near(area.delay,delay+i*spacing);
+        }
+        if(terrain==='fire') {
+            const ring=s.warnings.at(-1);
+            assert.deepEqual([ring.x,ring.y,ring.inner,ring.r,ring.damage,ring.delay],[elder.x,elder.y,132,190,24,0.6]);
+        }
+        s.player.inv=10;
+        const hp=s.player.hp;
+        step(combat,Math.ceil(delay*60));
+        assert.equal(s.player.hp,hp);
+        const [pool]=s.hazards;
+        assert.deepEqual(pool,{ ...points[0],radius:radius*reach,type:terrain,life:3.6 });
+        Object.assign(s.player,{ x:pool.x+radius+1,y:pool.y });
+        const scaled=dot*1.02**(stage-1);
+        step(combat,1);
+        near(s.player.hp,hp-scaled);
+        Object.assign(s.player,{ x,y });
+        step(combat,interval*60);
+        near(s.player.hp,hp-2*scaled);
+        step(combat,4*60);
+        assert.equal(s.hazards.length,0);
+        assert.equal(nextElderCast(run,kind).kind,base);
+    });
+}
+
+test('campaign Frost Prison chills only annulus hits and slows and dulls steering even through immunity', () => {
+    const run=startCampaignElder(3), { combat,s,elder }=run;
+    elder.hp=elder.maxHp*0.75;
+    assert.equal(nextElderCast(run,'frostFan').kind,'frostFan');
+    step(combat,40);
+    s.projectiles.length=0;
+    elder.hp--;
+    assert.equal(nextElderCast(run,'frostFan').kind,'frostPrison');
+    const [first,second]=s.warnings;
+    assert.deepEqual([first.x,first.y,first.inner,first.r,first.delay,first.damage],
+        [s.player.x,s.player.y,74,152,0.92,24]);
+    assert.deepEqual([second.x,second.y,second.inner,second.r,second.delay,second.damage],
+        [first.x+(elder.x-first.x)*0.22,first.y+(elder.y-first.y)*0.22,74,152,1.26,22]);
+    step(combat,56);
+    const hp=s.player.hp;
+    step(combat,1,1);
+    near(s.player.x,first.x+250/60);
+    Object.assign(s.player,{ x:second.x+100,y:second.y,inv:10 });
+    step(combat,19);
+    assert.equal(s.player.hp,hp);
+    const x=s.player.x;
+    step(combat,1,1);
+    near(s.player.x-x,(1-Math.exp(-3.2/60))*150/60);
+    const stopped=s.player.x;
+    step(combat,1);
+    assert.equal(s.player.x,stopped);
+    step(combat,95);
+    step(combat,1,1);
+    near(s.player.x-stopped,250/60);
+});
+
+test('campaign Bone Spikes retargets at each burst including misses, with two or four spikes by phase', () => {
+    for(const [phase,count] of [[1,2],[2,4]]) {
+        const run=startCampaignElder(4), { combat,s,elder }=run;
+        if(phase===2) elder.hp=elder.maxHp*0.74;
+        let cast=nextElderCast(run,phase===1 ? 'summon' : 'boneSpikes');
+        s.player.inv=20;
+        for(let i=0;i<12 && cast.kind!=='boneSpikes';i++) {
+            s.warnings.length=0;
+            step(combat,100);
+            cast=nextElderCast(run,cast.kind);
+        }
+        assert.equal(cast.kind,'boneSpikes');
+        s.player.inv=0;
+        s.enemies.splice(0,s.enemies.length,elder);
+        elder.cooldown=100;
+        for(let n=count;n>0;n--) {
+            const [area]=s.warnings;
+            assert.deepEqual([area.kind,area.x,area.y,area.r,area.damage,area.chain.n,area.delay],
+                ['boneSpikes',s.player.x,s.player.y,48,17,n,n===count ? 0.5 : 0.42]);
+            if(n>1) s.player.x+=65;
+            step(combat,Math.ceil(area.delay*60));
+        }
+        assert.equal(s.warnings.length,0);
+        assert.equal(s.player.hp,s.player.maxHp-17);
+    }
+});
+
+test('campaign Soul Rush locks aim, hits once at charge speed, and respects walls', () => {
+    for(const wall of [false,true]) {
+        const run=startCampaignElder(4), { combat,s,elder }=run;
+        elder.hp=elder.maxHp*0.74;
+        Object.assign(s.player,{ x:s.altar.x+184,y:elder.y });
+        let previous='boneSpikes';
+        for(let i=0;i<12;i++) {
+            const cast=nextElderCast(run,previous);
+            if(cast.kind==='soulRush') break;
+            assert.notEqual(cast.kind,previous);
+            previous=cast.kind;
+            s.warnings.length=0;
+            step(combat,100);
+        }
+        assert.equal(elder.cast.kind,'soulRush');
+        assert.deepEqual([elder.cast.remaining,elder.cast.rush.dx,elder.cast.rush.dy],[0.62,1,0]);
+        const warnedRange=elder.cast.rush.range;
+        const startX=elder.x, startY=elder.y;
+        const { TILE,COLS }=s.config;
+        if(wall) s.grid[Math.floor(startY/TILE)*COLS+Math.floor((startX+85)/TILE)]=0;
+        s.player.y+=40;
+        step(combat,38);
+        assert.equal(elder.x,startX);
+        step(combat,1);
+        near(elder.x,startX+620/60);
+        const hp=s.player.hp;
+        let contact=false;
+        for(let i=0;i<31;i++) {
+            if(elder.rush?.hit) { s.player.inv=0; s.player.x=elder.x+18; contact=true; }
+            step(combat,1);
+        }
+        assert.equal(elder.y,startY);
+        assert.equal(elder.rush,null);
+        assert.equal(elder.cooldown,1);
+        assert.equal(contact,!wall);
+        near(s.player.hp,wall ? hp : hp-60*1.02**3);
+        if(wall) assert.ok(elder.x<startX+85);
+        else near(elder.x,startX+warnedRange);
+    }
+});
 
 test('endless waves scale pursuers and keep the reserved elder slot at the active cap', () => {
     const combat = createArenaCombat(42,'qi','endless'), s = combat.state;

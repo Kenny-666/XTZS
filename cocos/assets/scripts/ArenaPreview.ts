@@ -11,6 +11,11 @@ import { ActorSprites } from './ActorSprites';
 
 const { ccclass, property } = _decorator;
 const hostile = new Color(255, 170, 105), enemyColor = new Color(103, 179, 148);
+const warningColors = {
+    fireNova: new Color(255, 154, 77), frostPrison: new Color(191, 233, 255),
+    boneSpikes: new Color(242, 236, 221), poisonRain: new Color(167, 224, 122),
+};
+const hazardColors = { fire: new Color(255, 120, 62, 78), poison: new Color(138, 194, 79, 78) };
 const stone = new Color(49, 70, 76), mortar = new Color(37, 57, 65);
 const wall = new Color(20, 33, 44), altar = new Color(189, 224, 188);
 const cooldownInactive = new Color(69, 91, 98);
@@ -255,7 +260,7 @@ export class ArenaPreview extends Component {
     private paint(): void {
         const g = this.graphics, ui = this.getComponent(UITransform);
         if (!g || !ui) return;
-        const { config, grid, player, trial, time, enemies, projectiles, effects, warnings, endless } = this.combat.state;
+        const { config, grid, player, trial, time, enemies, projectiles, effects, warnings, hazards, endless } = this.combat.state;
         const { TILE: tile, COLS: cols, ROWS: rows } = config;
         const w = ui.width, h = ui.height;
         const cx = Math.max(0, Math.min(cols * tile - w, player.x - w / 2));
@@ -284,6 +289,17 @@ export class ArenaPreview extends Component {
                 g.stroke();
             }
         }
+        for (const area of hazards) {
+            g.fillColor = hazardColors[area.type];
+            g.circle(projectX(area.x),projectY(area.y),area.radius); g.fill();
+        }
+        for (const enemy of enemies) {
+            const rush = enemy.cast?.rush;
+            if (!rush) continue;
+            g.strokeColor = warningColors.boneSpikes; g.lineWidth = 3;
+            g.moveTo(projectX(enemy.x),projectY(enemy.y));
+            g.lineTo(projectX(enemy.x + rush.dx*rush.range),projectY(enemy.y + rush.dy*rush.range)); g.stroke();
+        }
         this.actors?.begin();
         for (const enemy of enemies) {
             const x = projectX(enemy.x), y = projectY(enemy.y);
@@ -308,7 +324,7 @@ export class ArenaPreview extends Component {
         }
         for (const area of warnings) {
             const x = projectX(area.x), y = projectY(area.y);
-            g.strokeColor = hostile; g.lineWidth = 2;
+            g.strokeColor = area.kind ? warningColors[area.kind] : hostile; g.lineWidth = 2;
             g.circle(x,y,area.r); g.stroke();
             if (area.inner) { g.circle(x,y,area.inner); g.stroke(); }
         }

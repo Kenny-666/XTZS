@@ -53,7 +53,8 @@ $userGradleProps = Join-Path $gradleHome 'gradle.properties'
 $signingPattern = '^\s*(?:systemProp\.org\.gradle\.project\.)?RELEASE_(STORE|KEY)_'
 if ((Select-String -LiteralPath $gradleProps -Pattern $signingPattern -Quiet) -or
     ((Test-Path -LiteralPath $userGradleProps) -and (Select-String -LiteralPath $userGradleProps -Pattern $signingPattern -Quiet)) -or
-    (Get-ChildItem Env: | Where-Object Name -Match '^ORG_GRADLE_PROJECT_RELEASE_(STORE|KEY)_')) {
+    (Get-ChildItem Env: | Where-Object Name -Match '^ORG_GRADLE_PROJECT_RELEASE_(STORE|KEY)_') -or
+    ((@($env:JAVA_TOOL_OPTIONS, $env:JDK_JAVA_OPTIONS, $env:_JAVA_OPTIONS, $env:JAVA_OPTS, $env:GRADLE_OPTS) -join ' ') -match '(?:org\.gradle\.project\.|-P)RELEASE_(STORE|KEY)_')) {
     throw 'Refusing to build an unsigned artifact with signing properties present.'
 }
 $appGradle = Join-Path $project 'native\engine\android\app\build.gradle'

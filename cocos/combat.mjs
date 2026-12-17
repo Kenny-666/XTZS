@@ -5,6 +5,16 @@ const config = { TILE:44, COLS:80, ROWS:62, stageQuotaBase:1000, stageQuotaMul:1
 const CAMPAIGN_END = 63;
 const ELDER_SKILLS = ['swordLanes','fireLine','frostFan','summon','poisonPool','bellRing'];
 const ELDER_NAMES = ['剑冢长老','赤霄真人','冰魄仙子','白骨尊者','毒叟','天音长老'];
+const CAMPAIGN_SPECIALS = {
+    fireLine:[['fireNova',2]], frostFan:[['frostPrison',2]],
+    summon:[['boneSpikes',1],['soulRush',2]], poisonPool:[['poisonRain',2]],
+};
+const SPECIAL_SOURCES = { fireNova:'地火喷涌', frostPrison:'千里冰封', boneSpikes:'万骨噬心', poisonRain:'腐毒瘴' };
+const RUSH_SPEED = 620, RUSH_DURATION = 0.52;
+const TERRAIN = {
+    fire:{ reach:1.30, linger:1.4, interval:0.55, damage:8, source:'地火灼烧' },
+    poison:{ reach:1.35, linger:2, interval:0.75, damage:20, source:'腐毒' },
+};
 const PROLOGUE_KILLS = 1000, PROLOGUE_CAP = 88;
 const PROLOGUE_WAVES = [
     { threshold:500, count:52, notice:'追兵合围 · 后路已断' },
@@ -101,7 +111,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     if(campaign) trial.nodes = [];
     const altar = { x:1782, y:1386 };
     const state = { config, grid, player, trial, altar, time:0, kills:0, hitstop:0,
-        enemies:[], projectiles:[], effects:[], warnings:[], phase:'survive',
+        enemies:[], projectiles:[], effects:[], warnings:[], hazards:[], phase:'survive',
         notice:prologue ? '剑修大成 · 屠尽千军' : endless ? '追兵不停 · 阵眼可选' : '', pendingLevels:checkpoint?.pendingLevels || 0,
         offer:[], score:checkpoint?.score || 0, stage, goal, roster, mode, stageKills:0, endless, prologue,
         subtitle:campaign && !checkpoint && entry === 'afterPrologue' ? '这一次，我会拿回属于我的一切' : null };
@@ -112,6 +122,8 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     let id = 0, spawnCd = 0, waveCd = 8, exitStay = 0, deathCause = null;
     const bosses = [];
     const spells = createTrialSpells(state, damageEnemy, shot);
+    const terrainStatus = { poison:{ remaining:0,tick:0 }, fire:{ remaining:0,tick:0 } };
+    let moveX = 0, moveY = 0, chill = 0;
     const progress = () => Math.min(1,state.time/TRIAL_TIME);
     const waveStrength = () => 1 + (endless.wave-1)*0.28;
     const enemyCap = () => Math.min(100,20+endless.wave*8) - (bosses.length ? 0 : 1);
@@ -146,11 +158,14 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         state.phase = 'story';
         clock.reset();
     }
-    function hurt(damage, cause) {
-        if(player.inv > 0 || state.phase === 'dead' || state.phase === 'story') return;
+    function hurt(damage, cause, kind) {
+        const environmental = kind === 'terrain';
+        if((!environmental && player.inv > 0) || state.phase === 'dead' || state.phase === 'story') return;
+        const scale = environmental || kind === 'rush'
+            ? Math.min(2.4,1.02**((prologue ? CAMPAIGN_END : stage)-1))*Math.sqrt(Math.min(6,Math.max(0.4,player.maxHp/200))) : 1;
         // The opening horde cannot end the run before the elder encounter.
-        player.hp = Math.max(prologue && state.phase === 'survive' ? 1 : 0,player.hp - damage*armorScale);
-        player.inv = endless ? 0.70 : 0.6;
+        player.hp = Math.max(prologue && state.phase === 'survive' ? 1 : 0,player.hp - damage*scale*armorScale);
+        if(!environmental) player.inv = endless || kind ? 0.70 : 0.6;
         if(!player.hp) {
             if(prologue) startStory('aftermath');
             else { state.phase = 'dead'; deathCause = cause; }
@@ -298,12 +313,61 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         for(let i=0;i<3;i++) state.warnings.push({ x:player.x,y:player.y,r:138+i*44,inner:40+i*44,
             delay:0.9+i*0.36,damage:23,source:'三叠惊魂钟' });
     }
+    function warnCampaignSpecial(kind, enemy, phase) {
+        const { x,y } = player;
+        const add = (x,y,r,delay,damage,extra) => {
+            const area = { x,y,r,delay,damage,kind,source:SPECIAL_SOURCES[kind],...extra };
+            if(area.terrain && rules.isWallTile(config,grid,Math.floor(x/config.TILE),Math.floor(y/config.TILE))) return;
+            state.warnings.push(area);
+        };
+        if(kind === 'fireNova' || kind === 'poisonRain') {
+            const fire = kind === 'fireNova', terrain = fire ? 'fire' : 'poison';
+            for(let i=0;i<5;i++) {
+                const angle = i*Math.PI*2/5 + (fire ? 0.8 : 0.3), offset = fire ? 104 : 96;
+                add(x+Math.cos(angle)*offset,y+Math.sin(angle)*offset,fire ? 62 : 64,
+                    fire ? 0.72+i*0.1 : 0.7+i*0.12,fire ? 22 : 19,{ terrain,duration:3.6 });
+            }
+            if(fire) add(enemy.x,enemy.y,190,0.6,24,{ inner:132 });
+        } else if(kind === 'frostPrison') {
+            add(x,y,152,0.92,24,{ inner:74,chill:true });
+            add(x+(enemy.x-x)*0.22,y+(enemy.y-y)*0.22,152,1.26,22,{ inner:74,chill:true });
+        } else if(kind === 'boneSpikes') {
+            add(x,y,48,0.5,17,{ chain:{ n:phase===2 ? 4 : 2,gap:0.42 } });
+        }
+    }
+    function updateTerrain(dt) {
+        for(let i=state.hazards.length-1;i>=0;i--) {
+            const area = state.hazards[i];
+            if((area.life -= dt)<=1e-9) { state.hazards.splice(i,1); continue; }
+            if((area.x-player.x)**2+(area.y-player.y)**2 < area.radius**2) {
+                terrainStatus[area.type].remaining = TERRAIN[area.type].linger;
+            }
+        }
+        for(const type of ['poison','fire']) {
+            const status = terrainStatus[type], def = TERRAIN[type];
+            if(status.remaining > 1e-9) {
+                status.remaining -= dt;
+                if((status.tick -= dt)<=1e-9) {
+                    status.tick = def.interval;
+                    hurt(def.damage,def.source,'terrain');
+                    if(state.phase === 'dead' || state.phase === 'story') return;
+                }
+            } else if(type === 'poison') status.tick = 0;
+        }
+        chill = Math.max(0,chill-dt);
+    }
     function tick(dt, dx, dy) {
         if(['dead','clear','story','path'].includes(state.phase)) return;
         state.time += dt;
         if(state.subtitle && state.time >= 6) state.subtitle = null;
         player.inv = Math.max(0,player.inv-dt);
-        rules.moveEntity(config,grid,player,dx*250*dt,dy*250*dt,player.r);
+        const chilled = campaign && chill > 1e-9 && state.phase !== 'exit';
+        if(chilled && (dx || dy)) {
+            const follow = 1-Math.exp(-3.2*dt);
+            moveX += (dx-moveX)*follow; moveY += (dy-moveY)*follow;
+        } else { moveX = dx; moveY = dy; }
+        const speed = chilled ? 150 : 250;
+        rules.moveEntity(config,grid,player,moveX*speed*dt,moveY*speed*dt,player.r);
         if(state.phase === 'exit') {
             exitStay = Math.hypot(player.x-altar.x,player.y-altar.y) < 72 ? exitStay+dt : 0;
             if(exitStay > 0.8) state.phase = 'clear';
@@ -342,17 +406,43 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 spawnCd = state.phase === 'elder' ? 2.2 : 0.85;
             }
         }
+        if(campaign) {
+            updateTerrain(dt);
+            if(state.phase === 'dead' || state.phase === 'story') return;
+        }
         for(let i=state.warnings.length-1;i>=0;i--) {
             const area = state.warnings[i];
-            if((area.delay -= dt)>0) continue;
+            if((area.delay -= dt)>(area.kind ? 1e-9 : 0)) continue;
             state.warnings.splice(i,1);
-            if(rules.areaHits(area,player.x,player.y)) hurt((area.damage ?? 20)*(prologue ? PROLOGUE_BOSS_DAMAGE : 1),area.source ?? '剑雨覆顶');
-            if(prologue && state.phase === 'story') return;
+            if(rules.areaHits(area,player.x,player.y)) {
+                const damage = area.damage ?? 20;
+                hurt(area.kind ? damage : damage*(prologue ? PROLOGUE_BOSS_DAMAGE : 1),
+                    area.source ?? '剑雨覆顶',area.kind ? 'special' : undefined);
+                if(area.chill) chill = Math.max(chill,1.6);
+            }
+            if(area.chain?.n > 1) state.warnings.push({ ...area,x:player.x,y:player.y,delay:area.chain.gap,
+                chain:{ ...area.chain,n:area.chain.n-1 } });
+            if(area.terrain) state.hazards.push({ x:area.x,y:area.y,radius:area.r*TERRAIN[area.terrain].reach,
+                type:area.terrain,life:area.duration });
+            if(state.phase === 'story' || (area.kind && state.phase === 'dead')) return;
         }
         if(state.phase === 'dead') return;
         spells.update(dt,damageScale,cooldownScale);
         for(const enemy of state.enemies) {
             if(enemy.dead || enemy.frozenFor > 0) continue;
+            if(enemy.rush) {
+                const rush = enemy.rush;
+                const travel = Math.min(dt,rush.remaining)*RUSH_SPEED;
+                rush.remaining -= dt;
+                rules.moveEntity(config,grid,enemy,rush.dx*travel,rush.dy*travel,enemy.r);
+                if(!rush.hit && (player.x-enemy.x)**2+(player.y-enemy.y)**2 < (enemy.r+player.r+12)**2) {
+                    rush.hit = true;
+                    hurt(60,ELDER_NAMES[enemy.sect]+' 的亡魂白骨冲','rush');
+                }
+                if(rush.remaining<=1e-9) { enemy.rush = null; enemy.cooldown = 1; }
+                if(state.phase === 'dead' || state.phase === 'story') return;
+                continue;
+            }
             const dx = player.x-enemy.x, dy = player.y-enemy.y, distance = Math.hypot(dx,dy) || 1;
             if((endless || prologue) && enemy.elder) {
                 enemy.attackCd = (enemy.attackCd || 0)-dt;
@@ -383,6 +473,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                             if(!rules.areaHits(area,player.x,player.y)) spawn(area.x,area.y);
                         } else if(rules.areaHits(area,player.x,player.y)) hurt(23*(prologue ? PROLOGUE_BOSS_DAMAGE : 1));
                     }
+                    if(enemy.cast.rush) enemy.rush = { ...enemy.cast.rush,remaining:RUSH_DURATION,hit:false };
                     enemy.cast = null;
                     enemy.releasedAt = state.time;
                 }
@@ -393,23 +484,42 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 rules.moveEntity(config,grid,enemy,(dx-side*dy)*step,(dy+side*dx)*step,enemy.r);
                 enemy.cooldown -= dt;
                 if(enemy.elder && enemy.cooldown<=0 && (endless || distance<550)) {
-                    enemy.sequence = (enemy.sequence || 0)+1;
-                    const direction = Math.atan2(dy,dx), phase = enemy.hp < enemy.maxHp * (endless || campaign ? 0.75 : 0.5) ? 2 : 1;
+                    const phase = enemy.hp < enemy.maxHp * (endless || campaign ? 0.75 : 0.5) ? 2 : 1;
                     const base = ELDER_SKILLS[enemy.sect];
                     const rain = phase===2 && (endless ? enemy.lastCast==='swordLanes' || (!enemy.lastCast && rng()<0.5)
                         : campaign && base==='swordLanes' && enemy.lastCast!=='swordRain');
                     const triple = campaign && phase===2 && base==='bellRing' && enemy.lastCast!=='bellTriple';
-                    const kind = rain ? 'swordRain' : triple ? 'bellTriple' : base;
+                    let kind = rain ? 'swordRain' : triple ? 'bellTriple' : base;
+                    enemy.cooldown = endless ? (phase===2 ? 2.4 : 3.3)*(0.9+rng()*0.25) : 3.3;
+                    if(campaign && CAMPAIGN_SPECIALS[base]) {
+                        const pool = [base,...CAMPAIGN_SPECIALS[base].filter(([,unlock])=>phase>=unlock).map(([skill])=>skill)];
+                        if(pool.length>1) {
+                            if(state.warnings.length>=16) { enemy.cooldown = 0.4; continue; }
+                            const squad = Math.max(1,bosses.filter(boss=>!boss.dead).length);
+                            enemy.cooldown = (phase===2 ? 2.4 : 3.3)*(0.9+rng()*0.25)*(1+0.34*(squad-1));
+                            const index = Math.floor(rng()*pool.length);
+                            kind = pool[index] === enemy.lastCast ? pool[(index+1)%pool.length] : pool[index];
+                        }
+                    }
+                    enemy.sequence = (enemy.sequence || 0)+1;
                     enemy.lastCast = kind;
+                    const direction = Math.atan2(dy,dx);
                     const gap = (!endless || kind==='swordLanes') && trial.chosen?.name === '破阵' && !trial.widened ? 2 : 1;
                     if(gap === 2) trial.widened = true;
                     const volley = kind === 'swordLanes' || kind === 'frostFan' ? rules.bossVolley(kind,direction,phase,enemy.sequence,gap) : [];
                     const source = kind === 'summon' ? enemy : player;
-                    const areas = volley.length || rain || triple ? [] : rules.bossAreas(kind,source.x,source.y,direction,phase);
+                    const special = Object.hasOwn(SPECIAL_SOURCES,kind);
+                    const areas = volley.length || rain || triple || special || kind === 'soulRush' ? [] : rules.bossAreas(kind,source.x,source.y,direction,phase);
                     if(rain) warnSwordRain();
                     if(triple) warnTripleBell();
-                    enemy.cast = { kind, remaining:rain || triple ? 0.55 : volley.length ? 0.65 : 1.15, volley, areas };
-                    enemy.cooldown = endless ? (phase===2 ? 2.4 : 3.3)*(0.9+rng()*0.25) : 3.3;
+                    if(special) warnCampaignSpecial(kind,enemy,phase);
+                    let rush;
+                    if(kind === 'soulRush') {
+                        const aim = Math.atan2(player.y-enemy.y,player.x-enemy.x);
+                        rush = { dx:Math.cos(aim),dy:Math.sin(aim),range:RUSH_SPEED*RUSH_DURATION };
+                    }
+                    enemy.cast = { kind, remaining:rush ? 0.62 : rain || triple || special ? 0.55 : volley.length ? 0.65 : 1.15,
+                        volley, areas, ...(rush && { rush }) };
                 } else if(!enemy.elder && enemy.cooldown<=0 && distance<enemy.r+player.r+(endless ? 2 : 0)) {
                     enemy.cooldown = 0.75;
                     hurt(enemy.damage ?? 8,'追兵近身攻击');
@@ -443,7 +553,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             if(prologue) { player.hp = 0; startStory('aftermath'); return; }
             state.phase = 'exit'; state.notice = '法阵已开 · 返回中央撤离';
             state.enemies.length = 0; state.projectiles.length = 0; state.effects.length = 0;
-            if(campaign) state.warnings.length = 0;
+            if(campaign) { state.warnings.length = 0; state.hazards.length = 0; }
         } else {
             for(let i=state.enemies.length-1;i>=0;i--) if(state.enemies[i].dead) state.enemies.splice(i,1);
         }

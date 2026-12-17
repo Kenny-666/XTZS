@@ -15,6 +15,8 @@ interface TrialNode extends WorldPoint {
 interface TrialState { nodes: TrialNode[]; chosen: TrialNode | null; frostSword: number; fireThunder: number }
 interface MotionPose { frame: number; flip: number; speed: number; moving: boolean }
 interface ElderCast { kind: string; remaining: number }
+type HazardType = 'fire' | 'poison';
+type SpecialWarning = 'fireNova' | 'frostPrison' | 'boneSpikes' | 'poisonRain';
 interface ArenaState {
     config: ArenaConfig;
     grid: Uint8Array;
@@ -33,11 +35,12 @@ interface ArenaState {
     prologue: { waves: number } | null;
     subtitle: string | null;
     notice: string;
-    enemies: (WorldPoint & { r: number; hp: number; maxHp: number; elder: boolean; type?: 'walker' | 'runner' | 'tank' | 'mage'; releasedAt?: number; cast: (ElderCast & { volley: number[]; areas: (WorldPoint & { r: number; inner?: number })[] }) | null })[];
+    enemies: (WorldPoint & { r: number; hp: number; maxHp: number; elder: boolean; type?: 'walker' | 'runner' | 'tank' | 'mage'; releasedAt?: number; cast: (ElderCast & { volley: number[]; areas: (WorldPoint & { r: number; inner?: number })[]; rush?: { dx: number; dy: number; range: number } }) | null })[];
     projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
     effects: (WorldPoint & { kind: School; radius: number; ttl: number; to?: WorldPoint })[];
     endless: { wave: number; elders: number; nextWaveAt: number; nextElder: number } | null;
-    warnings: (WorldPoint & { r: number; inner?: number; delay: number })[];
+    warnings: (WorldPoint & { r: number; inner?: number; delay: number; kind?: SpecialWarning })[];
+    hazards: (WorldPoint & { radius: number; type: HazardType })[];
 }
 
 export type School = 'sword' | 'talisman' | 'frost' | 'thunder' | 'qi';
