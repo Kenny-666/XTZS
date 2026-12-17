@@ -200,6 +200,7 @@
   .start-col .trial-note{display:block;font-size:11px;letter-spacing:0;color:#ADC3C7;}
   .btn.secondary.locked{opacity:.5;filter:grayscale(.4);}
   .btn.secondary.locked .trial-note{color:#E8B86A;}
+  .btn.ghost.locked{opacity:.45;filter:grayscale(.4);pointer-events:none;}
   #stage.compact .overlay.start{overflow-y:auto;align-items:safe center;}
   #stage.compact .start-col{min-width:min(208px,100%);}
   .st-copy{font-size:10px;letter-spacing:1px;color:#4E5F66;margin-top:16px;}
@@ -712,6 +713,9 @@
     <div class="h2" id="lvTitle">择一门功法</div>
     <div class="p-sub" id="lvSub">炼气一层 · 再进一阶</div>
     <div class="cards" id="cards"></div>
+    <div class="p-btns" id="rerollRow" hidden>
+      <button type="button" class="btn ghost" id="btnReroll">刷新卡组 · 剩 2</button>
+    </div>
     <div class="p-btns" id="batchControls" hidden>
       <button type="button" class="btn ghost" id="btnBatchUpgrade" aria-pressed="false">连续选择</button>
       <button type="button" class="btn ghost" id="btnSaveUpgrades">保留次数，返回战斗</button>
@@ -2109,6 +2113,8 @@ const MAIN_BOSS_HP = [900,5000,6000,8000,10000,11000,14000,15000,15000,18000,200
 
 /* v0.67：序章参数 */
 const PRO_KILLS = 1000;
+/* v0.71：开局自带的卡组刷新次数 */
+const REROLL_START = 2;
 let prologueMode = false;
 let pendingIntroSub = false;
 
@@ -2181,6 +2187,8 @@ function startRun(seed){
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
   G.cycle = 1;
   G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = []; G.rareDraws = 0;
+  /* v0.71：卡组刷新次数，开局 2 次，每斩杀一位长老 +1 */
+  G.rerolls = REROLL_START;
   G.zones = []; G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
   G.player = newPlayer();
   startStage();
@@ -2218,15 +2226,16 @@ function readCheckpoint(){
     if(data.stage > CFG.stageCount) data.stage = CFG.stageCount;
     if(!Number.isSafeInteger(data.rareDraws) || data.rareDraws < 0) data.rareDraws = 0;
     if(!Number.isInteger(data.cycle) || data.cycle < 1) data.cycle = 1;
+    if(!Number.isSafeInteger(data.rerolls) || data.rerolls < 0) data.rerolls = REROLL_START;
     return data;
   }catch(err){ return null; }
 }
 function saveCheckpoint(stage){
   if(stage > CFG.stageCount || !checkpointEnabled()) return;
-  const { seed, pickWeapon, cardDraws, rareDraws, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
+  const { seed, pickWeapon, cardDraws, rareDraws, rerolls, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
   const { hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } = G.player;
   try{
-    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, cycle: G.cycle || 1, seed, pickWeapon:pickWeapon || 'sword', cardDraws, rareDraws,
+    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, cycle: G.cycle || 1, seed, pickWeapon:pickWeapon || 'sword', cardDraws, rareDraws, rerolls,
       time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks,
       player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } }));
   }catch(err){ banner('浏览器无法保存进度 · 本局可继续'); }
@@ -2392,7 +2401,9 @@ function spawnBoss(){
   G.bossLevelMark = G.player ? G.player.level : 1;
   // 长老占名额。守关队列不会带进长老战。
   if(!G.endless && enforceEnemyCap()){
-    const room = Math.max(0, stageEnemyCap() - n);
+    /* v0.71：长老降临顺手清掉一批小兵，场上只留二十来只；序章要人海压死主角，不清 */
+    const cap = stageEnemyCap();
+    const room = Math.max(0, (G.prologue ? cap : Math.min(cap, 16 + n)) - n);
     while(G.zombies.length > room) G.zombies.shift();
     G.hordeQueue.length = 0;
   }
@@ -3519,7 +3530,8 @@ function stageEnemyCap(){
   if(firstStageTrial()) return trialEnemyCap();
   /* v0.34：前六关维持原样；第七关起同屏上限抬到 260，后期才割得动 */
   const st = G.stage || 1;
-  if(G.bossSpawned) return 70;
+  /* v0.71：长老战不再堆满屏小兵，给走位和看招式留空间；序章六长老仍需人海压死主角 */
+  if(G.bossSpawned) return G.prologue ? 70 : 30;
   if(st <= 6 || !maskoffBalanceTrial) return Math.min(200, 24 + st * 16 + Math.floor(progress() * 81));
   return Math.min(260, 130 + (st - 6) * 10 + Math.floor(progress() * 70));
 }
@@ -4355,7 +4367,7 @@ function updateSpawning(dt){
   const capZ = stageEnemyCap();
   let rate = Math.max(CFG.spawnMin * 0.55, sBase * grace / (1 + over * 0.55) / pressure);
   if(G.endless) rate = Math.max(0.32, 1.45 * grace / (1 + (G.endless.wave - 1) * 0.45));
-  else if(G.bossSpawned) rate = trial ? 2.2 : (spacedReinforcements ? 1.08 : 0.54);
+  else if(G.bossSpawned) rate = trial ? 2.2 : (G.prologue ? 0.54 : (spacedReinforcements ? 2.1 : 1.05));
   else if(trial) rate = Math.max(0.82, rate);
   G.spawnT -= dt;
   if(G.spawnT <= 0 && G.zombies.length < capZ){
@@ -4364,7 +4376,7 @@ function updateSpawning(dt){
     const gap = capZ - G.zombies.length;
     let burst = Math.max(1, Math.min(maskoffBalanceTrial && (G.stage || 1) > 6 ? 22 : 16, Math.ceil(gap / 4)));
     if(G.endless) burst = Math.min(burst, Math.min(10, 1 + G.endless.wave));
-    else if(G.bossSpawned) burst = Math.max(1, Math.min(G.prologue ? 14 : 5, burst));
+    else if(G.bossSpawned) burst = Math.max(1, Math.min(G.prologue ? 14 : 2, burst));
     if(tsec < 6) burst = 1;
     if(trial && !G.endless) burst = Math.min(burst, tsec < 30 || G.bossSpawned ? 2 : 4);
     for(let k = 0; k < burst; k++){
@@ -4850,10 +4862,12 @@ function killBoss(z){
   for(let i = 0; i < 3; i++) addParticles(z.x, z.y, 10, '#FFFFFF', 200 + i * 80, 3);
   /* v0.69：长老被斩不再白送升级卡，成长只靠小兵经验 */
   Sfx.level();
+  /* v0.71：每斩杀一位长老，卡组刷新 +1 */
+  G.rerolls = (G.rerolls || 0) + 1;
 
   /* v0.33：同场还有长老活着，法阵不开、小兵不撤 */
   if(remain.length){
-    banner('一位长老伏诛 · 尚余 ' + remain.length + ' 位');
+    banner('一位长老伏诛 · 尚余 ' + remain.length + ' 位 · 卡组刷新 +1');
     maybeOpenLevelUp();
     return;
   }
@@ -4863,7 +4877,7 @@ function killBoss(z){
     G.endless.elders++;
     G.endless.nextElder = Math.max(G.endless.nextElder + ENDLESS_ELDER_INTERVAL, G.stageTime + 30);
     G.gateOn = false;
-    banner('长老伏诛 · 追兵不退 · 继续生存');
+    banner('长老伏诛 · 追兵不退 · 卡组刷新 +1');
     maybeOpenLevelUp();
     return;
   }
@@ -4881,7 +4895,7 @@ function killBoss(z){
   /* v0.68：关底奖励——气血 +25 回满；第 10、20 关各多给一次自选升级 */
   if(G.player){ G.player.maxHp += 25; healPlayer(25); }
   if(G.stage === 10 || G.stage === 20) G.pendingLevels++;
-  banner('众长老伏诛 · 法阵开启 · 走进中央法阵过关');
+  banner('众长老伏诛 · 法阵开启 · 卡组刷新 +1 · 走进中央法阵过关');
   maybeOpenLevelUp();
 }
 
@@ -6561,6 +6575,18 @@ function syncBatchControls(){
   toggle.setAttribute('aria-pressed', String(batchUpgrades));
   toggle.textContent = batchUpgrades ? '连续选择：开' : '连续选择';
 }
+/* v0.71：刷新次数条——突破面板不显示（突破选项是固定的，刷了没意义） */
+function syncReroll(){
+  const row = document.getElementById('rerollRow');
+  const btn = document.getElementById('btnReroll');
+  if(!row || !btn) return;
+  const isBreak = pendingCards.some(function(c){ return c.kind === 'break'; });
+  const show = G.state === 'levelup' && levelSource !== 'breakOnly' && !isBreak;
+  row.hidden = !show;
+  const left = Math.max(0, G.rerolls || 0);
+  btn.textContent = '刷新卡组 · 剩 ' + left;
+  btn.classList.toggle('locked', left <= 0);
+}
 function openLevelUp(source){
   levelSource = source || 'battle';
   if(levelSource === 'battle' && parkedOffer){
@@ -6596,8 +6622,20 @@ function openLevelUp(source){
     return;
   }
   pendingCards = [];
-  const used = {};
   /* 同一张卡不连续两次出现，池子太薄时放开 */
+  dealCards();
+  G.lastPicks = pendingCards.map(function(c){ return c.id; });
+  renderCards();
+  syncBatchControls();
+  syncReroll();
+  showOverlay('levelOv');
+}
+
+/* v0.71：从卡池抽 4 张（含「至少一张功法」软保底）；刷新与首次开面板共用 */
+function dealCards(){
+  const pool = buildPool();
+  if(!pool.length){ pendingCards = []; return false; }
+  const used = {};
   const last = G.lastPicks || [];
   const fresh = pool.filter(function(c){ return c.kind !== 'pas' || last.indexOf(c.id) < 0; });
   const src = fresh.length >= 3 ? fresh : pool;
@@ -6618,10 +6656,24 @@ function openLevelUp(source){
       used[sp.id] = true;
     }
   }
+  return true;
+}
+
+/* v0.71：刷新卡组——消耗一次刷新次数，重抽，不动升级次数与稀有卡阶梯 */
+function rerollCards(){
+  if(G.state !== 'levelup' || levelSource === 'breakOnly') return;
+  if(pendingCards.some(function(c){ return c.kind === 'break'; })) return;
+  if((G.rerolls || 0) <= 0) return;
+  const before = G.rerolls;
+  G.rerolls--;
+  if(!dealCards()){
+    G.rerolls = before;
+    return;
+  }
   G.lastPicks = pendingCards.map(function(c){ return c.id; });
+  Sfx.level();
   renderCards();
-  syncBatchControls();
-  showOverlay('levelOv');
+  syncReroll();
 }
 
 /* ================= 突破面板 ================= */
@@ -6688,6 +6740,7 @@ function openBreakPick(bk){
   }
   renderCards();
   syncBatchControls();
+  syncReroll();
   showOverlay('levelOv');
 }
 
@@ -9820,6 +9873,7 @@ document.getElementById('btnResultHome').addEventListener('click', function(){
 document.getElementById('btnWinAgain').addEventListener('click', function(){ openPathPick(); });
 document.getElementById('btnNextStage').addEventListener('click', function(){ if(G.state === 'clear') nextStage(); });
 document.getElementById('btnStageAd').addEventListener('click', openStageReward);
+document.getElementById('btnReroll').addEventListener('click', rerollCards);
 document.getElementById('btnBatchUpgrade').addEventListener('click', function(){
   if(G.state !== 'levelup' || levelSource !== 'battle') return;
   batchUpgrades = !batchUpgrades;

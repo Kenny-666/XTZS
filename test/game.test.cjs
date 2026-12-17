@@ -1750,3 +1750,42 @@ test('v0.70 endless trial stays locked until one cycle is cleared', () => {
   game.click('btnSwordTrial');
   assert.equal(game.visible('pathOv'), true);
 });
+
+test('v0.71 rerolls start at two and redraw without spending a level', () => {
+  const game = loadGame();
+  const { G } = game;
+  assert.equal(G.rerolls, 2);
+  G.state = 'playing';
+  game.addXp(G.player.xpNeed);
+  game.evalGame('openUpgradeFromButton()');
+  assert.equal(G.state, 'levelup');
+  assert.equal(game.visible('rerollRow'), true);
+  assert.equal(G.pendingLevels, 0, '开面板时已扣掉这次升级');
+  const lvBefore = G.player.level;
+  game.click('btnReroll');
+  assert.equal(G.rerolls, 1, '刷新消耗一次');
+  assert.equal(G.player.level, lvBefore, '刷新不吃升级次数');
+  assert.equal(G.state, 'levelup');
+  assert.equal(game.cards().length, 4);
+  game.click('btnReroll');
+  assert.equal(G.rerolls, 0);
+  const before = game.cards().map(c => c.id).join(',');
+  game.click('btnReroll');
+  assert.equal(G.rerolls, 0, '用光了不再扣');
+  assert.equal(game.cards().map(c => c.id).join(','), before);
+});
+
+test('v0.71 each elder kill grants one reroll and elder fights thin out the mobs', () => {
+  const game = loadGame();
+  const { G } = game;
+  G.state = 'playing';
+  game.evalGame('spawnBoss()');
+  const boss = G.bosses[0] || G.boss;
+  assert.ok(boss);
+  const before = G.rerolls;
+  game.killBoss(boss);
+  assert.equal(G.rerolls, before + 1);
+
+  G.bossSpawned = true;
+  assert.equal(game.evalGame('stageEnemyCap()'), 30);
+});
