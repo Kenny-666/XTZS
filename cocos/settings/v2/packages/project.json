@@ -1,0 +1,11 @@
+{
+  "general": {
+    "designResolution": {
+      "width": 1280,
+      "height": 720,
+      "fitWidth": true,
+      "fitHeight": true
+    }
+  },
+  "__version__": "1.0.6"
+}

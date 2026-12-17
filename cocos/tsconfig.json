@@ -3,5 +3,7 @@
   "compilerOptions": {
     "strict": true,
     "allowJs": true
-  }
+  },
+  "include": ["assets/**/*.ts"],
+  "exclude": ["build", "library", "native", "node_modules"]
 }
