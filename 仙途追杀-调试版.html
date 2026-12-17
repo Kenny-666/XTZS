@@ -5423,7 +5423,7 @@ function drawStatBar(){
   ];
 
   const small = vw < 520;
-  const fs = small ? 9 : 10, padX = small ? 5 : 6, gap = small ? 5 : 7, h = small ? 14 : 15;
+  const fs = small ? 9 : 9, padX = small ? 4 : 5, gap = small ? 4 : 6, h = small ? 11 : 12;
   const maxW = vw - (small ? 28 : 60);
   ctx.save();
   ctx.font = '600 ' + fs + 'px system-ui, -apple-system, sans-serif';
@@ -5443,8 +5443,10 @@ function drawStatBar(){
   if(row.length) rows.push({ items: row, w: rowW - gap });
   if(rows.length > 2){ rows.length = 2; }
 
-  const rowH = h + 3, blockH = rows.length * rowH + 5;
-  const baseY = vh - (small ? 150 : 100), topY = baseY - blockH + 8 + h / 2;
+  const rowH = h + 4, blockH = rows.length * rowH + 5;
+  /* v0.50：横屏贴着屏幕底边，落在长老进度条下方；竖屏仍抬到暂停键上方 */
+  const baseY = small ? vh - 150 : vh - 6;
+  const topY = baseY - blockH + 8 + h / 2;
   const boxW = Math.max(...rows.map(r => r.w)) + 14;
   const x0 = (vw - boxW) / 2;
   /* 底板 */
