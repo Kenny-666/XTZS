@@ -3709,10 +3709,12 @@ function update(dt){
     /* v0.30：冰派不再发射冰弹，改为从脚下裂出冰脉 */
     if(id === 'frost'){
       p.cds[id] = schoolInterval('frost', veinCool(st));
+      skillCastMark('frost', p.cds[id]);
       castFrostVein(st);
       continue;
     }
     p.cds[id] = schoolInterval(id, st.cd);
+    skillCastMark(id, p.cds[id]);
     if(id === 'thunder') castChain(st);
     else fireBullets(id, st, target);
   }
@@ -4978,6 +4980,7 @@ function updateFu(st, dt){
     if(animatedActors) heroMotion.cast(p,'talisman',a,G.time);
     f.cd = schoolInterval('talisman', cdMax);
     f.flash = 1;
+    skillCastMark('talisman', f.cd);
     Sfx.shoot();
   }
 }
@@ -5638,6 +5641,7 @@ function drawStatBar(){
   const boxW = Math.max(...rows.map(r => r.w)) + 14;
   const x0 = (vw - boxW) / 2;
   /* 底板 */
+  STAT_TOP = baseY - blockH + 3;
   ctx.fillStyle = 'rgba(6,10,14,.44)';
   roundRectPath(x0, baseY - blockH + 3, boxW, blockH, 8); ctx.fill();
   ctx.strokeStyle = 'rgba(120,146,158,.18)'; ctx.lineWidth = 1;
@@ -5657,6 +5661,200 @@ function drawStatBar(){
       x += cell.w;
     }
   });
+  ctx.restore();
+}
+
+/* v0.66：技能栏（五个门派方图标 + 冷却转圈） */
+const SKILL_ORDER = ['sword','talisman','frost','thunder','qi'];
+let STAT_TOP = 0;
+
+function skillCastMark(id, cd){
+  const p = G.player;
+  if(!p) return;
+  if(!p.skillMax) p.skillMax = {};
+  if(!p.skillAt) p.skillAt = {};
+  p.skillMax[id] = Math.max(0.05, cd || 0);
+  p.skillAt[id] = G.time;
+}
+
+function skillIcon(g, id, R){
+  const c = (WDEF[id] && WDEF[id].color) || '#9FE8D8';
+  g.save();
+  g.strokeStyle = c;
+  g.fillStyle = hexA(c, 0.22);
+  g.lineWidth = Math.max(1.2, R * 0.10);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  if(id === 'sword'){
+    g.beginPath();
+    g.moveTo(0, -R * 0.95); g.lineTo(R * 0.26, -R * 0.40); g.lineTo(R * 0.26, R * 0.20);
+    g.lineTo(-R * 0.26, R * 0.20); g.lineTo(-R * 0.26, -R * 0.40);
+    g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(-R * 0.62, R * 0.22); g.lineTo(R * 0.62, R * 0.22); g.stroke();
+    g.beginPath(); g.moveTo(0, R * 0.24); g.lineTo(0, R * 0.78); g.stroke();
+  } else if(id === 'talisman'){
+    g.beginPath(); g.rect(-R * 0.44, -R * 0.74, R * 0.88, R * 1.48); g.fill(); g.stroke();
+    g.lineWidth = Math.max(1, R * 0.085);
+    g.beginPath();
+    g.moveTo(-R * 0.16, -R * 0.48); g.lineTo(R * 0.18, -R * 0.28);
+    g.lineTo(-R * 0.18, -R * 0.04); g.lineTo(R * 0.18, R * 0.18);
+    g.lineTo(-R * 0.14, R * 0.40); g.lineTo(R * 0.10, R * 0.58);
+    g.stroke();
+  } else if(id === 'frost'){
+    for(let i = 0; i < 3; i++){
+      const a = i * Math.PI / 3;
+      const ux = Math.cos(a), uy = Math.sin(a);
+      g.beginPath();
+      g.moveTo(-ux * R * 0.86, -uy * R * 0.86);
+      g.lineTo(ux * R * 0.86, uy * R * 0.86);
+      g.stroke();
+      /* 六端小枝 */
+      for(const d of [1, -1]){
+        const px = ux * R * 0.62 * d, py = uy * R * 0.62 * d;
+        g.beginPath();
+        g.moveTo(px, py);
+        g.lineTo(px + Math.cos(a + d * 0.9) * R * 0.26, py + Math.sin(a + d * 0.9) * R * 0.26);
+        g.moveTo(px, py);
+        g.lineTo(px + Math.cos(a - d * 0.9) * R * 0.26, py + Math.sin(a - d * 0.9) * R * 0.26);
+        g.stroke();
+      }
+    }
+  } else if(id === 'thunder'){
+    g.beginPath();
+    g.moveTo(R * 0.26, -R * 0.92); g.lineTo(-R * 0.40, R * 0.06); g.lineTo(R * 0.02, R * 0.06);
+    g.lineTo(-R * 0.20, R * 0.92); g.lineTo(R * 0.44, -R * 0.10); g.lineTo(R * 0.04, -R * 0.10);
+    g.closePath(); g.fill(); g.stroke();
+  } else {
+    g.beginPath(); g.arc(0, 0, R * 0.74, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.lineWidth = Math.max(1, R * 0.085);
+    g.beginPath(); g.arc(0, 0, R * 0.36, 0, Math.PI * 2); g.stroke();
+    for(let i = 0; i < 4; i++){
+      const a = i * Math.PI / 2 + Math.PI / 4;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * R * 0.36, Math.sin(a) * R * 0.36);
+      g.lineTo(Math.cos(a) * R * 0.74, Math.sin(a) * R * 0.74);
+      g.stroke();
+    }
+    g.beginPath(); g.arc(0, 0, R * 0.10, 0, Math.PI * 2); g.fill();
+  }
+  g.restore();
+}
+
+function drawSkillBar(){
+  if(G.state !== 'playing' || !G.player) return;
+  const p = G.player;
+  if(!p.weapons) return;
+  const small = vw < 520;
+  const S = small ? 30 : 38, GAP = small ? 6 : 8;
+  const totalW = S * 5 + GAP * 4;
+  const x0 = (vw - totalW) / 2;
+  const bottomY = (STAT_TOP || (vh - 46)) - 13;
+  const topY = bottomY - S;
+  ctx.save();
+  for(let i = 0; i < 5; i++){
+    const id = SKILL_ORDER[i];
+    const lv = p.weapons[id] || 0;
+    const cx = x0 + i * (S + GAP) + S / 2;
+    const cy = topY + S / 2;
+    const on = lv > 0;
+    const color = (WDEF[id] && WDEF[id].color) || '#9FE8D8';
+    const max = (p.skillMax && p.skillMax[id]) || 0;
+    const lastAt = (p.skillAt && p.skillAt[id]) || -9;
+    let remain = 0;
+    if(id === 'qi') remain = 0;
+    else if(id === 'talisman') remain = max > 0 ? Math.max(0, max - (G.time - lastAt)) : 0;
+    else remain = Math.max(0, p.cds[id] || 0);
+    const k = max > 0 ? Math.min(1, remain / max) : 0;
+    const justCast = G.time - lastAt < 0.22;
+    const readyK = k < 0.015 ? 1 : 0;
+    const pop = justCast ? 1 + 0.10 * (1 - (G.time - lastAt) / 0.22) : 1;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(pop, pop);
+    const half = S / 2;
+    /* 底板 */
+    roundRectPath(-half, -half, S, S, 7);
+    ctx.fillStyle = on ? 'rgba(9,14,18,.86)' : 'rgba(9,14,18,.55)';
+    ctx.fill();
+    /* 底纹：门派色微光 */
+    if(on){
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, half);
+      g.addColorStop(0, hexA(color, 0.24));
+      g.addColorStop(1, hexA(color, 0));
+      ctx.fillStyle = g;
+      roundRectPath(-half, -half, S, S, 7); ctx.fill();
+    }
+    /* 图标 */
+    ctx.globalAlpha = on ? 1 : 0.26;
+    skillIcon(ctx, id, S * 0.62);
+    ctx.globalAlpha = 1;
+    /* 冷却转圈：剩余部分压暗 + 前缘亮弧 */
+    if(on && k > 0.004){
+      const a0 = -Math.PI / 2;
+      const a1 = a0 + Math.PI * 2 * k;
+      ctx.save();
+      roundRectPath(-half, -half, S, S, 7); ctx.clip();
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.arc(0, 0, half * 1.5, a0, a1); ctx.closePath();
+      ctx.fillStyle = 'rgba(3,6,9,.68)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, half * 1.14, a1 - 0.04, a1 + 0.02);
+      ctx.strokeStyle = hexA(color, 0.85);
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+      /* 剩余秒数 */
+      if(small === false && remain > 0.05){
+        ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(240,248,252,.92)';
+        ctx.fillText(remain >= 1 ? Math.ceil(remain) : remain.toFixed(1), 0, 1);
+      }
+    }
+    /* 边框 */
+    roundRectPath(-half, -half, S, S, 7);
+    ctx.lineWidth = on ? 1.6 : 1;
+    ctx.strokeStyle = on ? hexA(color, readyK ? 0.95 : 0.45) : 'rgba(120,146,158,.28)';
+    ctx.stroke();
+    /* 顶部色条 */
+    if(on){
+      ctx.beginPath();
+      ctx.moveTo(-half + 6, -half + 1.2);
+      ctx.lineTo(half - 6, -half + 1.2);
+      ctx.strokeStyle = hexA(color, 0.85);
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    /* 罡派常驻：内圈缓慢旋转，暗示一直在跑 */
+    if(id === 'qi' && on){
+      const rot = reducedMotion ? 0.5 : G.time * 1.1;
+      ctx.save();
+      ctx.rotate(rot);
+      ctx.strokeStyle = hexA(color, 0.55);
+      ctx.lineWidth = 1.4;
+      for(let q = 0; q < 4; q++){
+        ctx.beginPath();
+        ctx.arc(0, 0, half * 0.72, q * Math.PI / 2, q * Math.PI / 2 + 0.42);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    /* 等级角标（右下小胶囊） */
+    if(on){
+      const bw = String(lv).length > 1 ? 15 : 11;
+      roundRectPath(half - bw - 1.5, half - 12, bw, 10.5, 3);
+      ctx.fillStyle = 'rgba(3,7,10,.82)';
+      ctx.fill();
+      ctx.font = '700 8px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = lv >= MAX_LV ? '#FFD98A' : 'rgba(226,238,246,.92)';
+      ctx.fillText(String(lv), half - bw / 2 - 1.5, half - 6.4);
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -7529,72 +7727,271 @@ function fjShadow(p, view, WW){
   ctx.restore();
 }
 
-/* ===== v0.64：升级金光、四派得道外显 ===== */
-const DAO_COLORS = ['#7CE7FF', '#FF9A4D', '#8FD8FF', '#C4B5FD'];   /* 剑 火 冰 雷 */
-function heroDaoComplete(){
-  const w = G.player && G.player.weapons;
-  if(!w) return false;
-  return (w.sword || 0) >= MAX_LV && (w.talisman || 0) >= MAX_LV
-      && (w.frost || 0) >= MAX_LV && (w.thunder || 0) >= MAX_LV;
+/* ===== v0.64：升级金光 / v0.65：四派得道外显（分派独立） ===== */
+const DAO_TINT = {
+  sword:   { c:'#7CE7FF', c2:'#2BD9C6' },
+  talisman:{ c:'#FF9A4D', c2:'#FF4A22' },
+  frost:   { c:'#8FD8FF', c2:'#37A6F0' },
+  thunder: { c:'#C4B5FD', c2:'#7B4DFF' }
+};
+function daoRnd(seed){
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+function daoReady(w){
+  const p = G.player;
+  return !!(p && p.weapons && (p.weapons[w] || 0) >= MAX_LV);
 }
 
-function drawDaoAura(p){
-  if(!heroDaoComplete()) return;
-  const t = G.time, cx = p.x, cy = p.y + 8;
-  /* 地面鎏金底盘 */
-  const g0 = ctx.createRadialGradient(cx, cy, 4, cx, cy, 70);
-  g0.addColorStop(0, 'rgba(255,228,150,.24)');
-  g0.addColorStop(0.55, 'rgba(255,196,90,.10)');
-  g0.addColorStop(1, 'rgba(255,196,90,0)');
-  ctx.fillStyle = g0;
-  ctx.beginPath(); ctx.ellipse(cx, cy, 70, 32, 0, 0, Math.PI * 2); ctx.fill();
-
-  /* 四色旋弧 */
-  const rot = reducedMotion ? 0 : t * 0.85;
+/* 雷：电气缠绕 */
+function drawThunderWrap(cx, fy, front){
+  const C = DAO_TINT.thunder, HH = 84;
+  const bucket = Math.floor(G.time * 12);
   ctx.save();
-  ctx.translate(cx, cy - 26);
+  ctx.translate(cx, fy);
   ctx.lineCap = 'round';
-  ctx.globalAlpha = 0.82;
-  for(let i = 0; i < 4; i++){
-    const a0 = rot + i * Math.PI / 2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 56, a0, a0 + Math.PI * 0.4);
-    ctx.strokeStyle = DAO_COLORS[i];
-    ctx.shadowColor = DAO_COLORS[i];
-    ctx.shadowBlur = 16;
-    ctx.lineWidth = 4.4;
-    ctx.stroke();
-  }
-  /* 反向金环，压住四色 */
-  ctx.beginPath();
-  ctx.arc(0, 0, 49, -rot * 0.7, -rot * 0.7 + Math.PI * 1.62);
-  ctx.strokeStyle = 'rgba(255,214,120,.55)';
-  ctx.shadowColor = 'rgba(255,214,120,.9)';
-  ctx.shadowBlur = 10;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-  ctx.restore();
+  ctx.lineJoin = 'round';
+  if(!front){
+    /* 紫电场底光 */
+    const g0 = ctx.createRadialGradient(0, -HH * 0.5, 6, 0, -HH * 0.5, 52);
+    g0.addColorStop(0, 'rgba(150,120,255,.20)');
+    g0.addColorStop(1, 'rgba(110,70,255,0)');
+    ctx.fillStyle = g0;
+    ctx.beginPath(); ctx.ellipse(0, -HH * 0.5, 52, 46, 0, 0, Math.PI * 2); ctx.fill();
 
-  /* 四色灵光绕身 */
-  ctx.save();
-  ctx.translate(cx, cy - 28);
-  for(let i = 0; i < 4; i++){
-    const a = -rot * 1.5 + i * Math.PI / 2;
-    const px = Math.cos(a) * 54, py = Math.sin(a) * 20 - 6;
-    const gg = ctx.createRadialGradient(px, py, 0, px, py, 13);
-    gg.addColorStop(0, DAO_COLORS[i]);
-    gg.addColorStop(0.45, hexA(DAO_COLORS[i], 0.55));
-    gg.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = gg;
-    ctx.globalAlpha = 0.95;
-    ctx.beginPath(); ctx.arc(px, py, 13, 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = DAO_COLORS[i];
-    ctx.beginPath(); ctx.arc(px, py, 3.4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.9)';
-    ctx.beginPath(); ctx.arc(px, py, 1.3, 0, Math.PI * 2); ctx.fill();
+    const bands = [-HH * 0.74, -HH * 0.56, -HH * 0.40, -HH * 0.24];
+    for(let li = 0; li < bands.length; li++){
+      const seed = bucket * 17 + li * 131;
+      const a0 = daoRnd(seed) * Math.PI * 2;
+      const span = 1.5 + daoRnd(seed + 1) * 1.4;
+      const rx = 36 + daoRnd(seed + 2) * 8;
+      const y0 = bands[li];
+      const N = 14;
+      const pts = [];
+      for(let i = 0; i <= N; i++){
+        const u = i / N, a = a0 + span * u;
+        const j = (i === 0 || i === N) ? 0 : (daoRnd(seed + 7 + i) - 0.5) * 5;
+        pts.push([Math.cos(a) * (rx + j), y0 + Math.sin(a) * 13]);
+      }
+      const drawPolys = (color, w, blur, ptsList) => {
+        ctx.shadowColor = C.c2; ctx.shadowBlur = blur;
+        ctx.strokeStyle = color; ctx.lineWidth = w;
+        for(const pl of ptsList){
+          ctx.beginPath();
+          pl.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]));
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+      };
+      /* 分叉 */
+      const branches = [];
+      for(let bi = 0; bi < 2; bi++){
+        const idx = 3 + Math.floor(daoRnd(seed + 40 + bi) * (N - 6));
+        const st = pts[idx];
+        const dir = (daoRnd(seed + 60 + bi) - 0.5) * 2;
+        branches.push([
+          st,
+          [st[0] + dir * 5 + (daoRnd(seed + 70 + bi) - 0.5) * 4, st[1] + 9 + daoRnd(seed + 80 + bi) * 6],
+          [st[0] + dir * 9 + (daoRnd(seed + 90 + bi) - 0.5) * 6, st[1] + 18 + daoRnd(seed + 95 + bi) * 8]
+        ]);
+      }
+      drawPolys(hexA(C.c, 0.95), 3.6, 20, [pts, ...branches]);
+      drawPolys('rgba(255,255,255,.95)', 1.15, 0, [pts, ...branches]);
+    }
+  }else{
+    for(let k = 0; k < 2; k++){
+      const seed = bucket * 53 + k * 37;
+      const yStart = -HH * (0.50 + k * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(-15 + k * 30, yStart);
+      let yy = yStart;
+      for(let i = 1; i <= 5; i++){
+        yy += HH * 0.10;
+        ctx.lineTo(-15 + k * 30 + (daoRnd(seed + i) - 0.5) * 16 + (k ? -3 : 3) * i, yy);
+      }
+      ctx.strokeStyle = hexA(C.c, 0.9);
+      ctx.shadowColor = C.c2; ctx.shadowBlur = 14; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 1; ctx.stroke();
+    }
   }
   ctx.restore();
+}
+
+/* 火（赤阳符）：燃地火环 + 悬浮火苗 + 火星 */
+function drawFireWrap(cx, fy, front){
+  const HH = 84, t = G.time;
+  ctx.save();
+  ctx.translate(cx, fy);
+
+  const flame = (bx, by, h, w, sway, a0) => {
+    const gr = ctx.createLinearGradient(bx, by, bx + sway, by - h);
+    gr.addColorStop(0, 'rgba(255,246,214,' + a0.toFixed(2) + ')');
+    gr.addColorStop(0.35, 'rgba(255,168,64,' + (a0 * 0.95).toFixed(2) + ')');
+    gr.addColorStop(0.75, 'rgba(255,104,32,' + (a0 * 0.55).toFixed(2) + ')');
+    gr.addColorStop(1, 'rgba(255,80,20,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath();
+    ctx.moveTo(bx - w, by);
+    ctx.quadraticCurveTo(bx - w * 0.95 + sway, by - h * 0.5, bx + sway * 1.3, by - h);
+    ctx.quadraticCurveTo(bx + w * 0.95 + sway, by - h * 0.5, bx + w, by);
+    ctx.closePath();
+    ctx.fill();
+  };
+
+  if(!front){
+    const g0 = ctx.createRadialGradient(0, -2, 2, 0, -2, 42);
+    g0.addColorStop(0, 'rgba(255,150,60,.34)');
+    g0.addColorStop(0.6, 'rgba(255,110,40,.16)');
+    g0.addColorStop(1, 'rgba(255,90,20,0)');
+    ctx.fillStyle = g0;
+    ctx.beginPath(); ctx.ellipse(0, -2, 42, 18, 0, 0, Math.PI * 2); ctx.fill();
+    /* 燃地一圈火舌 */
+    for(let i = 0; i < 18; i++){
+      const a = i / 18 * Math.PI * 2;
+      const bx = Math.cos(a) * 33, by = Math.sin(a) * 13;
+      const flick = 0.72 + 0.28 * Math.sin(t * 7.5 + i * 2.1);
+      const far = Math.sin(a) > 0 ? 0.82 : 1.12;
+      flame(bx, by, (11 + 11 * flick) * far, 3.6 + 1.2 * flick, Math.sin(t * 4.2 + i) * 2.6, 0.62);
+    }
+  }
+  /* 三处悬浮火苗 */
+  const rot = reducedMotion ? 0.4 : t * 1.4;
+  for(let i = 0; i < 3; i++){
+    const a = rot + i * Math.PI * 2 / 3;
+    const depth = Math.sin(a);
+    if((depth > 0) !== front) continue;
+    const fx = Math.cos(a) * 40, fy2 = -HH * 0.46 + depth * 16;
+    const fl = 0.8 + 0.2 * Math.sin(t * 8 + i * 2.4);
+    ctx.globalAlpha = 0.85;
+    flame(fx, fy2, 19 * fl, 4.4, Math.sin(t * 5 + i) * 2.2, 0.9);
+    ctx.globalAlpha = 1;
+  }
+  /* 火星 */
+  for(let i = 0; i < 12; i++){
+    const sp = 30 + daoRnd(i * 7) * 26;
+    const top = HH * (0.95 + daoRnd(i * 3) * 0.4);
+    const yy = -(((t * sp) + daoRnd(i * 11) * top) % top);
+    const xx = (daoRnd(i * 5) - 0.5) * 44 + Math.sin(t * 2.2 + i) * 3;
+    const k = 1 - (-yy) / top;
+    ctx.fillStyle = 'rgba(255,' + Math.round(150 + 90 * k) + ',90,' + (0.8 * k).toFixed(3) + ')';
+    ctx.beginPath(); ctx.arc(xx, yy, 1.2 + k * 1.3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* 冰（玄冰诀）：六枚冰晶环绕 + 脚下霜阵 */
+function drawFrostWrap(cx, fy, front){
+  const C = DAO_TINT.frost, HH = 84, t = G.time;
+  const rot = reducedMotion ? 0.6 : t * 0.62;
+  ctx.save();
+  ctx.translate(cx, fy);
+  if(!front){
+    const g0 = ctx.createRadialGradient(0, -6, 3, 0, -6, 44);
+    g0.addColorStop(0, 'rgba(143,216,255,.30)');
+    g0.addColorStop(1, 'rgba(55,166,240,0)');
+    ctx.fillStyle = g0;
+    ctx.beginPath(); ctx.ellipse(0, -6, 44, 18, 0, 0, Math.PI * 2); ctx.fill();
+    /* 霜阵六角线 */
+    ctx.strokeStyle = 'rgba(200,240,255,.34)';
+    ctx.lineWidth = 1;
+    ctx.save();
+    ctx.scale(1, 0.42);
+    ctx.rotate(rot * 0.5);
+    ctx.beginPath();
+    for(let i = 0; i < 6; i++){
+      const a = i * Math.PI / 3;
+      const x = Math.cos(a) * 34, y = Math.sin(a) * 34;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.closePath(); ctx.stroke();
+    ctx.restore();
+  }
+  for(let i = 0; i < 6; i++){
+    const a = rot + i * Math.PI / 3;
+    const depth = Math.sin(a);
+    if((depth > 0) !== front) continue;
+    const x = Math.cos(a) * 46;
+    const y = -HH * 0.44 + depth * 17 + Math.sin(t * 1.6 + i) * 2.5;
+    const sc = 0.9 + depth * 0.22;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a * 0.6 + t * 0.5);
+    ctx.scale(sc, sc);
+    ctx.shadowColor = C.c2; ctx.shadowBlur = 14;
+    ctx.fillStyle = hexA(C.c, 0.62);
+    ctx.beginPath();
+    ctx.moveTo(0, -15); ctx.lineTo(6.4, 0); ctx.lineTo(0, 15); ctx.lineTo(-6.4, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(240,252,255,.95)'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(0, 15); ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* 剑（飞剑）：三柄长剑绕身疾转，带青色残影 */
+function drawSwordWrap(cx, fy, front){
+  const C = DAO_TINT.sword, HH = 84, t = G.time;
+  const rot = reducedMotion ? 1.2 : -t * 2.7;
+  ctx.save();
+  ctx.translate(cx, fy);
+  for(let i = 0; i < 3; i++){
+    const a = rot + i * Math.PI * 2 / 3;
+    const depth = Math.sin(a);
+    if((depth > 0) !== front) continue;
+    const x = Math.cos(a) * 46;
+    const y = -HH * 0.47 + depth * 16;
+    const ang = Math.atan2(Math.cos(a) * 16, -Math.sin(a) * 46) + Math.PI / 2;
+    /* 残影弧 */
+    ctx.save();
+    ctx.strokeStyle = hexA(C.c, 0.34);
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.ellipse(0, -HH * 0.47, 46, 16, 0, a - 0.62, a);
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang);
+    ctx.globalAlpha = 0.78 + (depth + 1) * 0.14;
+    ctx.shadowColor = C.c2; ctx.shadowBlur = 16;
+    /* 剑身 */
+    ctx.fillStyle = 'rgba(232,253,255,.95)';
+    ctx.strokeStyle = hexA(C.c, 0.95);
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -26); ctx.lineTo(4, -8); ctx.lineTo(4, 6); ctx.lineTo(-4, 6); ctx.lineTo(-4, -8);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    /* 剑格 */
+    ctx.fillStyle = hexA(C.c, 0.9);
+    ctx.fillRect(-8.5, 6, 17, 3.2);
+    /* 剑柄 */
+    ctx.strokeStyle = hexA(C.c, 0.9); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(0, 9); ctx.lineTo(0, 18); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function drawDaoBack(p){
+  if(!HERO.ready) return;
+  const cx = p.x, fy = p.y + 4;
+  if(lowGraphics) return;
+  if(daoReady('thunder'))  drawThunderWrap(cx, fy, false);
+  if(daoReady('talisman')) drawFireWrap(cx, fy, false);
+  if(daoReady('frost'))    drawFrostWrap(cx, fy, false);
+  if(daoReady('sword'))    drawSwordWrap(cx, fy, false);
+}
+function drawDaoFront(p){
+  if(!HERO.ready || lowGraphics) return;
+  const cx = p.x, fy = p.y + 4;
+  if(daoReady('thunder'))  drawThunderWrap(cx, fy, true);
+  if(daoReady('talisman')) drawFireWrap(cx, fy, true);
+  if(daoReady('frost'))    drawFrostWrap(cx, fy, true);
+  if(daoReady('sword'))    drawSwordWrap(cx, fy, true);
 }
 
 function drawLevelFx(p){
@@ -7753,7 +8150,7 @@ function drawHero(p){
   const castLean = motion?.skill && !reducedMotion ? Math.cos(motion.skill.angle)*flip*(1-motion.castProgress)*0.11 : 0;
   if(motion) drawHeroWake(p,motion,lift);
 
-  drawDaoAura(p);
+  drawDaoBack(p);
   fjShadow(p, view, WW);
   fjGlow(p);
   fjSword(p, view, WW, flip, lift, tilt);
@@ -7781,6 +8178,7 @@ function drawHero(p){
   else ctx.drawImage(img, -WW / 2, -HH, WW, HH);
   ctx.restore();
   if(motion) drawHeroCast(p,motion,lift);
+  drawDaoFront(p);
 }
 
 function draw(){
@@ -8535,6 +8933,7 @@ function drawIceOn(z, in3d){
 
   drawDpsPanel();
   drawStatBar();
+  drawSkillBar();
   drawJoy();
   drawDirHud();
 }
