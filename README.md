@@ -170,6 +170,23 @@ node .\_mkdev.js
 - **原生突破**：五门均可免费领取 5 层分支及 8／11／14 层固定突破；有升级次数时可改选普通卡，将突破留待下次。已领取分支随关间存档保留；旧档可继续，并可补领已达到层数的突破。原生效果不等同于网页演出：御剑周天使用径向飞剑而非完整回环，冰系使用简化冰脉与结冰冲击而非独立大冰实体；雷道果未接独立绝招召唤间隔；不含网页的完整突破动画、音效与战役阶段奖励面板。
 - **验证与发行**：`node --test test/cocos-combat.test.mjs test/cocos-spells.test.mjs` 验证战斗逻辑，不替代 Creator 预览和真机测试。Android 工具链、签名和发行检查见 [TapTap 发布说明](./doc/android-taptap-release.md)。
 
+### 在 VS Code 中一键运行网页版
+
+在 **运行和调试** 顶部下拉框选择 **仙途追杀：一键运行网页版**，点击绿色 **▶** 或按 `F5`，即可在 Chrome 中打开 [仙途追杀.html](./仙途追杀.html) 并调试。需要本机安装 Chrome，无需启动 Cocos Creator、预览服务器或安装 npm 依赖，也无需填写地址。`Ctrl+F5` 可运行而不调试，`Shift+F5` 停止调试。
+
+此入口运行的是原生 HTML 正式版，不是 Cocos 场景；可在正式版脚本的可执行行设置断点。它使用本地文件地址，浏览器可能限制本地文件的存储或额外资源加载，因此不作为 3D 预览入口。
+
+### 在 VS Code 中调试 Cocos 预览
+
+仓库已提供 [.vscode/launch.json](./.vscode/launch.json)，使用 VS Code 内置的 JavaScript 调试器，无需额外安装调试扩展；需要本机安装 Chrome。
+
+1. 用 Cocos Creator 3.8.8 打开 `cocos`，先启动 **浏览器预览**，复制实际预览地址。
+2. 在 VS Code 打开仓库根目录，进入左侧 **运行和调试**，选择 **Cocos：浏览器预览调试**，按 `F5`。
+3. 在输入框粘贴 Creator 的完整预览地址（包含端口）。默认值为 `http://127.0.0.1:5181/`，端口变化时须修改；此配置不会启动 Creator 或预览服务器。
+4. 在 [TrialBootstrap.ts](./cocos/assets/scripts/TrialBootstrap.ts) 等脚本的可执行行左侧点击设置断点，然后在新开的 Chrome 调试窗口操作游戏。暂停后可查看变量、调用堆栈并单步执行。
+
+`F5` 继续执行，`F10` 单步跳过，`F11` 单步进入，`Shift+F5` 停止调试；`Ctrl+F5` 启动但不进入调试。停止 VS Code 调试不会停止 Creator 的预览服务。若断点显示为空心，先确认预览已经加载对应脚本、Creator 已编译最新代码且生成了 source map，再刷新调试窗口。
+
 ### 3D 战场预览
 
 运行 `npm ci` 和 `npm run build:3d`，再用浏览器打开本地正式版或调试版，在地址末尾加 `?renderer=3d&seed=42`。默认仍是离线单 HTML 的 Canvas 2D；只有指定 `renderer=3d` 才会加载本地构建包，不需要 CDN。缺少构建包、WebGL2 不可用或上下文丢失时继续显示 2D；移除参数即可关闭预览。预览不读写正式战役存档。

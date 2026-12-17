@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "仙途追杀：一键运行网页版",
+      "type": "pwa-chrome",
+      "request": "launch",
+      "file": "${workspaceFolder}\\仙途追杀.html",
+      "webRoot": "${workspaceFolder}",
+      "sourceMaps": true
+    },
+    {
+      "name": "Cocos：浏览器预览调试",
+      "type": "pwa-chrome",
+      "request": "launch",
+      "url": "${input:cocosPreviewUrl}",
+      "webRoot": "${workspaceFolder}\\cocos",
+      "sourceMaps": true,
+      "skipFiles": ["<node_internals>/**"]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "cocosPreviewUrl",
+      "type": "promptString",
+      "description": "先在 Cocos Creator 中启动浏览器预览，再粘贴完整预览地址（含端口）",
+      "default": "http://127.0.0.1:5181/"
+    }
+  ]
+}
