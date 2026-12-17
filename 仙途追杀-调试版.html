@@ -1405,6 +1405,8 @@ let reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-
 function firstStageTrial(){ return (trialMode === 'guided' || isSwordTrial()) && G.stage === 1; }
 function currentStageGoal(){
   if(G.endless) return { quota:null, seconds:Infinity };
+  /* v0.67：序章——剑修大成，屠尽一千追兵 */
+  if(G.prologue) return { quota: PRO_KILLS, seconds:Infinity };
   return isSwordTrial() && G.stage === 1 ? { quota:null, seconds:180 } : GameRules.stageGoal(CFG, G.stage || 1, trialMode, maskoffBalanceTrial);
 }
 function updateMotionButton(){
@@ -2039,6 +2041,11 @@ const G = {
   stageKills:0, bossLevelMark:1
 };
 
+/* v0.67：序章参数 */
+const PRO_KILLS = 1000;
+let prologueMode = false;
+let pendingIntroSub = false;
+
 const checkpointModDefaults = { dmg:1, cd:1, schools:{}, move:1, pickup:1, xp:1, armor:1, regen:0, pierce:0,
     lifesteal:0, chain:0, electrify:0, boltpool:0, burnmul:0, boom:0, burntime:0, fuyin:0, fublast:0,
     frostslow:0, frostamp:0, iceground:0, novar:0, qislow:0, novaheal:0,
@@ -2068,6 +2075,25 @@ function newPlayer(){
 }
 function xpNeedOf(lv){ return GameRules.xpNeedOf(lv); }
 
+function startPrologue(){
+  prologueMode = true;
+  runMode = 'campaign';
+  G.pickWeapon = 'sword';
+  clearCheckpoint();
+  startRun(pageOptions.get('seed') || 'prologue');
+  const p = G.player;
+  /* 剑修大成：开局直接 8 层飞剑，其余功法皆无 */
+  p.weapons = { sword: 8 };
+  p.cds = { sword: 0 };
+  p.skillMax = {}; p.skillAt = {};
+  p.maxHp = 300; p.hp = 300;
+  p.level = 1;
+  G.proKills = {};
+  G.subtitle = null;
+  syncHud();
+  banner('序章 · 剑修大成 · 屠尽千军');
+}
+
 function startRun(seed){
   simulationClock.reset();
   G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
@@ -2075,6 +2101,8 @@ function startRun(seed){
   G.lifestealWin = null;
   initCardRandom();
   resetMods();
+  G.prologue = !!prologueMode;
+  G.proKills = {}; G.subtitle = null;
   G.stage = 1; G.time = 0; G.runT = 0; G.kills = 0; G.score = 0; G.doubled = false; G.revivesUsed = 0;
   G.upgradesTaken = {}; G.pendingLevels = 0; G.lastPicks = []; G.rareDraws = 0;
   G.zones = []; G.booms = []; G.bigT = { freeze:0, swords:0 }; G.swHit = 0; G.reactD = 0;
@@ -2201,7 +2229,15 @@ function startStage(){
   syncHud();
   const target = currentStageGoal();
   const goal = target.quota === null ? '坚守 ' + target.seconds + ' 秒' : '斩杀 ' + target.quota + ' 只召长老';
-  banner(G.endless ? '玄剑宗无尽试炼 · 追兵不停 · 阵眼可选' : G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' : '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
+  /* v0.67：序章之后的第一关不弹横幅，让字幕独占画面 */
+  const introSub = pendingIntroSub && st === 1 && !G.prologue;
+  if(introSub){
+    pendingIntroSub = false;
+    G.subtitle = { text:'这一次，我会拿回属于我的一切', t0: nowSec(), ttl: 6.0 };
+  }else{
+    banner(G.prologue ? '序章 · 剑修大成 · 屠尽千军' :
+      G.endless ? '玄剑宗无尽试炼 · 追兵不停 · 阵眼可选' : G.swordTrial ? '玄剑宗试炼 · 坚守 180 秒 · 阵眼可选' : '第 ' + st + ' 关 · ' + G.sect.name + ' · ' + goal);
+  }
 }
 
 let activeOverlay = null;
@@ -2235,6 +2271,10 @@ function hideAllOverlays(){
 
 /* v0.33：本关长老总血量。前六关沿用原曲线，第七关起换成更缓的终局曲线再平分 */
 function bossTotalHp(){
+  /* v0.67：序章六长老按最后一关（第 63 关）的数值，主角必然打不动 */
+  if(G.prologue){
+    return CFG.bossBaseHp * Math.pow(CFG.bossHpMul, 5) * Math.pow(CFG.bossHpEndMul, CFG.stageCount - 6);
+  }
   /* v0.34：第 45 关封顶——实测满级功法打 45 关刚好，再厚就成木桩 */
   const st = Math.min(CFG.bossHpEndStage, G.stage || 1);
   if(G.endless) return 3000 * (1 + G.endless.elders * 0.65);
@@ -2248,14 +2288,15 @@ function bossTotalHp(){
    关卡项 1.02^(关-1) 封顶 2.4；气血项 √(上限/200) 封顶 √6。
    第 1 关 200 血 = 基础值，第 20 关约 1.6 倍，第 45 关满血约 2.3 倍 */
 function bossDmgScale(){
-  const st = Math.max(1, G.stage || 1);
+  const st = G.prologue ? CFG.stageCount : Math.max(1, G.stage || 1);
   const stageMul = Math.min(2.4, Math.pow(1.02, st - 1));
   const hpR = G.player ? Math.min(6, Math.max(0.4, G.player.maxHp / CFG.playerMaxHp)) : 1;
   return stageMul * Math.sqrt(hpR);
 }
 
 function spawnBoss(){
-  const list = (G.sectList && G.sectList.length) ? G.sectList : [G.sect];
+  /* v0.67：序章六门长老齐至 */
+  const list = G.prologue ? SECTS.slice() : ((G.sectList && G.sectList.length) ? G.sectList : [G.sect]);
   const n = list.length;
   /* v0.31：记下长老降临时的等级，长老战期间最多再升两级 */
   G.bossLevelMark = G.player ? G.player.level : 1;
@@ -2317,6 +2358,9 @@ addEventListener('keydown', function(e){
   if(e.repeat && e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
 });
 addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
+addEventListener('keydown', function(e){
+  if(G.state === 'story' && (e.key === ' ' || e.key === 'Enter')){ e.preventDefault(); storyAdvance(); }
+});
 
 /* 升级徽章：按下即开卡，不传给摇杆 */
 (function(){
@@ -2326,6 +2370,7 @@ addEventListener('keyup', function(e){ keys[e.key.toLowerCase()] = false; });
 })();
 
 cv.addEventListener('pointerdown', function(e){
+  if(G.state === 'story'){ storyAdvance(); return; }
   if(G.state !== 'playing' || joy.on) return;
   joy.on = true; joy.id = e.pointerId;
   joy.cx = e.clientX; joy.cy = e.clientY;
@@ -3389,14 +3434,16 @@ function stageEnemyCap(){
   return Math.min(260, 130 + (st - 6) * 10 + Math.floor(progress() * 70));
 }
 function makeZ(type, x, y, opts){
-  if(G.exitOn || (enforceEnemyCap() && G.zombies.length >= stageEnemyCap())) return null;
+  if(!(opts && opts.force) && (G.exitOn || (enforceEnemyCap() && G.zombies.length >= stageEnemyCap()))) return null;
   const d = EDEF[type];
   const s = G.sect;
   const prog = progress();
   const dk = diffK();
   const lvK = 1 + 0.12 * Math.max(0, ((G.player && G.player.level) || 1) - 1);
   const earlyK = (G.stage || 1) === 1 ? 0.78 : (G.stage || 1) === 2 ? 0.85 : 1;
-  const hpMul = (1 + prog * 0.22) * stageHpK();   /* v0.20.6：关内也跟着时间变厚 */
+  let hpMul = (1 + prog * 0.22) * stageHpK();   /* v0.20.6：关内也跟着时间变厚 */
+  /* v0.67：序章小兵要「剑修大成一剑一个」，血量再压一档 */
+  if(G.prologue) hpMul *= 0.42;
   if(!legacyDirector && circleHitsWall(x, y, d.r)) return null;
   const col = type === 'tank' ? s.dark : (type === 'runner' || type === 'mage' ? s.accent : s.color);
   const z = {
@@ -4025,11 +4072,30 @@ function update(dt){
     G.stageReport.bossSpawn = G.stageTime;
     G.stageReport.trigger = quotaDone ? 'quota' : (goal.quota === null ? 'trial' : 'fallback');
     spawnBoss();
-    banner((graceDone && !quotaDone ? '时限已至' : '杀伐已足') + ' · ' + (G.sect.boss ? G.sect.boss.name : '长老') + ' 降临 · 小兵不绝');
-    G.flashW = 0.8; G.shake = 12;
-    Sfx.level();
+    if(G.prologue){
+      G.flashW = 0.9; G.shake = 14;
+      Sfx.level();
+      startStory('meeting');
+    } else {
+      banner((graceDone && !quotaDone ? '时限已至' : '杀伐已足') + ' · ' + (G.sect.boss ? G.sect.boss.name : '长老') + ' 降临 · 小兵不绝');
+      G.flashW = 0.8; G.shake = 12;
+      Sfx.level();
+    }
   }
 
+  /* v0.67：序章两波合围 */
+  if(G.prologue && !G.bossSpawned){
+    if(!G.proKills.w1 && G.stageKills >= Math.floor(PRO_KILLS * 0.5)){
+      G.proKills.w1 = true;
+      prologueSurround(52);
+      banner('追兵合围 · 后路已断');
+    }
+    if(!G.proKills.w2 && G.stageKills >= Math.floor(PRO_KILLS * 0.88)){
+      G.proKills.w2 = true;
+      prologueSurround(64);
+      banner('最后合围 · 六门弟子尽出');
+    }
+  }
   if(G.swordTrial) updateSwordTrial(dt);
   if(!G.exitOn) updateSpawning(dt);
 
@@ -6635,6 +6701,7 @@ function openPathPick(){
 
 function pickPath(key){
   if(G.state !== 'pick') return;
+  prologueMode = false;
   G.pickWeapon = key;
   clearCheckpoint();
   startRun(pageOptions.get('seed'));
@@ -6694,7 +6761,322 @@ function combatReportText(){
   return ['有效回血 ' + Math.round(report.healed), ...schools, ...(t ? ['阵眼 ' + (t.chosen?.name || '未激活'), '霜剑 ×' + t.frostSword, '焚雷 ×' + t.fireThunder] : [])].join(' · ');
 }
 
+/* ================= v0.67：序章与剧情演出 ================= */
+function nowSec(){
+  return (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+}
+
+const STORY = {
+  meeting: [
+    { who:'narr', text:'千军已尽。你踏着尸山走上祭坛，六道身影自四面浮现。' },
+    { who:'boss', idx:0, text:'何人如此猖狂，敢屠我六宗弟子千余？' },
+    { who:'boss', idx:1, text:'一身剑气……这是玄剑宗养出来的孽种。' },
+    { who:'boss', idx:2, text:'剑修大成。可惜，大成也只是一个人。' },
+    { who:'boss', idx:3, text:'骨山正缺一副好骨架，你这副，老夫收了。' },
+    { who:'boss', idx:4, text:'先别急着杀。气血这么足，容老夫先尝个鲜。' },
+    { who:'boss', idx:5, text:'六门齐至，你还想站着说话？' },
+    { who:'hero', text:'千军我已杀尽。今日上山，只要一个说法。' },
+    { who:'boss', idx:0, text:'说法？——剑，就是说法。' }
+  ],
+  aftermath: [
+    { who:'narr', text:'六道气机同时压下，你的剑，第一次握不住了。' },
+    { who:'boss', idx:3, text:'剑修大成？在我六人面前，不过一把会飞的铁片。' },
+    { who:'boss', idx:1, text:'经脉已断，丹田已碎。废了吧。' },
+    { who:'boss', idx:4, text:'看你日后还怎么聚气。' },
+    { who:'sys',  text:'武功尽废 · 修为归零' },
+    { who:'hero', text:'……记住今日。这笔债，我一步一步来讨。' },
+    { who:'boss', idx:5, text:'废人一个，也敢放话。滚下山去。' }
+  ]
+};
+
+function startStory(id, onEnd){
+  const list = STORY[id];
+  if(!list || !list.length) return;
+  G.story = { list:list, i:0, typed:0, lineT0:nowSec(), onEnd:onEnd || null };
+  G.state = 'story';
+  resetInput();
+  document.getElementById('btnPause').hidden = true;
+  const bw = document.getElementById('bossWrap');
+  if(bw) bw.style.display = 'none';
+  const hud = document.getElementById('hud');
+  if(hud) hud.style.display = 'none';
+  hideOverlay('levelOv');
+  syncHud();
+}
+
+function storyAdvance(){
+  const st = G.story;
+  if(!st) return;
+  const line = st.list[st.i];
+  const full = line ? line.text.length : 0;
+  if(st.typed < full){ st.typed = full; return; }
+  st.i++;
+  st.typed = 0;
+  st.lineT0 = nowSec();
+  if(st.i >= st.list.length){
+    const cb = st.onEnd;
+    G.story = null;
+    const hud = document.getElementById('hud');
+    if(hud) hud.style.display = '';
+    if(cb) cb();
+    else if(G.state === 'story') G.state = 'playing';
+  }
+}
+
+function storySpeaker(line){
+  if(line.who === 'boss'){
+    const sec = SECTS[line.idx] || SECTS[0];
+    return { name: sec.boss.name, color: sec.accent, side:'boss' };
+  }
+  if(line.who === 'hero') return { name:'无名剑修', color:'#BFE9F5', side:'hero' };
+  return { name:'', color:'#9FB2BA', side:'' };
+}
+
+function wrapStoryText(text, maxW, font){
+  ctx.save();
+  ctx.font = font;
+  const lines = [];
+  let cur = '';
+  for(let i = 0; i < text.length; i++){
+    const ch = text[i];
+    let w = 0;
+    try { w = ctx.measureText(cur + ch).width; } catch(err){ w = (cur.length + 1) * 16; }
+    if(w > maxW && cur){ lines.push(cur); cur = ch; } else cur += ch;
+  }
+  if(cur) lines.push(cur);
+  ctx.restore();
+  return lines;
+}
+
+function drawStoryPortrait(img, cx, baseY, h, active, alphaOff){
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  if(!iw || !ih) return;
+  const w = h * iw / ih;
+  ctx.save();
+  ctx.globalAlpha = active ? 1 : (alphaOff === undefined ? 0.42 : alphaOff);
+  if(active){
+    ctx.shadowColor = 'rgba(255,214,140,.45)';
+    ctx.shadowBlur = 26;
+  }
+  ctx.drawImage(img, cx - w / 2, baseY - h, w, h);
+  ctx.restore();
+  return w;
+}
+
+function drawStory(){
+  const st = G.story;
+  if(!st) return;
+  const line = st.list[Math.min(st.i, st.list.length - 1)];
+  if(!line) return;
+  const W = vw, H = vh;
+  const speaker = storySpeaker(line);
+  const active = line.who === 'boss' ? 'boss' : (line.who === 'hero' ? 'hero' : '');
+  /* 打字机：每帧按时间推进已显示字数 */
+  st.typed = Math.min(line.text.length, Math.max(st.typed, Math.floor((nowSec() - st.lineT0) * 30)));
+
+  /* 背景压暗 */
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, 'rgba(3,6,9,.90)');
+  bg.addColorStop(0.55, 'rgba(3,6,9,.72)');
+  bg.addColorStop(1, 'rgba(2,4,6,.96)');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  /* 祭坛底光 */
+  const glow = ctx.createRadialGradient(W * 0.45, H * 0.62, 10, W * 0.45, H * 0.62, W * 0.42);
+  glow.addColorStop(0, 'rgba(120,190,220,.14)');
+  glow.addColorStop(1, 'rgba(120,190,220,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  /* 六长老一字排开 */
+  const baseY = H * 0.635;
+  const bossH = H * 0.41;
+  const imgs = [];
+  for(let i = 0; i < 6; i++){
+    const img = BOSS.c && BOSS.c[i];
+    if(!img) continue;
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    if(!iw || !ih) continue;
+    imgs.push({ img:img, w:bossH * iw / ih, i:i });
+  }
+  if(imgs.length){
+    let total = 0;
+    for(const it of imgs) total += it.w;
+    const overlap = bossH * 0.10;
+    const spanW = total - overlap * (imgs.length - 1);
+    let x = W * 0.40 - spanW / 2;
+    for(const it of imgs){
+      const isSpeak = active === 'boss' && line.idx === it.i;
+      drawStoryPortrait(it.img, x + it.w / 2, baseY, bossH, isSpeak, active === 'hero' ? 0.34 : (active === 'boss' ? (isSpeak ? 1 : 0.5) : 0.6));
+      x += it.w - overlap;
+    }
+  }
+
+  /* 主角立绘（右侧） */
+  if(HERO.ready && HERO.front){
+    const heroH = H * 0.52;
+    const sc = HERO.front;
+    const w = heroH * sc.width / sc.height;
+    ctx.save();
+    ctx.globalAlpha = active === 'hero' ? 1 : (active === 'boss' ? 0.5 : 0.75);
+    if(active === 'hero'){ ctx.shadowColor = 'rgba(150,235,255,.5)'; ctx.shadowBlur = 28; }
+    ctx.drawImage(sc, W * 0.885 - w / 2, baseY - heroH, w, heroH);
+    ctx.restore();
+  }
+
+
+  /* 系统提示（武功尽废之类）：居中大字，不画对话框 */
+  if(line.who === 'sys'){
+    const fs = Math.round(Math.min(46, H * 0.082));
+    const shown = line.text.slice(0, Math.floor(st.typed));
+    ctx.save();
+    ctx.font = '800 ' + fs + 'px "Songti SC", "STSong", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(255,110,80,.7)';
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = '#FFD9C8';
+    ctx.fillText(shown, W / 2, H * 0.46);
+    const tw = fs * 7.4;
+    const g2 = ctx.createLinearGradient(W / 2 - tw, 0, W / 2 + tw, 0);
+    g2.addColorStop(0, 'rgba(255,150,110,0)');
+    g2.addColorStop(0.5, 'rgba(255,170,130,.85)');
+    g2.addColorStop(1, 'rgba(255,150,110,0)');
+    ctx.fillStyle = g2;
+    ctx.fillRect(W / 2 - tw, H * 0.46 + fs * 0.78, tw * 2, 2);
+    ctx.fillRect(W / 2 - tw, H * 0.46 - fs * 0.95, tw * 2, 2);
+    ctx.restore();
+    if(st.typed >= line.text.length){
+      const blink = 0.45 + 0.45 * Math.sin(nowSec() * 4.2);
+      ctx.save();
+      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(232,196,106,' + blink.toFixed(2) + ')';
+      ctx.fillText('点击继续 ▸', W / 2, H * 0.46 + fs * 2.05);
+      ctx.restore();
+    }
+    return;
+  }
+
+  /* 对话框：旁白与对白共用，旁白无名牌、文字居中 */
+  const bx = W * 0.07, bW = W * 0.86;
+  const bh = Math.min(H * 0.215, 138), by = H - bh - H * 0.045;
+  ctx.save();
+  roundRectPath(bx, by, bW, bh, 12);
+  ctx.fillStyle = 'rgba(6,10,14,.94)';
+  ctx.fill();
+  ctx.strokeStyle = hexA(speaker.color || '#8FA6AC', 0.55);
+  ctx.lineWidth = 1.4;
+  roundRectPath(bx, by, bW, bh, 12);
+  ctx.stroke();
+
+  if(speaker.name){
+    const fsN = Math.round(Math.min(17, H * 0.028));
+    ctx.font = '800 ' + fsN + 'px system-ui, -apple-system, sans-serif';
+    let nw = 120;
+    try{ nw = ctx.measureText(speaker.name).width; }catch(err){}
+    const pw = nw + 26, ph = fsN + 14;
+    roundRectPath(bx + 22, by - ph / 2, pw, ph, 7);
+    ctx.fillStyle = 'rgba(10,16,20,.98)';
+    ctx.fill();
+    ctx.strokeStyle = hexA(speaker.color, 0.7);
+    ctx.lineWidth = 1.2;
+    roundRectPath(bx + 22, by - ph / 2, pw, ph, 7);
+    ctx.stroke();
+    ctx.fillStyle = speaker.color;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(speaker.name, bx + 35, by + 1);
+  }
+
+  const fs2 = Math.round(Math.min(20, Math.max(15, H * 0.031)));
+  const font2 = '600 ' + fs2 + 'px system-ui, -apple-system, sans-serif';
+  const maxW = bW - 64;
+  const narr = line.who === 'narr';
+  const rows = wrapStoryText(line.text.slice(0, Math.floor(st.typed)), maxW, font2);
+  ctx.font = font2;
+  ctx.textAlign = narr ? 'center' : 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = narr ? '#D3DEE4' : '#EAF2F5';
+  const lh = fs2 * 1.62;
+  const blockH2 = Math.min(3, rows.length) * lh;
+  let ty = by + (bh - blockH2) / 2 - lh * 0.15;
+  const tx = narr ? bx + bW / 2 : bx + 34;
+  for(let i = 0; i < rows.length && i < 3; i++){
+    ctx.fillText(rows[i], tx, ty);
+    ty += lh;
+  }
+  if(st.typed >= line.text.length){
+    const blink = 0.45 + 0.45 * Math.sin(nowSec() * 4.2);
+    ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = 'rgba(232,196,106,' + blink.toFixed(2) + ')';
+    ctx.fillText('点击继续 ▸', bx + bW - 24, by + bh - 14);
+  }
+  ctx.restore();
+}
+
+function drawSubtitle(){
+  const s = G.subtitle;
+  if(!s) return;
+  const age = nowSec() - s.t0;
+  if(age > s.ttl){ G.subtitle = null; return; }
+  const inK = Math.min(1, age / 0.9);
+  const outK = Math.min(1, Math.max(0, (s.ttl - age) / 1.1));
+  const a = Math.max(0, Math.min(inK, outK));
+  const W = vw, H = vh;
+  const fs = Math.round(Math.min(34, Math.max(20, H * 0.048)));
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.font = '700 ' + fs + 'px "Songti SC", "STSong", Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,.9)';
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = '#F6EFD8';
+  ctx.fillText(s.text, W / 2, H * 0.34);
+  const tw = Math.max(120, s.text.length * fs * 0.92);
+  const g = ctx.createLinearGradient(W / 2 - tw / 2, 0, W / 2 + tw / 2, 0);
+  g.addColorStop(0, 'rgba(232,196,106,0)');
+  g.addColorStop(0.5, 'rgba(232,196,106,.75)');
+  g.addColorStop(1, 'rgba(232,196,106,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(W / 2 - tw / 2, H * 0.34 + fs * 0.95, tw, 1.6);
+  ctx.restore();
+}
+
+/* 序章合围：一圈追兵同时压上来 */
+function prologueSurround(n){
+  const p = G.player;
+  if(!p) return;
+  for(let i = 0; i < n; i++){
+    const a = (i / n) * Math.PI * 2 + runRandom() * 0.10;
+    const r = 240 + runRandom() * 80;
+    const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r;
+    if(x < TILE * 2 || x > W - TILE * 2 || y < TILE * 2 || y > H - TILE * 2) continue;
+    if(circleHitsWall(x, y, 16)) continue;
+    const type = i % 7 === 0 ? 'tank' : (i % 3 === 0 ? 'runner' : 'walker');
+    makeZ(type, x, y, { force:true });
+  }
+  G.shake = 12;
+  Sfx.level();
+}
+
 function die(source){
+  /* v0.67：序章里被打死 → 直接进第二段剧情，不弹结算 */
+  if(G.prologue && !G.proStoryDone){
+    G.proStoryDone = true;
+    if(G.stageReport) G.stageReport.deathSource = source || null;
+    startStory('aftermath', function(){
+      G.prologue = false;
+      prologueMode = false;
+      pendingIntroSub = true;
+      openPathPick();
+    });
+    return;
+  }
   if(G.stageReport) G.stageReport.deathSource = source || null;
   G.state = 'dead';
   syncHud();
@@ -6845,7 +7227,7 @@ function syncHud(dt){
     }
   }
   /* v0.59 环左侧：第 N 关 / Lv.N */
-  const stTxt = '第' + (G.stage || 1) + '关';
+  const stTxt = G.prologue ? '序章' : '第' + (G.stage || 1) + '关';
   if(stTxt !== HUD_STATE.stageTxt){
     HUD_STATE.stageTxt = stTxt;
     const stEl = hudEl('stageTxt');
@@ -6898,7 +7280,7 @@ function syncHud(dt){
     : bossAlive ? (leadBoss.idle ? arrow + ' 前往中央迎战长老' : (leadBoss.sect || s).boss.hint)
     : G.endless ? '下一波 ' + Math.ceil(ENDLESS_WAVE_SECONDS - G.stageTime % ENDLESS_WAVE_SECONDS) + ' 秒 · 长老 ' + G.endless.elders + ' 位' + hint
     : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒' + hint
-    : '还差 ' + Math.max(0, goal.quota - (G.stageKills || 0)) + ' 只 · 长老将至';
+    : '还差 ' + Math.max(0, goal.quota - (G.stageKills || 0)) + ' 只 · ' + (G.prologue ? '六门长老将至' : '长老将至');
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
 
   const showBoss = bossAlive && bossList.some(function(b){ return !b.idle; });
@@ -7934,7 +8316,7 @@ function drawFrostWrap(cx, fy, front){
 /* 剑（飞剑）：三柄长剑绕身疾转，带青色残影 */
 function drawSwordWrap(cx, fy, front){
   const C = DAO_TINT.sword, HH = 84, t = G.time;
-  const rot = reducedMotion ? 1.2 : -t * 2.7;
+  const rot = reducedMotion ? 1.2 : t * 2.7;   /* v0.67：按用户反馈改为正向旋转 */
   ctx.save();
   ctx.translate(cx, fy);
   for(let i = 0; i < 3; i++){
@@ -8936,6 +9318,8 @@ function drawIceOn(z, in3d){
   drawSkillBar();
   drawJoy();
   drawDirHud();
+  if(G.subtitle) drawSubtitle();
+  if(G.story) drawStory();
 }
 
 /* 导演观测 HUD：?dir=1 或调试版开启时显示 */
@@ -9191,7 +9575,13 @@ function chooseStartMode(mode){
   if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
   openPathPick();
 }
-document.getElementById('btnStart').addEventListener('click', function(){ chooseStartMode('campaign'); });
+document.getElementById('btnStart').addEventListener('click', function(){
+  /* v0.67：战役开场先走序章——剑修大成屠千军，再被六长老废去武功 */
+  if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
+  hideOverlay('startOv');
+  prologueMode = true;
+  startPrologue();
+});
 const swordTrialButton = document.getElementById('btnSwordTrial');
 swordTrialButton.hidden = preview3dRequested;
 swordTrialButton.addEventListener('click', function(){ chooseStartMode('endless'); });

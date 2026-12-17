@@ -1381,6 +1381,8 @@ test('Start opens the 63-stage campaign and uses its existing checkpoints', () =
   for (const search of ['', '?trial=sword']) {
     const game = loadGame(42,search,storage,false);
     game.click('btnStart');
+    /* v0.67：点开始先走序章（剑修大成），测试里直接跳到择道 */
+    game.evalGame('openPathPick()');
     game.click('pathCards',0);
     assert.equal(game.CFG.stageCount,63);
     assert.deepEqual({ ...game.evalGame('currentStageGoal()') },{ quota:1000,seconds:360 });
