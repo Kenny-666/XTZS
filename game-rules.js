@@ -271,10 +271,10 @@ const GameRules = (() => {
 
   function frostStats(lv){
     return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
-             dmg: 3.4 + 0.5 * (lv - 1),   /* v0.64：玄冰诀伤害上调（原 2 + 0.25） */
+             dmg: 4.6 + 0.72 * (lv - 1),  /* v0.72：玄冰诀伤害再上调（原 3.4 + 0.5） */
              chill: lv >= 8 ? 2 : 1,
              count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
-             veinLen: 220 + 14 * (lv - 1),
+             veinLen: 240 + 17 * (lv - 1),
              spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
              color:'#8FD8FF', r: 6, life: 1.2 };
   }
@@ -285,7 +285,8 @@ const GameRules = (() => {
 
   function qiStats(lv){
     /* v0.64：罡气阵伤害上调（原 16 + 5/层） */
-    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 22 + 7 * (lv - 1), radius: 96 + 4 * (lv - 1) };
+    /* v0.72：罡气阵范围与伤害同步上调（原 22 + 7 / 96 + 4） */
+    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 28 + 9 * (lv - 1), radius: 114 + 5.5 * (lv - 1) };
   }
 
   const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };

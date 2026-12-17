@@ -1091,10 +1091,10 @@ const GameRules = (() => {
 
   function frostStats(lv){
     return { cd: Math.max(0.38, 0.85 - 0.035 * (lv - 1)),
-             dmg: 3.4 + 0.5 * (lv - 1),   /* v0.64：玄冰诀伤害上调（原 2 + 0.25） */
+             dmg: 4.6 + 0.72 * (lv - 1),  /* v0.72：玄冰诀伤害再上调（原 3.4 + 0.5） */
              chill: lv >= 8 ? 2 : 1,
              count: lv >= 14 ? 3 : (lv >= 8 ? 2 : 1),
-             veinLen: 220 + 14 * (lv - 1),
+             veinLen: 240 + 17 * (lv - 1),
              spd: 640, pierce: 0, spread: 0.06, slow: 1.6 + lv * 0.2,
              color:'#8FD8FF', r: 6, life: 1.2 };
   }
@@ -1105,7 +1105,8 @@ const GameRules = (() => {
 
   function qiStats(lv){
     /* v0.64：罡气阵伤害上调（原 16 + 5/层） */
-    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 22 + 7 * (lv - 1), radius: 96 + 4 * (lv - 1) };
+    /* v0.72：罡气阵范围与伤害同步上调（原 22 + 7 / 96 + 4） */
+    return { cd: 0, tick: Math.max(0.24, 0.50 - 0.02 * (lv - 1)), dmg: 28 + 9 * (lv - 1), radius: 114 + 5.5 * (lv - 1) };
   }
 
   const schoolStatsById = { sword:swordStats, talisman:talismanStats, frost:frostStats, thunder:thunderStats, qi:qiStats };
@@ -2047,7 +2048,9 @@ const BREAK = {
   frost: {
     small:[
       { id:'ice_abyss', name:'寒渊', desc:'冰脉每扫叠 2 层寒气，成冰阈值 3 层降到 2 层' },
-      { id:'ice_knock', name:'冰魄', desc:'大冰砸落伤害 +50%，砸落半径 +20%' }
+      { id:'ice_knock', name:'冰魄', desc:'大冰砸落伤害 +50%，砸落半径 +20%' },
+      { id:'ice_edge', name:'霜锋', desc:'冰脉伤害 +35%，冰坠伤害 +40%' },
+      { id:'ice_wide', name:'霜域', desc:'冰脉判定宽度 26 到 36，支脉 +1' }
     ],
     big:{ id:'ice_world', name:'万古冰封', desc:'冰脉支脉再分一层，霜波扫过的敌人直接冻成新冰' },
     full:{ id:'ice_full', name:'寒江锁魂', desc:'本门伤害 +40%，冰脉支脉 +1、判定宽度 26 到 34，每层寒气减速 20% 到 28%' },
@@ -5175,7 +5178,7 @@ function frostDmgNow(){
 function frostImpactNow(){
   const p = G.player;
   const lv = (p && p.weapons && p.weapons.frost) || 1;
-  return (12 + 2.2 * (lv - 1)) * schoolDamage('frost');
+  return (15 + 2.9 * (lv - 1)) * schoolDamage('frost') * (sB('frost') === 'ice_edge' ? 1.4 : 1);
 }
 /* 敌人身上的寒气减速：每层 20%（圆满 28%），叠加深寒被动 */
 function coldSlowOf(z){
@@ -5418,10 +5421,11 @@ function updateIceBlocks(dt){
 }
 
 /* ============ v0.30 冰脉：会拐弯、会分叉的普攻 ============ */
-function veinWidth(){ return fB('frost') === 'ice_full' ? 34 : 26; }
+function veinWidth(){ return (fB('frost') === 'ice_full' ? 34 : 26) + (sB('frost') === 'ice_wide' ? 10 : 0); }
 function veinBranchCount(lv){
   let n = lv >= 12 ? 4 : (lv >= 8 ? 3 : (lv >= 4 ? 2 : 1));
   if(fB('frost') === 'ice_full') n += 1;
+  if(sB('frost') === 'ice_wide') n += 1;
   return n;
 }
 function veinCool(st){
@@ -5472,7 +5476,7 @@ function castFrostVein(st){
   const len = st.veinLen || (220 + 14 * (lv - 1));
   const main = { nodes:[{ x:p.x, y:p.y }], ang:ang, len:len, prog:0, done:false, marked:1 };
   const v = { main:main, branches:[], t:0, hold:null, hit:{}, wid:veinWidth(),
-              dmg:st.dmg * schoolDamage('frost'),
+              dmg:st.dmg * schoolDamage('frost') * (sB('frost') === 'ice_edge' ? 1.35 : 1),
               chill:Math.max(1, st.chill || 1) + (sB('frost') === 'ice_abyss' ? 1 : 0),
               branchPlan:veinBranchCount(lv),
               deep:bB('frost') === 'ice_world',
