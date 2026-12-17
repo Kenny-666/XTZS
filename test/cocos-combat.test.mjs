@@ -232,7 +232,7 @@ test('prologue quota progresses even when pursuers accumulate behind walls', () 
 test('campaign checkpoints isolate trial saves and preserve upgrades into the next seeded arena', () => {
     const combat = createArenaCombat(42,'sword','campaign'), s = combat.state;
     assert.equal(s.stage,1);
-    assert.equal(s.goal.quota,1000);
+    assert.equal(s.goal.quota,700);
     assert.equal(s.trial.nodes.length,0);
     assert.equal(combat.checkpoint(),null);
     s.pendingLevels=1; assert.equal(combat.openUpgrade(),true);
