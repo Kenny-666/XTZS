@@ -5496,9 +5496,8 @@ function drawStatBar(){
   if(rows.length > 2){ rows.length = 2; }
 
   const rowH = h + 4, blockH = rows.length * rowH + 5;
-  /* v0.51：横屏整条搬到屏幕上方——关卡进度条下面；长老登场时再下移一行，避让血条下方的招式名 */
-  const sscale = (typeof HUD !== 'undefined' && HUD.s) ? HUD.s : 0.9;
-  const baseY = small ? vh - 150 : (G._bossHud ? 120 : 78 - 10 * sscale);
+  /* v0.52：进度条上移后底部空出来了，状态栏回到底边常驻；竖屏仍抬到暂停键上方 */
+  const baseY = small ? vh - 150 : vh - 10;
   const topY = baseY - blockH + 8 + h / 2;
   const boxW = Math.max(...rows.map(r => r.w)) + 14;
   const x0 = (vw - boxW) / 2;
