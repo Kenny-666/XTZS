@@ -36,6 +36,8 @@ export class TrialBootstrap extends Component {
         this.button('新战役', -58, () => preview.startCampaign(), 124, 112);
         this.button('继续战役', 58, () => preview.continueCampaign(), 124, 112);
         this.button('暂停／继续', 174, () => preview.togglePause(), 124, 112);
+        preview.storyButton = this.button('继续对白', 0, () => preview.advanceStory(), 184, 130);
+        preview.storyButton.active = false;
     }
 
     private attach(name: string): Node {
@@ -46,7 +48,7 @@ export class TrialBootstrap extends Component {
         return node;
     }
 
-    private button(text: string, offset: number, click: () => void, bottom = 16, width = 96): void {
+    private button(text: string, offset: number, click: () => void, bottom = 16, width = 96): Node {
         const node = this.attach(text);
         node.getComponent(UITransform)?.setContentSize(width,48);
         const labelNode = new Node('Caption');
@@ -63,5 +65,6 @@ export class TrialBootstrap extends Component {
         position.updateAlignment();
         node.addComponent(Button);
         node.on(Button.EventType.CLICK, click, this);
+        return node;
     }
 }

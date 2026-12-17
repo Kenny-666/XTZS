@@ -5,7 +5,7 @@
 ## 1. Prepare a Windows build host
 
 - Use [Cocos Creator **3.8.8**](https://www.cocos.com/en/creator-download), matching `cocos/package.json`. Finish and extract the official Windows archive (or use Dashboard); point `$creator` below to the extracted `CocosCreator.exe`. The documented [Creator build CLI](https://docs.cocos.com/creator/3.8/manual/en/editor/publish/publish-in-command-line.html) still requires a graphical session; it is not a standalone headless builder.
-- Extract the official [Microsoft OpenJDK 17 Windows ZIP](https://learn.microsoft.com/en-us/java/openjdk/download) under `%LOCALAPPDATA%\XTZS-Toolchain\jdk17`. Verify the ZIP with `Get-FileHash -Algorithm SHA256` against its matching vendor checksum before extraction. `JAVA_HOME` must be the extracted JDK directory containing `bin\javac.exe` (not the `jdk17` parent if the ZIP has a nested directory). Check `java --version` using that directory, not another Java on `PATH`.
+- Install a JDK 17 distribution, such as [Eclipse Temurin](https://github.com/adoptium/temurin17-binaries/releases) or [Microsoft OpenJDK](https://learn.microsoft.com/en-us/java/openjdk/download). Verify the ZIP with `Get-FileHash -Algorithm SHA256` against its matching vendor checksum before extraction. `JAVA_HOME` must be the extracted directory containing `bin\javac.exe`. Temurin `17.0.21.1+2` was downloaded, verified and checked locally; if using it on this host, skip the Microsoft ZIP resume instructions below.
 - Use the [official Google Windows Android CLI](https://developer.android.com/tools/agents/android-cli/download.md.txt) (save `android.exe` directly to `%LOCALAPPDATA%\XTZS-Toolchain`), or the [SDK Command-Line Tools](https://developer.android.com/tools/sdkmanager). No Android Studio install is needed to provision these packages. Review any SDK license prompts; do not automate acceptance. Creator's [native setup guide](https://docs.cocos.com/creator/3.8/manual/en/editor/publish/setup-native-development.html) explains where to set SDK/NDK paths and documents Android Studio as the fallback for first-build dependency sync.
 
 To resume the partial x64 JDK download on this host, then verify and extract it (skip this if a verified JDK 17 is already installed):
@@ -36,7 +36,10 @@ $env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
 $creator = 'C:\path\to\CocosCreator.exe'
 $android = Join-Path $toolchain 'android.exe'
 & "$env:JAVA_HOME\bin\java.exe" --version
-& $android --sdk=$env:ANDROID_HOME sdk install platform-tools platforms/android-36 build-tools/36.0.0 cmake/3.22.1
+foreach ($package in 'platform-tools', 'platforms/android-36', 'build-tools/36.0.0', 'cmake/3.22.1') {
+    & $android --sdk=$env:ANDROID_HOME sdk install $package
+    if ($LASTEXITCODE -ne 0) { throw "Android SDK install failed: $package" }
+}
 ```
 
 If `android.exe` stalls bootstrapping, use Google's Windows Command-Line Tools ZIP instead. Follow the SDK Manager guide above to extract it so the batch file is at `android-sdk\cmdline-tools\latest\bin\sdkmanager.bat`, then run:

@@ -176,6 +176,59 @@ test('Cocos frost sword shatters once and fire thunder hits only one extra targe
 });
 
 
+test('fresh campaign prologue naturally reaches both surrounds, elder dialogue, defeat, and a clean Stage 1', () => {
+    const combat = createArenaCombat(42,'qi','campaign',undefined,'prologue'), s = combat.state;
+    assert.deepEqual(s.player.weapons,{sword:8});
+    assert.equal(s.player.hp,300);
+    assert.equal(s.goal.seconds,Infinity);
+    assert.equal(combat.beginCampaign('qi'),null);
+    const waves = new Set();
+    for(let i=0;i<60*120 && s.phase==='survive';i++) {
+        step(combat,1,i<360 ? 1 : 0);
+        if(s.prologue.waves) waves.add(s.notice);
+    }
+    assert.deepEqual([...waves],['追兵合围 · 后路已断','最后合围 · 六门弟子尽出','6 位长老降临']);
+    assert.ok(s.stageKills>=1000);
+    assert.equal(s.phase,'story');
+    assert.deepEqual(s.enemies.map(enemy=>enemy.sect),[0,1,2,3,4,5]);
+    const meetingLine = combat.storyLine(), meetingTime = s.time;
+    step(combat,120,1);
+    assert.deepEqual(combat.storyLine(),meetingLine);
+    assert.equal(s.time,meetingTime);
+    while(combat.advanceStory());
+    assert.equal(s.phase,'elder');
+    for(let i=0;i<60*30 && s.phase==='elder';i++) step(combat,1);
+    assert.equal(s.phase,'story');
+    assert.equal(s.player.hp,0);
+    assert.equal(combat.checkpoint(),null);
+    const aftermath = [];
+    while(combat.storyLine()) {
+        aftermath.push(combat.storyLine().text);
+        combat.advanceStory();
+    }
+    assert.ok(aftermath.includes('武功尽废 · 修为归零'));
+    assert.equal(s.phase,'path');
+    const next = combat.beginCampaign('qi');
+    assert.equal(next.state.stage,1);
+    assert.equal(next.state.prologue,null);
+    assert.deepEqual(next.state.player.weapons,{qi:1});
+    assert.equal(next.state.player.hp,200);
+    assert.equal(next.state.kills,0);
+    assert.equal(next.state.pendingLevels,0);
+    assert.match(next.state.subtitle,/这一次/);
+    step(next,361);
+    assert.equal(next.state.subtitle,null);
+});
+
+test('prologue quota progresses even when pursuers accumulate behind walls', () => {
+    const combat = createArenaCombat(42, 'sword', 'campaign', undefined, 'prologue');
+    step(combat, 240, 1, 0);
+    step(combat, 600, 0, 1);
+    step(combat, 6000);
+    assert.ok(combat.state.stageKills >= 1000);
+    assert.equal(combat.state.phase, 'story');
+});
+
 test('campaign checkpoints isolate trial saves and preserve upgrades into the next seeded arena', () => {
     const combat = createArenaCombat(42,'sword','campaign'), s = combat.state;
     assert.equal(s.stage,1);
@@ -188,8 +241,15 @@ test('campaign checkpoints isolate trial saves and preserve upgrades into the ne
     const saved=readArenaCheckpoint(JSON.stringify(combat.checkpoint()));
     assert.ok(saved);
     assert.equal(saved.stage,2);
-    const resumed=createArenaCombat(saved.seed,saved.school,'campaign',saved);
+    const resumed=createArenaCombat(saved.seed,saved.school,'campaign',saved,'prologue');
     assert.equal(resumed.state.player.hp,160);
+    assert.equal(resumed.state.prologue,null);
+    assert.equal(resumed.storyLine(),null);
+    assert.equal(resumed.state.subtitle,null);
+    const endless=createArenaCombat(42,'qi','endless',saved,'prologue');
+    assert.equal(endless.state.prologue,null);
+    assert.equal(endless.storyLine(),null);
+    assert.deepEqual(endless.state.player.weapons,{qi:1});
     assert.deepEqual(resumed.state.player.weapons,s.player.weapons);
     assert.deepEqual(resumed.state.grid,rules.buildArena(s.config,rules.randomStream(42,'map:2')));
     assert.equal(readArenaCheckpoint(JSON.stringify({...saved,stage:64})),null);

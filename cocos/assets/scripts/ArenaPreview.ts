@@ -23,6 +23,7 @@ export class ArenaPreview extends Component {
     private combat = createArenaCombat(Math.floor(Math.random()*0x100000000),'sword','endless');
     @property(Label)
     status: Label | null = null;
+    storyButton: Node | null = null;
 
     private tracker = actorMotion.createTracker();
     private lastStatus = '';
@@ -113,21 +114,34 @@ export class ArenaPreview extends Component {
 
     private startingSchool: School = 'sword';
 
+    advanceStory(): void {
+        if (!this.paused && this.combat.advanceStory()) this.resetInput();
+    }
+
     selectSchool(school: School): void {
         if (this.paused) return;
+        if (this.combat.state.prologue) {
+            const campaign = this.combat.beginCampaign(school);
+            if (!campaign) return;
+            this.combat = campaign;
+            this.startingSchool = school;
+            this.resetInput();
+            return;
+        }
         this.startingSchool = school;
         this.restart();
     }
     restart(): void {
         if (this.paused) return;
         if (this.combat.state.mode === 'endless') { this.startEndless(); return; }
+        if (this.combat.state.prologue) { this.startCampaign(); return; }
         this.combat = createArenaCombat(42,this.startingSchool,this.combat.state.mode);
         this.resetInput();
     }
 
     startCampaign(): void {
         if (this.paused) return;
-        this.combat = createArenaCombat(42,this.startingSchool,'campaign');
+        this.combat = createArenaCombat(42,'sword','campaign',undefined,'prologue');
         this.resetInput();
     }
 
@@ -142,7 +156,7 @@ export class ArenaPreview extends Component {
         let saved = this.combat.checkpoint();
         try {
             if (saved) sys.localStorage.setItem(SAVE_KEY,JSON.stringify(saved));
-            else if (this.combat.state.mode !== 'campaign' || this.combat.state.phase === 'dead') saved = readArenaCheckpoint(sys.localStorage.getItem(SAVE_KEY));
+            else if (this.combat.state.mode !== 'campaign' || this.combat.state.prologue || this.combat.state.phase === 'dead') saved = readArenaCheckpoint(sys.localStorage.getItem(SAVE_KEY));
         } catch { /* Continue with an in-memory checkpoint if storage is unavailable. */ }
         if (!saved) return;
         this.startingSchool = saved.school;
@@ -159,6 +173,7 @@ export class ArenaPreview extends Component {
             return;
         }
         if (this.paused) return;
+        if (this.combat.state.phase === 'story' && event.keyCode === KeyCode.ENTER) { this.advanceStory(); return; }
         if (event.keyCode === KeyCode.KEY_R) { this.restart(); return; }
         if (event.keyCode === KeyCode.KEY_E) { this.openUpgrade(); return; }
         if (this.combat.state.offer.length) {
@@ -171,7 +186,7 @@ export class ArenaPreview extends Component {
     private keyUp(event: EventKeyboard): void { this.keys.delete(event.keyCode); }
     private has(...codes: KeyCode[]): number { return codes.some(code => this.keys.has(code)) ? 1 : 0; }
     private touchStart(event: EventTouch): void {
-        if (this.paused || this.touchId !== null) return;
+        if (this.paused || this.touchId !== null || this.combat.state.phase === 'story' || this.combat.state.phase === 'path') return;
         this.touchId = event.getID();
         this.touchOrigin.set(event.getUILocation());
     }
@@ -193,11 +208,14 @@ export class ArenaPreview extends Component {
         const state = this.combat.state;
         const dx = state.player.x - beforeX, dy = state.player.y - beforeY;
         if (Math.hypot(dx,dy) > 0.01) { this.facingX = dx; this.facingY = dy; }
-        const { endless } = state;
-        const context = endless ? '玄剑宗无尽试炼' : state.mode === 'campaign' ? `战役样板 · 第 ${state.stage} 关` : '玄剑宗试炼';
+        const { endless, prologue } = state;
+        const story = this.combat.storyLine();
+        if (this.storyButton) this.storyButton.active = !!story && !this.paused;
+        const context = prologue ? '战役 · 序章' : endless ? '玄剑宗无尽试炼' : state.mode === 'campaign' ? `战役样板 · 第 ${state.stage} 关` : '玄剑宗试炼';
         const remaining = Math.max(0,Math.ceil(state.goal.seconds-state.time));
         const elder = endless && state.enemies.find(enemy => enemy.elder);
         const goal = endless ? `第 ${endless.wave} 波 · 下一波 ${Math.max(0,Math.ceil(endless.nextWaveAt-state.time-1e-9))} 秒 · 已击败长老 ${endless.elders}${elder ? ` · 长老气血 ${Math.ceil(elder.hp)}/${elder.maxHp}` : ` · 长老降临 ${Math.max(0,Math.ceil(endless.nextElder-state.time-1e-9))} 秒`}`
+            : prologue ? `斩杀 ${Math.min(state.stageKills,state.goal.quota ?? 0)}/${state.goal.quota}`
             : state.goal.quota === null ? `守关 ${remaining} 秒` : `斩杀 ${state.stageKills}/${state.goal.quota} 或守关 ${remaining} 秒`;
         const text = state.phase === 'clear' ? (state.mode === 'campaign' && state.stage < 63 ? '过关 · 继续战役' : '已完成 · R 重开') : state.phase === 'dead' ? '失败 · R 重开'
             : endless || state.phase === 'survive' ? [goal,state.notice].filter(Boolean).join(' · ') : state.notice;
@@ -210,10 +228,20 @@ export class ArenaPreview extends Component {
             const result = `第 ${summary.wave} 波 · 生存 ${summary.seconds} 秒 · 长老 ${summary.elders} 位 · 斩杀 ${summary.kills} · 积分 ${summary.score}`;
             const report = `修为 ${summary.level} 级 · 致命来源：${summary.cause ?? '未知'} · 阵眼 ${summary.node ?? '未激活'} · 霜剑 ${summary.frostSword} / 焚雷 ${summary.fireThunder}`;
             this.setStatus(`${context} · 试炼结束\n${result}\n${report}\n种子 ${summary.seed.toString(36)} · 选功法或按 R 重开`);
+        } else if (this.paused) {
+            this.setStatus(`${context} · 已暂停，点「暂停／继续」返回游戏`);
+        } else if (story) {
+            this.setStatus(`${context}${story.speaker ? ` · ${story.speaker}` : ''}\n${story.text}`);
+        } else if (state.phase === 'path') {
+            this.setStatus(`${context} · 武功尽废，重新择道\n点下方「剑／火／冰／雷／罡」进入第一关`);
+        } else if (cards) {
+            this.setStatus(`${context} · ${progress}\n${cards}`);
+        } else if (state.subtitle) {
+            this.setStatus(state.subtitle);
         } else {
-            this.setStatus(this.paused ? `${context} · 已暂停，点「暂停／继续」返回游戏` : cards ? `${context} · ${progress}\n${cards}` : `${context} · ${text}\n${progress}${upgrade}${synergy}`);
+            this.setStatus(`${context} · ${text}\n${progress}${upgrade}${synergy}`);
         }
-        if (state.mode === 'campaign' && state.phase === 'clear' && this.lastSavedStage !== state.stage) {
+        if (state.mode === 'campaign' && !prologue && state.phase === 'clear' && this.lastSavedStage !== state.stage) {
             this.lastSavedStage = state.stage;
             try {
                 const save = this.combat.checkpoint();

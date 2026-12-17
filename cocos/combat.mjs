@@ -4,6 +4,36 @@ import { createTrialSpells, schoolNames } from './spells.mjs';
 const config = { TILE:44, COLS:80, ROWS:62, stageQuotaBase:1000, stageQuotaMul:1.15, stageGrace:360 };
 const CAMPAIGN_END = 63;
 const ELDER_SKILLS = ['swordLanes','fireLine','frostFan','summon','poisonPool','bellRing'];
+const ELDER_NAMES = ['剑冢长老','赤霄真人','冰魄仙子','白骨尊者','毒叟','天音长老'];
+const PROLOGUE_KILLS = 1000, PROLOGUE_CAP = 88;
+const PROLOGUE_WAVES = [
+    { threshold:500, count:52, notice:'追兵合围 · 后路已断' },
+    { threshold:880, count:64, notice:'最后合围 · 六门弟子尽出' },
+];
+const PROLOGUE_ELDER_HP = Math.round(12000 * 1.95**5 * 1.13**(CAMPAIGN_END-6) / ELDER_SKILLS.length);
+const PROLOGUE_BOSS_DAMAGE = 2.4 * Math.sqrt(1.5);
+const PROLOGUE_STORY = {
+    meeting:[
+        ['旁白','千军已尽。你踏着尸山走上祭坛，六道身影自四面浮现。'],
+        [ELDER_NAMES[0],'何人如此猖狂，敢屠我六宗弟子千余？'],
+        [ELDER_NAMES[1],'一身剑气……这是玄剑宗养出来的孽种。'],
+        [ELDER_NAMES[2],'剑修大成。可惜，大成也只是一个人。'],
+        [ELDER_NAMES[3],'骨山正缺一副好骨架，你这副，老夫收了。'],
+        [ELDER_NAMES[4],'先别急着杀。气血这么足，容老夫先尝个鲜。'],
+        [ELDER_NAMES[5],'六门齐至，你还想站着说话？'],
+        ['你','千军我已杀尽。今日上山，只要一个说法。'],
+        [ELDER_NAMES[0],'说法？——剑，就是说法。'],
+    ],
+    aftermath:[
+        ['旁白','六道气机同时压下，你的剑，第一次握不住了。'],
+        [ELDER_NAMES[3],'剑修大成？在我六人面前，不过一把会飞的铁片。'],
+        [ELDER_NAMES[1],'经脉已断，丹田已碎。废了吧。'],
+        [ELDER_NAMES[4],'看你日后还怎么聚气。'],
+        ['','武功尽废 · 修为归零'],
+        ['你','……记住今日。这笔债，我一步一步来讨。'],
+        [ELDER_NAMES[5],'废人一个，也敢放话。滚下山去。'],
+    ],
+};
 
 const ACTIVE_CAP = 30;
 const TRIAL_TIME = 180;
@@ -41,21 +71,25 @@ export function readArenaCheckpoint(raw) {
     } catch { return null; }
 }
 
-export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', checkpoint) {
+export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', checkpoint, entry) {
     const campaign = mode === 'campaign';
     if(!campaign) checkpoint = undefined;
     const stage = checkpoint?.stage || 1;
+    const prologue = campaign && !checkpoint && entry === 'prologue' ? { waves:0, story:null } : null;
+    if(prologue) school = 'sword';
     const endless = mode === 'endless' ? { wave:1, elders:0, nextWaveAt:WAVE_SECONDS, nextElder:TRIAL_TIME } : null;
-    const goal = campaign ? rules.stageGoal(config,stage,null,false) : { quota:null, seconds:endless ? Infinity : TRIAL_TIME };
-    const roster = campaign ? rules.stageSectIdxs(stage) : [0];
+    const goal = prologue ? { quota:PROLOGUE_KILLS, seconds:Infinity } : campaign ? rules.stageGoal(config,stage,null,false) : { quota:null, seconds:endless ? Infinity : TRIAL_TIME };
+    const roster = prologue ? rules.stageSectIdxs(CAMPAIGN_END) : campaign ? rules.stageSectIdxs(stage) : [0];
     if(!Object.hasOwn(schoolNames,school)) throw new RangeError('Unknown starting school');
-    const grid = rules.buildArena(config, rules.randomStream(seed, 'map:' + stage));
-    const rng = rules.randomStream(seed, 'combat:' + stage);
+    const map = prologue ? 'prologue' : stage;
+    const grid = rules.buildArena(config, rules.randomStream(seed, 'map:' + map));
+    const rng = rules.randomStream(seed, 'combat:' + map);
     const draw = rules.randomStream(seed,'cards');
     let cardDraws = checkpoint?.cardDraws || 0;
     for(let i=0;i<cardDraws;i++) draw();
     const cardsRandom = () => { cardDraws++; return draw(); };
     const player = { x:284, y:1364, r:13, hp:200, maxHp:200, inv:0, level:1, xp:0, xpNeed:15, swordLevel:school === 'sword' ? 1 : 0, weapons:{ [school]:1 } };
+    if(prologue) Object.assign(player,{ hp:300,maxHp:300,inv:1.2,swordLevel:8,weapons:{ sword:8 } });
     if(checkpoint) Object.assign(player,checkpoint.player,{ weapons:{...checkpoint.player.weapons} });
     if(endless) {
         const partner = TRIAL_PARTNER[school];
@@ -67,8 +101,10 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     if(campaign) trial.nodes = [];
     const altar = { x:1782, y:1386 };
     const state = { config, grid, player, trial, altar, time:0, kills:0, hitstop:0,
-        enemies:[], projectiles:[], effects:[], warnings:[], phase:'survive', notice:endless ? '追兵不停 · 阵眼可选' : '', pendingLevels:checkpoint?.pendingLevels || 0,
-        offer:[], score:checkpoint?.score || 0, stage, goal, roster, mode, stageKills:0, endless };
+        enemies:[], projectiles:[], effects:[], warnings:[], phase:'survive',
+        notice:prologue ? '剑修大成 · 屠尽千军' : endless ? '追兵不停 · 阵眼可选' : '', pendingLevels:checkpoint?.pendingLevels || 0,
+        offer:[], score:checkpoint?.score || 0, stage, goal, roster, mode, stageKills:0, endless, prologue,
+        subtitle:campaign && !checkpoint && entry === 'afterPrologue' ? '这一次，我会拿回属于我的一切' : null };
     if(checkpoint) state.kills = checkpoint.kills;
     const taken = { dmg:0, cd:0, armor:0, ...checkpoint?.taken };
     let damageScale = 1.18**taken.dmg, cooldownScale = 0.87**taken.cd, armorScale = 0.88**taken.armor;
@@ -81,14 +117,15 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     const enemyCap = () => Math.min(100,20+endless.wave*8) - (bosses.length ? 0 : 1);
 
     function spawn(x, y, elder = false, sect = 0, type = 'walker') {
-        const def = endless && !elder ? PURSUERS[type] : null;
+        const def = (endless || prologue) && !elder ? PURSUERS[type] : null;
         const r = elder ? 34 : def?.r ?? 14;
-        const cap = endless ? enemyCap() + (elder && !bosses.length ? 1 : 0) : ACTIVE_CAP;
+        const cap = prologue ? PROLOGUE_CAP : endless ? enemyCap() + (elder && !bosses.length ? 1 : 0) : ACTIVE_CAP;
         if(state.enemies.length >= cap || rules.circleHitsWall(config,grid,x,y,r)) return;
-        const hp = elder ? campaign ? Math.round(3000 * (1 + (Math.min(stage,45)-1)*0.4) / roster.length)
-            : Math.round(3000 * (1 + (endless?.elders || 0)*0.65)) : def ? def.hp*(1+progress()*0.22)*0.85*waveStrength() : 30;
-        const entity = { id:++id, x,y,r, hp,maxHp:hp, elder, sect, cooldown:elder ? 2.2 : 0, cast:null };
-        if(def) Object.assign(entity,{
+        const hp = elder ? prologue ? PROLOGUE_ELDER_HP : campaign ? Math.round(3000 * (1 + (Math.min(stage,45)-1)*0.4) / roster.length)
+            : Math.round(3000 * (1 + (endless?.elders || 0)*0.65)) : prologue ? def.hp*0.42 : def ? def.hp*(1+progress()*0.22)*0.85*waveStrength() : 30;
+        const entity = { id:++id, x,y,r, hp,maxHp:hp, elder, sect, cooldown:elder ? 2.2 + (prologue ? sect*0.55 : 0) : 0, cast:null };
+        if(prologue && def) Object.assign(entity,{ type,speed:def.speed,damage:3,wob:rng()*Math.PI*2 });
+        else if(def) Object.assign(entity,{
             type, speed:def.speed*(1+progress()*0.13)*(0.94+rng()*0.12), damage:def.damage*(1+(endless.wave-1)*0.10),
             xp:def.xp*0.85*4.6*(1+Math.max(0,waveStrength()-1.3)*0.6), shootCd:1+rng(), wob:rng()*Math.PI*2,
         });
@@ -101,17 +138,33 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         const speed = mage ? 235 : hostile ? 205 : sword.spd;
         state.projectiles.push({ x:origin.x,y:origin.y, vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,
             life:mage ? 2.6 : hostile ? 7 : sword.life, radius:mage ? 5 : hostile ? 10 : sword.r,
-            damage:mage ? origin.damage : hostile ? 16 : sword.dmg*0.88*damageScale, pierce:sword.pierce,
+            damage:mage ? origin.damage : hostile ? 16*(prologue ? PROLOGUE_BOSS_DAMAGE : 1) : sword.dmg*0.88*damageScale, pierce:sword.pierce,
             hostile, hits:[], source:mage ? '执剑弟子弹幕' : hostile ? '万剑归宗' : null });
     }
+    function startStory(kind) {
+        prologue.story = { kind, index:0 };
+        state.phase = 'story';
+        clock.reset();
+    }
     function hurt(damage, cause) {
-        if(player.inv > 0 || state.phase === 'dead') return;
-        player.hp = Math.max(0,player.hp - damage*armorScale);
+        if(player.inv > 0 || state.phase === 'dead' || state.phase === 'story') return;
+        // The opening horde cannot end the run before the elder encounter.
+        player.hp = Math.max(prologue && state.phase === 'survive' ? 1 : 0,player.hp - damage*armorScale);
         player.inv = endless ? 0.70 : 0.6;
-        if(!player.hp) { state.phase = 'dead'; deathCause = cause; }
+        if(!player.hp) {
+            if(prologue) startStory('aftermath');
+            else { state.phase = 'dead'; deathCause = cause; }
+        }
     }
     function rewardKill(enemy) {
         state.kills++;
+        if(prologue) {
+            if(state.phase === 'survive') {
+                state.stageKills++;
+                player.hp = Math.min(player.maxHp,player.hp+2);
+            }
+            return;
+        }
         if(endless) {
             if(enemy.elder) {
                 state.score += 300;
@@ -147,6 +200,40 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         const border = config.TILE*2;
         if(x<border || y<border || x>config.COLS*config.TILE-border || y>config.ROWS*config.TILE-border) return;
         return spawn(x,y,false,0,type);
+    }
+    function updatePrologue(dt) {
+        const wave = PROLOGUE_WAVES[prologue.waves];
+        if(wave && state.stageKills >= wave.threshold) {
+            prologue.waves++;
+            for(let i=0;i<wave.count;i++) {
+                const type = i%7 === 0 ? 'tank' : i%3 === 0 ? 'runner' : 'walker';
+                spawnAtRange(i/wave.count*Math.PI*2+rng()*0.10,240+rng()*80,type);
+            }
+            state.notice = wave.notice;
+        }
+        spawnCd -= dt;
+        if(spawnCd > 1e-9) return;
+        spawnCd = 0.32;
+        const clearApproach = (x,y) => {
+            const dx = x-player.x, dy = y-player.y;
+            const steps = Math.ceil(Math.hypot(dx,dy)/14);
+            for(let i=1;i<=steps;i++) {
+                if(rules.circleHitsWall(config,grid,player.x+dx*i/steps,player.y+dy*i/steps,14)) return false;
+            }
+            return true;
+        };
+        if(state.enemies.length >= PROLOGUE_CAP) {
+            const index = state.enemies.findIndex(enemy => !clearApproach(enemy.x,enemy.y));
+            if(index < 0) return;
+            state.enemies.splice(index,1);
+        }
+        for(let i=0;i<6;i++) {
+            const type = i===0 ? 'tank' : i<3 ? 'runner' : 'walker';
+            for(let j=0;j<12;j++) {
+                const angle = rng()*Math.PI*2, radius = 145+rng()*165;
+                if(clearApproach(player.x+Math.cos(angle)*radius,player.y+Math.sin(angle)*radius) && spawnAtRange(angle,radius,type)) break;
+            }
+        }
     }
     function spawnEndless(dt) {
         const grace = state.time<16 ? 1.9 : state.time<32 ? 1.35 : 1;
@@ -201,8 +288,9 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         state.notice = '剑冢长老降临 · 追兵仍在涌入';
     }
     function tick(dt, dx, dy) {
-        if(state.phase === 'dead' || state.phase === 'clear') return;
+        if(['dead','clear','story','path'].includes(state.phase)) return;
         state.time += dt;
+        if(state.subtitle && state.time >= 6) state.subtitle = null;
         player.inv = Math.max(0,player.inv-dt);
         rules.moveEntity(config,grid,player,dx*250*dt,dy*250*dt,player.r);
         if(state.phase === 'exit') {
@@ -216,18 +304,26 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         } else if(state.phase === 'survive') {
             updateTrial(dt);
             if(state.time >= goal.seconds || (goal.quota !== null && state.stageKills >= goal.quota)) {
-                while(state.enemies.length > ACTIVE_CAP - roster.length) state.enemies.shift();
+                if(prologue) {
+                    state.enemies.length = 0; state.projectiles.length = 0; state.effects.length = 0;
+                    Object.assign(player,{ x:altar.x,y:altar.y+72,inv:1.6 });
+                } else while(state.enemies.length > ACTIVE_CAP - roster.length) state.enemies.shift();
                 for(const [i,sect] of roster.entries()){
-                    const angle = (i / roster.length)*Math.PI*2;
-                    const spread = roster.length > 1 ? 104 : 0;
+                    const angle = (i / roster.length)*Math.PI*2 - (prologue ? Math.PI/2 : 0);
+                    const spread = prologue ? 264 : roster.length > 1 ? 104 : 0;
                     const boss = spawn(altar.x+Math.cos(angle)*spread,altar.y-30+Math.sin(angle)*spread,true,sect);
                     if(boss) bosses.push(boss);
                 }
-                if(bosses.length){ state.phase = 'elder'; state.notice = bosses.length + ' 位长老降临'; }
+                if(bosses.length){
+                    state.phase = 'elder'; state.notice = bosses.length + ' 位长老降临';
+                    if(prologue) { startStory('meeting'); return; }
+                }
             }
         }
         if(endless) spawnEndless(dt);
-        else {
+        else if(prologue) {
+            if(state.phase === 'survive') updatePrologue(dt);
+        } else {
             spawnCd -= dt;
             if(spawnCd <= 0) {
                 const angle = rng()*Math.PI*2;
@@ -246,11 +342,11 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
         for(const enemy of state.enemies) {
             if(enemy.dead || enemy.frozenFor > 0) continue;
             const dx = player.x-enemy.x, dy = player.y-enemy.y, distance = Math.hypot(dx,dy) || 1;
-            if(endless && enemy.elder) {
+            if((endless || prologue) && enemy.elder) {
                 enemy.attackCd = (enemy.attackCd || 0)-dt;
                 if(enemy.attackCd<=0 && distance<enemy.r+player.r) {
                     enemy.attackCd = 0.9;
-                    hurt(78,'剑冢长老');
+                    hurt(78*(prologue ? PROLOGUE_BOSS_DAMAGE : 1),ELDER_NAMES[enemy.sect]);
                 }
             }
             if(enemy.type === 'mage') {
@@ -273,7 +369,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                     for(const area of enemy.cast.areas){
                         if(enemy.cast.kind==='summon') {
                             if(!rules.areaHits(area,player.x,player.y)) spawn(area.x,area.y);
-                        } else if(rules.areaHits(area,player.x,player.y)) hurt(23);
+                        } else if(rules.areaHits(area,player.x,player.y)) hurt(23*(prologue ? PROLOGUE_BOSS_DAMAGE : 1));
                     }
                     enemy.cast = null;
                     enemy.releasedAt = state.time;
@@ -309,6 +405,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                     hurt(enemy.damage ?? 8,'追兵近身攻击');
                 }
             }
+            if(state.phase === 'story') return;
         }
         if(state.phase === 'dead') return;
         for(let i=state.projectiles.length-1;i>=0;i--) {
@@ -320,7 +417,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             if(b.hostile) {
                 if(rules.segDist2(x,y,b.x,b.y,player.x,player.y) < (b.radius+player.r)**2) {
                     hurt(b.damage,b.source); state.projectiles.splice(i,1);
-                    if(state.phase === 'dead') return;
+                    if(state.phase === 'dead' || state.phase === 'story') return;
                 }
                 continue;
             }
@@ -333,6 +430,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
             }
         }
         if(!endless && bosses.length && bosses.every(boss=>boss.dead)) {
+            if(prologue) { player.hp = 0; startStory('aftermath'); return; }
             state.phase = 'exit'; state.notice = '法阵已开 · 返回中央撤离';
             state.enemies.length = 0; state.projectiles.length = 0; state.effects.length = 0;
         } else {
@@ -342,12 +440,32 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
     return {
         state,
         advance(seconds,x,y) {
-            if(state.offer.length) return;
+            if(state.offer.length || state.phase === 'story' || state.phase === 'path') return;
             const length = Math.max(1,Math.hypot(x,y));
             clock.advance(seconds,state,dt => tick(dt,x/length,y/length));
         },
+        storyLine() {
+            const story = prologue?.story;
+            if(!story) return null;
+            const [speaker,text] = PROLOGUE_STORY[story.kind][story.index];
+            return { speaker,text };
+        },
+        advanceStory() {
+            const story = prologue?.story;
+            if(!story) return false;
+            if(++story.index === PROLOGUE_STORY[story.kind].length) {
+                prologue.story = null;
+                state.phase = story.kind === 'meeting' ? 'elder' : 'path';
+            }
+            clock.reset();
+            return true;
+        },
+        beginCampaign(school) {
+            if(!prologue || state.phase !== 'path' || !Object.hasOwn(schoolNames,school)) return null;
+            return createArenaCombat(seed,school,'campaign',undefined,'afterPrologue');
+        },
         openUpgrade() {
-            if(!state.pendingLevels || state.offer.length || !['survive','elder'].includes(state.phase)) return false;
+            if(prologue || !state.pendingLevels || state.offer.length || !['survive','elder'].includes(state.phase)) return false;
             const upgrades = UPGRADES.filter(card => card.id === 'sword' ? player.swordLevel > 0 && player.swordLevel < card.cap : taken[card.id] < card.cap)
                 .map(card => ({ ...card, w:card.weight }));
             for(const [id,title] of Object.entries(schoolNames)){
@@ -382,7 +500,7 @@ export function createArenaCombat(seed = 42, school = 'sword', mode = 'trial', c
                 frostSword:trial.frostSword, fireThunder:trial.fireThunder };
         },
         checkpoint() {
-            if(!campaign || state.phase!=='clear' || stage>=CAMPAIGN_END) return null;
+            if(!campaign || prologue || state.phase!=='clear' || stage>=CAMPAIGN_END) return null;
             const { hp,maxHp,level,xp,xpNeed,swordLevel,weapons } = player;
             return { version:1, seed, school, stage:stage+1, player:{ hp:Math.min(maxHp,hp+maxHp*0.4),maxHp,level,xp,xpNeed,swordLevel,weapons:{...weapons} },
                 taken:{...taken}, pendingLevels:state.pendingLevels, score:state.score, kills:state.kills, cardDraws };

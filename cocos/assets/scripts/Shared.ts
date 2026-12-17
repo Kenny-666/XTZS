@@ -29,7 +29,9 @@ interface ArenaState {
     trial: TrialState;
     time: number;
     kills: number;
-    phase: 'survive' | 'elder' | 'exit' | 'clear' | 'dead';
+    phase: 'survive' | 'elder' | 'exit' | 'clear' | 'dead' | 'story' | 'path';
+    prologue: { waves: number } | null;
+    subtitle: string | null;
     notice: string;
     enemies: (WorldPoint & { r: number; hp: number; maxHp: number; elder: boolean; type?: 'walker' | 'runner' | 'tank' | 'mage'; releasedAt?: number; cast: (ElderCast & { volley: number[]; areas: (WorldPoint & { r: number; inner?: number })[] }) | null })[];
     projectiles: (WorldPoint & { radius: number; hostile: boolean })[];
@@ -46,7 +48,7 @@ interface EndlessSummary {
 }
 interface Checkpoint { version: number; seed: number; school: School; stage: number }
 export const readArenaCheckpoint = rules.readArenaCheckpoint as (raw: string | null) => Checkpoint | null;
-export const createArenaCombat = rules.createArenaCombat as (seed?: number, school?: School, mode?: ArenaMode, checkpoint?: Checkpoint) => {
+interface ArenaCombat {
     state: ArenaState;
     advance(seconds: number, x: number, y: number): void;
     resetClock(): void;
@@ -54,7 +56,11 @@ export const createArenaCombat = rules.createArenaCombat as (seed?: number, scho
     chooseUpgrade(index: number): boolean;
     summary(): EndlessSummary | null;
     checkpoint(): Checkpoint | null;
-};
+    storyLine(): { speaker: string; text: string } | null;
+    advanceStory(): boolean;
+    beginCampaign(school: School): ArenaCombat | null;
+}
+export const createArenaCombat = rules.createArenaCombat as (seed?: number, school?: School, mode?: ArenaMode, checkpoint?: Checkpoint, entry?: 'prologue') => ArenaCombat;
 
 export const gameRules = rules.gameRules as {
     randomStream(seed: string | number, purpose: string): () => number;
