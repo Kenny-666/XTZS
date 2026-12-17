@@ -419,17 +419,62 @@
   </defs>
 
   <g id="hudRoot">
-    <!-- 气血 -->
-    <text class="lab" x="26" y="18">气血</text>
-    <text class="val" id="hpTxt" x="264" y="19" text-anchor="end">100 / 100</text>
-    <rect id="hpTrack" x="24" y="24" width="240" height="14" rx="7" fill="#121A1F" stroke="#3A4A50" stroke-width="2"/>
-    <rect id="hpFill" x="27" y="27" width="234" height="8" rx="4" fill="#E0533D"/>
-    <!-- 修为 -->
-    <rect id="xpTrack" x="24" y="44" width="240" height="8" rx="4" fill="#121A1F" stroke="#3A4A50" stroke-width="2"/>
-    <rect id="xpFill" x="26" y="46" width="236" height="4" rx="2" fill="#3FB6A8"/>
-    <text class="lv" id="lvBadge" x="24" y="74">炼气一层</text>
-    <text class="dim" id="stageTxt" x="24" y="90">第 1 关 · 玄剑宗</text>
-    <text class="dim" id="mixTxt" x="24" y="106"></text>
+    <!-- 左上：气血 / 修为 一体铭板（斜角矩形 + 右端单斜切） -->
+    <g id="hpPlate" transform="translate(18,10)">
+      <defs>
+        <clipPath id="hpBarClip"><path d="M28 3 L208 3 L197 33 L28 33 Z"/></clipPath>
+        <clipPath id="xpBarClip"><path d="M36 39 L186 39 L176 51 L36 51 Z"/></clipPath>
+        <linearGradient id="hpFillGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#5E110B"/><stop offset="0.55" stop-color="#C43B29"/><stop offset="1" stop-color="#FF9478"/>
+        </linearGradient>
+        <linearGradient id="hpFillGradLow" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#6B0A0A"/><stop offset="0.5" stop-color="#D8452C"/><stop offset="1" stop-color="#FFB8A6"/>
+        </linearGradient>
+        <linearGradient id="xpFillGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#0E5A52"/><stop offset="1" stop-color="#6BE6D4"/>
+        </linearGradient>
+        <pattern id="lossHatch" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+          <rect width="7" height="16" fill="rgba(0,0,0,0.45)"/>
+        </pattern>
+      </defs>
+
+      <path d="M0 0 L300 0 L256 56 L0 56 Z" fill="rgba(10,15,20,0.95)"/>
+      <path d="M-4 -4.5 L304 -4.5 L252 60.5 L-4 60.5 Z" fill="none" stroke="rgba(232,196,106,0.22)" stroke-width="1.1"/>
+
+      <path d="M28 3 L208 3 L197 33 L28 33 Z" fill="#06090C"/>
+      <g clip-path="url(#hpBarClip)">
+        <rect id="hpLoss" x="208" y="0" width="0" height="36" fill="rgba(0,0,0,0.34)"/>
+        <rect id="hpLossHatch" x="208" y="0" width="0" height="36" fill="url(#lossHatch)"/>
+      </g>
+      <g clip-path="url(#hpBarClip)">
+        <rect id="hpFill" x="28" y="3" width="180" height="30" fill="url(#hpFillGrad)"/>
+      </g>
+      <path d="M28 3 L208 3 L197 33 L28 33 Z" fill="none" stroke="rgba(232,196,106,0.6)" stroke-width="1.2"/>
+
+      <path d="M222 3 L296 3 L264 53 L222 53 Z" fill="rgba(0,0,0,0.66)" stroke="rgba(232,196,106,0.5)" stroke-width="1.2"/>
+      <text class="val" id="hpTxt" x="247" y="31" text-anchor="middle" font-size="12">100 / 100</text>
+
+      <line x1="28" y1="35.5" x2="292" y2="35.5" stroke="rgba(232,196,106,0.3)" stroke-width="1"/>
+
+      <path d="M36 39 L186 39 L176 51 L36 51 Z" fill="#060C0E"/>
+      <g clip-path="url(#xpBarClip)">
+        <rect id="xpFill" x="36" y="39" width="150" height="12" fill="url(#xpFillGrad)"/>
+      </g>
+      <path d="M36 39 L186 39 L176 51 L36 51 Z" fill="none" stroke="rgba(232,196,106,0.42)" stroke-width="1"/>
+
+      <path d="M0 0 L300 0 L256 56 L0 56 Z" fill="none" stroke="#E8C46A" stroke-width="2.1"/>
+      <path d="M300 0 L256 56" fill="none" stroke="#F6E3A8" stroke-width="1.8"/>
+
+      <g transform="translate(8,28)">
+        <path d="M0 -25 L21.7 -12.5 L21.7 12.5 L0 25 L-21.7 12.5 L-21.7 -12.5 Z" fill="rgba(32,23,11,0.99)" stroke="#E8C46A" stroke-width="2.1"/>
+        <path d="M0 -17.5 L15.2 -8.75 L15.2 8.75 L0 17.5 L-15.2 8.75 L-15.2 -8.75 Z" fill="none" stroke="rgba(232,196,106,0.42)" stroke-width="1.6"/>
+        <text id="sealTxt" x="0" y="5" text-anchor="middle" fill="#F6E3A8" font-size="14" font-weight="700">壹</text>
+      </g>
+
+      <text class="lv" id="lvBadge" x="2" y="78">炼气一层</text>
+      <text class="dim" id="stageTxt" x="78" y="78">第 1 关 · 玄剑宗</text>
+      <text class="dim" id="mixTxt" x="2" y="94"></text>
+    </g>
 
     <!-- 长老血条：鎏金斜角框 + 裂纹能量条（F 的框 + G 的条） -->
     <defs>
@@ -6412,6 +6457,10 @@ function layoutHud(){
   hudEl('hudRoot').setAttribute('transform', 'translate(' + ins.l + ',' + ins.t + ') scale(' + s + ')');
   const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
 
+  // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
+  const hpScale = W >= 600 ? 1 : 0.74;
+  hudEl('hpPlate').setAttribute('transform', 'translate(20,22) scale(' + (hpScale * 1.18) + ')');
+
   // 积分面板钉右上
   const scoreX = W - 24 - 160;
   hudEl('scoreG').setAttribute('transform', 'translate(' + scoreX + ',18)');
@@ -6451,19 +6500,31 @@ function syncHud(dt){
   if(hpKey !== HUD_STATE.hpKey){
     HUD_STATE.hpKey = hpKey;
     const hf = hudEl('hpFill');
-    hf.setAttribute('width', 234 * hpPct);
-    hf.setAttribute('fill', hpPct <= 0.3 ? '#FF8A75' : '#E0533D');
+    const barW = 180 * hpPct;
+    hf.setAttribute('width', barW);
+    hf.setAttribute('fill', hpPct <= 0.3 ? 'url(#hpFillGradLow)' : 'url(#hpFillGrad)');
     hf.classList.toggle('low', hpPct <= 0.3);
+    const lossX = 28 + barW;
+    hudEl('hpLoss').setAttribute('x', lossX);
+    hudEl('hpLoss').setAttribute('width', Math.max(0, 208 - lossX));
+    hudEl('hpLossHatch').setAttribute('x', lossX);
+    hudEl('hpLossHatch').setAttribute('width', Math.max(0, 208 - lossX));
     hudEl('hpTxt').textContent = Math.ceil(Math.max(0, p.hp)) + ' / ' + p.maxHp;
   }
-  const xpKey = Math.round(Math.max(0, Math.min(1, p.xp / p.xpNeed)) * 500);
+  const xpPct = Math.max(0, Math.min(1, p.xp / p.xpNeed));
+  const xpKey = Math.round(xpPct * 500);
   if(xpKey !== HUD_STATE.xpKey){
     HUD_STATE.xpKey = xpKey;
-    hudEl('xpFill').setAttribute('width', 236 * Math.max(0, Math.min(1, p.xp / p.xpNeed)));
+    hudEl('xpFill').setAttribute('width', 150 * xpPct);
   }
   if(G.score !== HUD_STATE.score){ HUD_STATE.score = G.score; hudEl('scoreTxt').textContent = G.score; }
   const lvTxt = cultName(p.level) + ' · ' + p.level;
-  if(lvTxt !== HUD_STATE.lv){ HUD_STATE.lv = lvTxt; hudEl('lvBadge').textContent = lvTxt; }
+  if(lvTxt !== HUD_STATE.lv){
+    HUD_STATE.lv = lvTxt;
+    hudEl('lvBadge').textContent = cultName(p.level);
+    const SEAL = ['壹','贰','叁','肆','伍','陆','柒','捌','玖','拾'];
+    hudEl('sealTxt').textContent = SEAL[p.level - 1] || String(p.level);
+  }
   const parts = [];
   for(const wid in p.weapons){
     if(!p.weapons[wid]) continue;
