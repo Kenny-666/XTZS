@@ -61,6 +61,8 @@
     background:rgba(8,11,16,.9);backdrop-filter:blur(3px);padding:20px;}
   .overlay:not(.start){overflow:auto;align-items:safe center;touch-action:pan-y;}
   .overlay.hidden,[hidden]{display:none!important;}
+  /* 择难：让主菜单底图若隐若现 */
+  #diffOv{background:rgba(4,7,11,.68);backdrop-filter:blur(2px);}
   button.card{font:inherit;color:inherit;}
   #batchControls{margin-top:12px;}
   #stage.compact #batchControls{margin-top:6px;}
@@ -382,6 +384,227 @@
   #startOv .mn-it .en{display:none}
 }
 /* v0.92：不再维护竖版，竖屏统一走上面的窄屏布局 */
+
+/* ===== v0.93 效果稿：设置系统 ===== */
+#btnPause{
+  position:absolute;z-index:39;right:calc(12px + var(--safe-right,0px));bottom:calc(62px + var(--safe-bottom,0px));
+  width:54px;height:54px;min-width:0;min-height:0;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  color:#E4C47A;background:radial-gradient(circle at 50% 32%,rgba(232,196,106,.18),rgba(9,14,17,.92) 72%);
+  border:1px solid rgba(232,196,106,.52);border-radius:50%;
+  font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;
+  box-shadow:0 0 0 3px rgba(232,196,106,.07),0 8px 20px rgba(0,0,0,.6);
+  transition:color .18s,border-color .18s,box-shadow .18s;
+}
+#btnPause b{font-weight:400;font-size:21px;line-height:1;text-shadow:0 0 14px rgba(232,196,106,.45);}
+#btnPause::after{content:"";position:absolute;inset:5px;border:1px solid rgba(232,196,106,.20);border-radius:50%;pointer-events:none;}
+#btnPause:hover{color:#FFF3D2;border-color:rgba(232,196,106,.9);box-shadow:0 0 0 3px rgba(232,196,106,.14),0 0 28px rgba(232,196,106,.38);}
+
+#startOv .mn-set{
+  position:absolute;right:5.6%;top:6.4%;z-index:6;
+  display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*.2);
+  padding:calc(var(--u)*.46) calc(var(--u)*.7);
+  background:rgba(6,10,13,.26);border:1px solid rgba(232,196,106,.28);border-radius:calc(var(--u)*.14);
+  color:#C9B77E;font-family:var(--mn-kai);backdrop-filter:blur(3px);
+  transition:border-color .2s,background .2s,color .2s;
+}
+#startOv .mn-set b{font-weight:400;font-size:calc(var(--u)*.86);letter-spacing:.3em;text-indent:.3em;color:#E4C47A;}
+#startOv .mn-set span{font-family:Georgia,serif;font-size:max(8px,calc(var(--u)*.4));letter-spacing:.3em;color:#667983;}
+#startOv .mn-set:hover{border-color:rgba(232,196,106,.72);background:rgba(12,18,22,.55);color:#EDE0B8;}
+
+.p-set{max-width:566px;padding:0;border-radius:4px;text-align:left;overflow:hidden;
+  background:linear-gradient(180deg,rgba(13,19,24,.985),rgba(8,13,17,.992));
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.20),inset 0 0 110px rgba(232,196,106,.045),0 32px 84px rgba(0,0,0,.74);}
+.p-set .cnr{position:absolute;width:15px;height:15px;border:1px solid rgba(232,196,106,.55);pointer-events:none;}
+.p-set .cnr.a{left:8px;top:8px;border-right:0;border-bottom:0;}
+.p-set .cnr.b{right:8px;top:8px;border-left:0;border-bottom:0;}
+.p-set .cnr.c{left:8px;bottom:8px;border-right:0;border-top:0;}
+.p-set .cnr.d{right:8px;bottom:8px;border-left:0;border-top:0;}
+.p-set .set-frame{position:relative;padding:32px 40px 26px;}
+.set-head{text-align:center;}
+.set-head .t{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-size:33px;letter-spacing:.46em;text-indent:.46em;color:#E4C47A;text-shadow:0 0 30px rgba(232,196,106,.28);}
+.set-head .e{margin-top:7px;font-family:Georgia,serif;font-size:10px;letter-spacing:.44em;color:#5C6F79;}
+.set-head .rule{margin:16px auto 0;width:64%;height:1px;background:linear-gradient(90deg,transparent,rgba(232,196,106,.48),transparent);}
+.set-g{margin-top:22px;}
+.set-gt{font-family:"AR PL UKai CN","Kaiti SC",serif;font-size:12px;letter-spacing:.34em;color:#7C8F99;
+  padding-left:10px;position:relative;margin-bottom:6px;}
+.set-gt::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:2px;height:11px;background:rgba(232,196,106,.65);}
+.set-row{display:grid;grid-template-columns:96px 1fr 46px;align-items:center;gap:16px;
+  height:46px;padding:0 4px;border-bottom:1px solid rgba(255,255,255,.055);
+  font-family:"Noto Serif CJK SC","Source Han Serif SC",serif;font-size:14px;letter-spacing:.16em;color:#C6D4DB;}
+.set-k{white-space:nowrap;}
+.set-v{font-family:Georgia,serif;font-variant-numeric:tabular-nums;font-weight:400;color:#E4C47A;text-align:right;letter-spacing:0;}
+.set-row input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:2px;border-radius:2px;
+  background:linear-gradient(90deg,rgba(232,196,106,.9),rgba(232,196,106,.14));outline:none;cursor:pointer;}
+.set-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+  background:#0B1114;border:1px solid #E8C46A;box-shadow:0 0 12px rgba(232,196,106,.62);}
+.set-line{display:flex;align-items:center;justify-content:space-between;width:100%;height:46px;padding:0 4px;
+  background:none;border:0;border-bottom:1px solid rgba(255,255,255,.055);cursor:pointer;
+  font-family:"Noto Serif CJK SC","Source Han Serif SC",serif;font-size:14px;letter-spacing:.16em;color:#C6D4DB;
+  transition:padding-left .18s,color .18s;}
+.set-line .v{color:#E4C47A;letter-spacing:.08em;}
+.set-line:hover{padding-left:12px;color:#FFFFFF;}
+.set-foot{display:flex;gap:12px;margin-top:26px;}
+.set-foot button{height:50px;border-radius:3px;cursor:pointer;
+  font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-size:15px;letter-spacing:.3em;text-indent:.3em;
+  transition:.18s;}
+.set-foot .b1{flex:1;color:#F6E8BE;border:1px solid rgba(232,196,106,.55);
+  background:linear-gradient(180deg,rgba(232,196,106,.17),rgba(232,196,106,.045));
+  box-shadow:0 0 24px rgba(232,196,106,.10) inset;}
+.set-foot .b1:hover{border-color:rgba(232,196,106,.95);background:linear-gradient(180deg,rgba(232,196,106,.27),rgba(232,196,106,.08));}
+.set-foot .b2{flex:0 0 38%;color:#8397A1;border:1px solid rgba(255,255,255,.11);background:transparent;}
+.set-foot .b2:hover{color:#D8E4EA;border-color:rgba(255,255,255,.28);}
+
+/* ===== v0.93 效果稿：符卡（与主菜单同一套墨金语言） ===== */
+.card,.cards.four .card{
+  border-radius:2px;background:linear-gradient(168deg,rgba(21,29,35,.985) 0%,rgba(12,18,23,.99) 58%,rgba(9,14,18,.995) 100%);
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.28),0 20px 44px rgba(0,0,0,.55);
+  transition:transform .16s ease,box-shadow .16s ease,background .16s ease;
+}
+.cards.four .card{width:186px;height:300px;padding:22px 13px 40px;}
+.card::before{
+  content:"";position:absolute;inset:6px;border:1px solid rgba(232,196,106,.12);pointer-events:none;z-index:4;
+}
+.card::after{
+  content:"";position:absolute;left:14px;right:14px;top:0;height:1px;border-radius:0;box-shadow:none;
+  background:linear-gradient(90deg,transparent,rgba(232,196,106,.75),transparent);pointer-events:none;z-index:4;
+}
+.card:hover{transform:translateY(-4px);box-shadow:inset 0 0 0 1px rgba(232,196,106,.62),0 0 0 1px rgba(232,196,106,.10),0 26px 54px rgba(0,0,0,.62),0 0 34px rgba(232,196,106,.16);}
+.card:active{transform:scale(.985);}
+.card.up,.card.new,.card.pas,.card.break{
+  background:linear-gradient(168deg,rgba(21,29,35,.985) 0%,rgba(12,18,23,.99) 58%,rgba(9,14,18,.995) 100%);
+}
+.card.up{box-shadow:inset 0 0 0 1px rgba(79,190,180,.55),0 20px 44px rgba(0,0,0,.55);}
+.card.new{box-shadow:inset 0 0 0 1px rgba(150,120,235,.55),0 20px 44px rgba(0,0,0,.55);}
+.card.pas{box-shadow:inset 0 0 0 1px rgba(232,196,106,.42),0 20px 44px rgba(0,0,0,.55);}
+.card.up:hover{box-shadow:inset 0 0 0 1px rgba(79,190,180,.95),0 26px 54px rgba(0,0,0,.6),0 0 34px rgba(79,190,180,.22);}
+.card.new:hover{box-shadow:inset 0 0 0 1px rgba(170,145,245,.95),0 26px 54px rgba(0,0,0,.6),0 0 34px rgba(150,120,235,.24);}
+.card.pas:hover{box-shadow:inset 0 0 0 1px rgba(232,196,106,.9),0 26px 54px rgba(0,0,0,.6),0 0 34px rgba(232,196,106,.20);}
+
+.badge,.cards.four .badge{
+  border-radius:50%;background:radial-gradient(circle at 50% 34%,rgba(232,196,106,.11),rgba(7,12,15,.97) 68%);
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.55);
+}
+.cards.four .badge{width:82px;height:82px;flex:0 0 82px;}
+.badge::after{content:"";position:absolute;inset:-6px;border-radius:50%;box-shadow:none;
+  border:1px solid rgba(232,196,106,.20);border-top-color:transparent;border-bottom-color:transparent;opacity:1;}
+.badge.passive{box-shadow:inset 0 0 0 1px rgba(232,196,106,.75);}
+.badge.passive::after{border-color:rgba(232,196,106,.30);border-top-color:transparent;border-bottom-color:transparent;}
+.badge svg{filter:drop-shadow(0 0 9px rgba(232,196,106,.42));}
+
+.card .c-name,.cards.four .card .c-name{
+  font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-weight:400;
+  font-size:21px;letter-spacing:.18em;text-indent:.18em;margin-top:16px;color:#F0E4C6;
+}
+.cards.four .card .c-name{font-size:19px;margin-top:14px;}
+.card.up .c-name{color:#9BE3DA;}
+.card.new .c-name{color:#C9BCF7;}
+.card.pas .c-name{color:#EFDCA8;}
+.card .c-lv,.cards.four .card .c-lv{
+  font-family:Georgia,"Noto Serif CJK SC",serif;font-size:10px;letter-spacing:.3em;text-indent:.3em;
+  color:#7E919B;margin-top:8px;padding-bottom:10px;position:relative;
+}
+.card .c-lv::after{content:"";position:absolute;left:22%;right:22%;bottom:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(232,196,106,.32),transparent);}
+.card .c-desc,.cards.four .card .c-desc{
+  font-family:"Noto Serif CJK SC","Source Han Serif SC",serif;font-size:12px;line-height:1.85;
+  color:#96A9B2;margin-top:12px;letter-spacing:.06em;
+}
+.card .c-foot{font-family:"AR PL UKai CN","Kaiti SC",serif;font-size:10px;letter-spacing:.28em;text-indent:.28em;
+  color:#6B7E88;bottom:15px;}
+.card.up .c-foot{color:#5E9891;}
+.card.new .c-foot{color:#8A7FB8;}
+.card.pas .c-foot{color:#9A8757;}
+
+/* 稀有卡：保留鎏金，但边角改成符纸直角 */
+.card.rare{
+  border-radius:2px;
+  background:radial-gradient(120% 70% at 50% -8%,rgba(255,214,120,.22),transparent 60%),
+    linear-gradient(168deg,#4A3510 0%,#2A1C08 56%,#150E05 100%);
+  box-shadow:inset 0 0 0 1px #E8C46A,0 0 28px rgba(232,196,106,.34);
+}
+.card.rare::before{inset:5px;border-color:rgba(246,227,168,.34);}
+.card.rare::after{background:linear-gradient(90deg,transparent,#FFEFC0,transparent);}
+.card.rare .badge{box-shadow:inset 0 0 0 1px #F0D48A,0 0 22px rgba(232,196,106,.4);}
+.card.rare .badge::after{border-color:rgba(246,227,168,.4);border-top-color:transparent;border-bottom-color:transparent;}
+.card.rare .c-lv{color:#B49A63;}
+.card.rare .c-lv::after{background:linear-gradient(90deg,transparent,rgba(246,227,168,.5),transparent);}
+.card.rare .rareTag{border-radius:1px;letter-spacing:.24em;padding:3px 8px 2px;}
+
+/* 择道卡同语言 */
+.cards.path .card{border-radius:2px;background:linear-gradient(168deg,rgba(21,29,35,.985),rgba(9,14,18,.995));
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.22),0 16px 34px rgba(0,0,0,.5);}
+.cards.path .c-name{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-weight:400;letter-spacing:.12em;}
+.cards.path .c-desc{font-family:"Noto Serif CJK SC","Source Han Serif SC",serif;line-height:1.75;}
+
+/* 升级面板容器也换成墨金纸 */
+.panel.p-level{background:linear-gradient(180deg,rgba(13,19,24,.985),rgba(8,13,17,.99));
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.20),inset 0 0 110px rgba(232,196,106,.04),0 32px 84px rgba(0,0,0,.74);
+  border-radius:3px;}
+.p-level .h2{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-weight:400;font-size:30px;letter-spacing:.4em;text-indent:.4em;}
+.p-level .p-tag{border-radius:1px;background:rgba(58,46,18,.85);box-shadow:inset 0 0 0 1px rgba(232,196,106,.55);letter-spacing:.34em;text-indent:.34em;}
+
+/* 修：卡面布局与稀有卡亮度过高 */
+.panel.p-level{max-width:846px;padding:30px 26px 24px;}
+.card{justify-content:flex-start;padding-top:26px;}
+.cards.four .card{width:186px;height:302px;padding:26px 13px 42px;}
+.cards.four{gap:16px;}
+.card .shine::before{
+  background:linear-gradient(100deg,rgba(255,236,180,0) 0%,rgba(255,240,196,.10) 34%,rgba(255,250,232,.24) 50%,rgba(255,240,196,.10) 66%,rgba(255,236,180,0) 100%);
+  width:26%;filter:blur(12px);
+}
+.card.rare{
+  background:radial-gradient(112% 62% at 50% -10%,rgba(255,214,120,.13),transparent 62%),
+    linear-gradient(168deg,#33240B 0%,#211606 58%,#120D05 100%);
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.85),0 0 26px rgba(232,196,106,.22);
+}
+.card.rare .badge{background:radial-gradient(circle at 50% 34%,rgba(232,196,106,.10),rgba(7,12,15,.97) 68%);}
+
+/* 修：干掉稀有卡残留的 conic 扫光条 */
+.card.rare::before{
+  inset:5px;border:1px solid rgba(246,227,168,.36);border-radius:0;
+  background:none;-webkit-mask:none;mask:none;animation:none;padding:0;
+}
+
+/* 修：择道面板统一 + HUD 金线化示范 */
+.panel.p-path{max-width:838px;border-radius:3px;padding:28px 24px 26px;
+  background:linear-gradient(180deg,rgba(13,19,24,.985),rgba(8,13,17,.99));
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.20),inset 0 0 110px rgba(232,196,106,.04),0 32px 84px rgba(0,0,0,.74);}
+.p-path .h2{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-weight:400;font-size:29px;letter-spacing:.36em;text-indent:.36em;color:#E4C47A;}
+.p-path .p-tag{border-radius:1px;background:rgba(58,46,18,.9);box-shadow:inset 0 0 0 1px rgba(232,196,106,.55);color:#E4C47A;letter-spacing:.34em;text-indent:.34em;}
+.p-path .p-sub{color:#7C8F99;letter-spacing:.14em;}
+.cards.path{gap:13px;margin-top:22px;}
+.cards.path .card{width:146px;height:266px;padding:22px 10px 40px;justify-content:flex-start;}
+.cards.path .badge{width:64px;height:64px;flex:0 0 64px;}
+.cards.path .c-name{font-size:17px;margin-top:16px;letter-spacing:.16em;text-indent:.16em;color:#F0E4C6;}
+.cards.path .c-desc{font-size:11px;line-height:1.8;margin-top:12px;color:#93A6AF;}
+.cards.path .card .c-foot{font-size:9px;letter-spacing:.24em;text-indent:.24em;color:#6B7E88;bottom:16px;}
+
+/* HUD：字体与金线 */
+#hudSvg text{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;}
+#hudSvg .lab{fill:#8698A2;letter-spacing:.16em;}
+#hudSvg .dim{fill:#8698A2;letter-spacing:.16em;}
+#hudSvg .val,#hudSvg .scv{font-family:Georgia,"Noto Serif CJK SC",serif;letter-spacing:.02em;}
+#hudSvg .objective{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;letter-spacing:.12em;}
+#hpRingHi{stroke:rgba(232,196,106,.55);}
+#hpRingGlow{stroke:rgba(232,196,106,.20);}
+
+/* ===== v0.93 难度选择 ===== */
+.panel.p-diff{max-width:760px;border-radius:3px;padding:30px 26px 26px
+  ;background:linear-gradient(180deg,rgba(13,19,24,.985),rgba(8,13,17,.99));
+  box-shadow:inset 0 0 0 1px rgba(232,196,106,.20),inset 0 0 110px rgba(232,196,106,.04),0 32px 84px rgba(0,0,0,.74);}
+.p-diff .h2{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-weight:400;font-size:29px;letter-spacing:.36em;text-indent:.36em;color:#E4C47A;}
+.p-diff .p-tag{border-radius:1px;background:rgba(58,46,18,.9);box-shadow:inset 0 0 0 1px rgba(232,196,106,.55);color:#E4C47A;letter-spacing:.34em;text-indent:.34em;}
+.p-diff .p-sub{color:#7C8F99;letter-spacing:.14em;}
+.cards.diff{gap:18px;margin-top:22px;}
+.cards.diff .card{width:206px;height:302px;padding:26px 16px 42px;}
+.cards.diff .card.on{box-shadow:inset 0 0 0 1px rgba(232,196,106,.92),0 0 34px rgba(232,196,106,.20);}
+.cards.diff .card.on .c-name{color:#FFEFC6;}
+.diff-glyph{width:78px;height:78px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-size:34px;color:#C9B77E;
+  border:1px solid rgba(232,196,106,.38);
+  background:radial-gradient(circle at 50% 34%,rgba(232,196,106,.12),rgba(7,12,15,.96) 70%);}
+.cards.diff .card.on .diff-glyph{color:#F6E3A8;border-color:rgba(232,196,106,.85);box-shadow:0 0 22px rgba(232,196,106,.22);}
 </style>
 <link rel="prefetch" href="./dist/preview3d.js" as="script">
 </head>
@@ -683,7 +906,7 @@
         <path d="M0 -13 L11 -6 L11 6 L0 13 L-11 6 L-11 -6 Z" fill="rgba(18,26,32,.95)" stroke="#E8C46A" stroke-width="1.8"/>
         <path d="M0 -7 L6 0 L0 7 L-6 0 Z" fill="rgba(232,196,106,.4)"/>
       </g>
-      <text id="bossName" x="250" y="-13" text-anchor="middle" font-size="19" font-weight="700" fill="#F6E3A8" style="filter:drop-shadow(0 0 7px rgba(232,196,106,.9))">长老</text>
+      <text id="bossName" x="250" y="-13" text-anchor="middle" font-size="19" font-weight="400" fill="#F6E3A8" font-family="AR PL UKai CN,Kaiti SC,serif" letter-spacing="4" style="filter:drop-shadow(0 0 7px rgba(232,196,106,.9))">长老</text>
       <text id="bossHpTxt" x="250" y="18" text-anchor="middle" font-size="13" font-weight="700"
             fill="#EAF7FF" letter-spacing=".5" style="filter:drop-shadow(0 1px 3px rgba(0,0,0,.9));">0 / 0</text>
       <text id="bossCast" x="250" y="53" text-anchor="middle" font-size="17" font-weight="700" fill="#F6E3A8" opacity="0" style="filter:drop-shadow(0 0 8px rgba(255,150,80,.85))"></text>
@@ -691,7 +914,7 @@
 
     <!-- 积分 -->
     <g id="scoreG" transform="translate(1096,18)">
-      <rect x="0" y="0" width="160" height="44" rx="12" fill="#121A1F" fill-opacity=".85" stroke="#3A4A50" stroke-width="2"/>
+      <rect x="0" y="0" width="160" height="44" rx="2" fill="#0A1014" fill-opacity=".9" stroke="rgba(232,196,106,.42)" stroke-width="1"/><rect x="4.5" y="4.5" width="151" height="35" rx="1" fill="none" stroke="rgba(232,196,106,.13)" stroke-width="1"/>
       <use href="#i-skull" x="14" y="12" width="20" height="20"/>
       <text class="scv" id="scoreTxt" x="44" y="29">0</text>
       </g>
@@ -717,7 +940,7 @@
 <!-- 竖屏时不再挡住：整个舞台会自己转 90° 铺满，把手机横过来看就是正的 -->
 
 <!-- 手动转屏（画面方向不对时点它） -->
-<button type="button" id="btnPause" aria-label="暂停战斗" hidden>暂停</button>
+<button type="button" id="btnPause" aria-label="设置" hidden><b>设</b></button>
 <button id="rotFlip" title="转屏" aria-label="切换画面方向">⟳</button>
 
 <!-- 开始 -->
@@ -734,7 +957,7 @@
     <div class="mn-line"></div>
     <div class="mn-menu">
       <button class="btn mn-it is-main" id="btnStart" type="button">
-        <span class="no">01</span><span class="lb">开始逃亡</span><span class="en">Start</span><span class="dot"></span>
+        <span class="no">01</span><span class="lb">踏上仙途</span><span class="en">Start</span><span class="dot"></span>
       </button>
       <button type="button" class="btn mn-it" id="btnContinueRun" hidden>
         <span class="no">02</span><span class="lb">继续上局</span><span class="en">Resume</span><span class="dot"></span>
@@ -751,28 +974,46 @@
     <div class="mn-foot"><span id="stageCountIntro"></span> · 方向不对点右下角 ⟳</div>
   </div>
   <div class="mn-side">山门外风还在吹</div>
+  <button type="button" class="mn-set" id="btnMenuSet" aria-label="设置">
+    <b>设 置</b><span>SETTINGS</span>
+  </button>
 </div>
 
 <div id="pauseOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="设置">
   <div class="panel p-set">
-    <div class="h2">设置</div>
-    <div class="set-rows">
-      <div class="set-row">
-        <span class="set-k">背景音乐</span>
-        <input type="range" id="volBgm" min="0" max="100" step="1" value="50" aria-label="背景音乐音量">
-        <span class="set-v" id="volBgmV">50</span>
+    <i class="cnr a"></i><i class="cnr b"></i><i class="cnr c"></i><i class="cnr d"></i>
+    <div class="set-frame">
+      <div class="set-head">
+        <div class="t">设　置</div>
+        <div class="e">S E T T I N G S</div>
+        <div class="rule"></div>
       </div>
-      <div class="set-row">
-        <span class="set-k">音　效</span>
-        <input type="range" id="volSfx" min="0" max="100" step="1" value="100" aria-label="音效音量">
-        <span class="set-v" id="volSfxV">100</span>
+      <div class="set-g">
+        <div class="set-gt">音　律</div>
+        <div class="set-row">
+          <span class="set-k">背景音乐</span>
+          <input type="range" id="volBgm" min="0" max="100" step="1" value="50" aria-label="背景音乐音量">
+          <span class="set-v" id="volBgmV">50</span>
+        </div>
+        <div class="set-row">
+          <span class="set-k">音　效</span>
+          <input type="range" id="volSfx" min="0" max="100" step="1" value="100" aria-label="音效音量">
+          <span class="set-v" id="volSfxV">100</span>
+        </div>
       </div>
-    </div>
-    <div class="p-btns">
-      <button type="button" id="btnResume" class="btn primary">返回战斗</button>
-      <button type="button" id="btnPauseGraphics" class="btn secondary" aria-pressed="false">画质：标准</button>
-      <button type="button" id="btnPauseRotate" class="btn secondary">旋转画面</button>
-      <button type="button" id="btnPauseRestart" class="btn ghost">开始新一局</button>
+      <div class="set-g">
+        <div class="set-gt">画　面</div>
+        <button type="button" id="btnPauseGraphics" class="set-line" aria-pressed="false">
+          <span>画质</span><span class="v">标准</span>
+        </button>
+        <button type="button" id="btnPauseRotate" class="set-line">
+          <span>画面方向</span><span class="v">旋转 90°</span>
+        </button>
+      </div>
+      <div class="set-foot">
+        <button type="button" id="btnResume" class="b1">返 回 战 斗</button>
+        <button type="button" id="btnPauseRestart" class="b2">开始新一局</button>
+      </div>
     </div>
   </div>
 </div>
@@ -801,6 +1042,16 @@
     <div class="h2">选一门起手功法</div>
     <div class="p-sub" id="pathSub">先选一门起手，其他功法可在升级时继续修习</div>
     <div class="cards path" id="pathCards"></div>
+  </div>
+</div>
+
+<!-- 难度（开始游戏后先选） -->
+<div id="diffOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="难度">
+  <div class="panel p-diff">
+    <div class="p-tag">择难</div>
+    <div class="h2">选 一 档 难 度</div>
+    <div class="p-sub">难度只改修为获取，敌人强度不变</div>
+    <div class="cards diff" id="diffCards"></div>
   </div>
 </div>
 
@@ -6058,9 +6309,10 @@ function drawComboBadge(){
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(8,12,16,.55)'; ctx.fill();
   /* 底环 */
-  ctx.lineWidth = 2.2;
-  ctx.strokeStyle = 'rgba(140,160,170,.26)';
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = 'rgba(232,196,106,.30)';
   ctx.beginPath(); ctx.arc(cx, cy, R - 1.4, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, R + 3.5, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(232,196,106,.14)'; ctx.lineWidth = 1; ctx.stroke();
   /* 剩余连杀时间弧 */
   const frac = Math.max(0, Math.min(1, G.comboT / 1.5));
   ctx.strokeStyle = col;
@@ -6077,14 +6329,14 @@ function drawComboBadge(){
   }
   /* 数字 */
   const n = String(G.combo);
-  ctx.font = '800 ' + Math.round(R * (n.length > 2 ? 0.72 : 0.88)) + 'px system-ui, -apple-system, sans-serif';
+  ctx.font = '700 ' + Math.round(R * (n.length > 2 ? 0.72 : 0.88)) + 'px Georgia,"Noto Serif CJK SC",serif';
   ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 3;
   ctx.strokeText(n, cx, cy + 1);
   ctx.fillStyle = col;
   ctx.fillText(n, cx, cy + 1);
   /* 小字 */
-  ctx.font = '600 9px system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = 'rgba(214,232,240,.6)';
+  ctx.font = '400 9px "AR PL UKai CN","Kaiti SC",serif';
+  ctx.fillStyle = 'rgba(196,170,110,.7)';
   ctx.fillText('连斩', cx, cy + R + (tier >= 2 ? 16 : 9));
   ctx.restore();
 }
@@ -6110,10 +6362,10 @@ function drawStatBar(){
   ];
 
   const small = vw < 520;
-  const fs = small ? 9 : 9, padX = small ? 4 : 5, gap = small ? 4 : 6, h = small ? 11 : 12;
+  const fs = small ? 10 : 11, padX = small ? 6 : 11, gap = small ? 8 : 16, h = small ? 12 : 14;
   const maxW = vw - (small ? 28 : 60);
   ctx.save();
-  ctx.font = '600 ' + fs + 'px system-ui, -apple-system, sans-serif';
+  ctx.font = '500 ' + fs + 'px "AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif';
   ctx.textBaseline = 'middle';
   /* 量宽兜底：测试环境的 canvas mock 可能没有 measureText */
   const mw = (t) => {
@@ -6134,14 +6386,16 @@ function drawStatBar(){
   /* v0.52：进度条上移后底部空出来了，状态栏回到底边常驻；竖屏仍抬到暂停键上方 */
   const baseY = small ? vh - 150 : vh - 10;
   const topY = baseY - blockH + 8 + h / 2;
-  const boxW = Math.max(...rows.map(r => r.w)) + 14;
+  const boxW = Math.max(Math.max(...rows.map(r => r.w)) + 14, Math.min(vw * 0.34, 560));
   const x0 = (vw - boxW) / 2;
   /* 底板 */
   STAT_TOP = baseY - blockH + 3;
-  ctx.fillStyle = 'rgba(6,10,14,.44)';
-  roundRectPath(x0, baseY - blockH + 3, boxW, blockH, 8); ctx.fill();
-  ctx.strokeStyle = 'rgba(120,146,158,.18)'; ctx.lineWidth = 1;
-  roundRectPath(x0, baseY - blockH + 3, boxW, blockH, 8); ctx.stroke();
+  ctx.fillStyle = 'rgba(7,11,15,.58)';
+  roundRectPath(x0, baseY - blockH + 3, boxW, blockH, 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(232,196,106,.22)'; ctx.lineWidth = 1;
+  roundRectPath(x0, baseY - blockH + 3, boxW, blockH, 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0 + 14, baseY - blockH + 3); ctx.lineTo(x0 + boxW - 14, baseY - blockH + 3);
+  ctx.strokeStyle = 'rgba(232,196,106,.30)'; ctx.stroke();
   /* 逐行绘制 */
   rows.forEach((r, ri) => {
     let x = (vw - r.w) / 2;
@@ -6241,10 +6495,10 @@ function drawSkillBar(){
   const p = G.player;
   if(!p.weapons) return;
   const small = vw < 520;
-  const S = small ? 30 : 38, GAP = small ? 6 : 8;
+  const S = small ? 36 : 50, GAP = small ? 12 : 18;
   const totalW = S * 5 + GAP * 4;
   const x0 = (vw - totalW) / 2;
-  const bottomY = (STAT_TOP || (vh - 46)) - 13;
+  const bottomY = (STAT_TOP || (vh - 46)) - 14;
   const topY = bottomY - S;
   ctx.save();
   for(let i = 0; i < 5; i++){
@@ -6262,92 +6516,48 @@ function drawSkillBar(){
     else remain = Math.max(0, p.cds[id] || 0);
     const k = max > 0 ? Math.min(1, remain / max) : 0;
     const justCast = G.time - lastAt < 0.22;
-    const readyK = k < 0.015 ? 1 : 0;
-    const pop = justCast ? 1 + 0.10 * (1 - (G.time - lastAt) / 0.22) : 1;
-
+    const ready = k < 0.015;
+    const pop = justCast ? 1 + 0.07 * (1 - (G.time - lastAt) / 0.22) : 1;
+    const R = S / 2 - 2;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(pop, pop);
-    const half = S / 2;
-    /* 底板 */
-    roundRectPath(-half, -half, S, S, 7);
-    ctx.fillStyle = on ? 'rgba(9,14,18,.86)' : 'rgba(9,14,18,.55)';
+    ctx.beginPath(); ctx.arc(0, 0, R + 3, 0, Math.PI * 2);
+    ctx.fillStyle = on ? 'rgba(8,13,17,.86)' : 'rgba(8,13,17,.46)';
     ctx.fill();
-    /* 底纹：门派色微光 */
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(4,8,11,.92)'; ctx.fill();
     if(on){
-      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, half);
+      const g = ctx.createRadialGradient(0, -R * 0.4, 2, 0, 0, R);
       g.addColorStop(0, hexA(color, 0.24));
       g.addColorStop(1, hexA(color, 0));
-      ctx.fillStyle = g;
-      roundRectPath(-half, -half, S, S, 7); ctx.fill();
+      ctx.fillStyle = g; ctx.fill();
     }
-    /* 图标 */
-    ctx.globalAlpha = on ? 1 : 0.26;
-    skillIcon(ctx, id, S * 0.62);
+    ctx.globalAlpha = on ? 1 : 0.22;
+    skillIcon(ctx, id, S * 0.40);
     ctx.globalAlpha = 1;
-    /* 冷却转圈：剩余部分压暗 + 前缘亮弧 */
-    if(on && k > 0.004){
+    ctx.beginPath(); ctx.arc(0, 0, R + 1.5, 0, Math.PI * 2);
+    ctx.strokeStyle = on ? 'rgba(232,196,106,.28)' : 'rgba(120,146,158,.20)';
+    ctx.lineWidth = 1; ctx.stroke();
+    if(on){
       const a0 = -Math.PI / 2;
-      const a1 = a0 + Math.PI * 2 * k;
-      ctx.save();
-      roundRectPath(-half, -half, S, S, 7); ctx.clip();
-      ctx.beginPath();
-      ctx.moveTo(0, 0); ctx.arc(0, 0, half * 1.5, a0, a1); ctx.closePath();
-      ctx.fillStyle = 'rgba(3,6,9,.68)';
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(0, 0, half * 1.14, a1 - 0.04, a1 + 0.02);
-      ctx.strokeStyle = hexA(color, 0.85);
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.restore();
-      /* 剩余秒数 */
-      if(small === false && remain > 0.05){
-        ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+      ctx.beginPath(); ctx.arc(0, 0, R + 1.5, a0, a0 + Math.PI * 2 * (1 - k));
+      ctx.strokeStyle = hexA(color, ready ? 0.95 : 0.75);
+      ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.stroke();
+      if(!ready){
+        ctx.beginPath(); ctx.arc(0, 0, R * 0.72, a0, a0 + Math.PI * 2 * k);
+        ctx.strokeStyle = 'rgba(232,196,106,.30)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      if(!small && remain > 0.05){
+        ctx.font = '400 13px Georgia,"Noto Serif CJK SC",serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(240,248,252,.92)';
+        ctx.fillStyle = 'rgba(246,236,214,.96)';
         ctx.fillText(remain >= 1 ? Math.ceil(remain) : remain.toFixed(1), 0, 1);
       }
-    }
-    /* 边框 */
-    roundRectPath(-half, -half, S, S, 7);
-    ctx.lineWidth = on ? 1.6 : 1;
-    ctx.strokeStyle = on ? hexA(color, readyK ? 0.95 : 0.45) : 'rgba(120,146,158,.28)';
-    ctx.stroke();
-    /* 顶部色条 */
-    if(on){
-      ctx.beginPath();
-      ctx.moveTo(-half + 6, -half + 1.2);
-      ctx.lineTo(half - 6, -half + 1.2);
-      ctx.strokeStyle = hexA(color, 0.85);
-      ctx.lineWidth = 2;
-      ctx.lineCap = 'round';
-      ctx.stroke();
-    }
-    /* 罡派常驻：内圈缓慢旋转，暗示一直在跑 */
-    if(id === 'qi' && on){
-      const rot = reducedMotion ? 0.5 : G.time * 1.1;
-      ctx.save();
-      ctx.rotate(rot);
-      ctx.strokeStyle = hexA(color, 0.55);
-      ctx.lineWidth = 1.4;
-      for(let q = 0; q < 4; q++){
-        ctx.beginPath();
-        ctx.arc(0, 0, half * 0.72, q * Math.PI / 2, q * Math.PI / 2 + 0.42);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-    /* 等级角标（右下小胶囊） */
-    if(on){
-      const bw = String(lv).length > 1 ? 15 : 11;
-      roundRectPath(half - bw - 1.5, half - 12, bw, 10.5, 3);
-      ctx.fillStyle = 'rgba(3,7,10,.82)';
-      ctx.fill();
-      ctx.font = '700 8px system-ui, -apple-system, sans-serif';
+      ctx.font = '400 9px Georgia,"Noto Serif CJK SC",serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = lv >= MAX_LV ? '#FFD98A' : 'rgba(226,238,246,.92)';
-      ctx.fillText(String(lv), half - bw / 2 - 1.5, half - 6.4);
+      ctx.fillStyle = lv >= MAX_LV ? '#FFD98A' : 'rgba(214,196,150,.9)';
+      ctx.fillText(String(lv), 0, S / 2 + 7);
     }
     ctx.restore();
   }
@@ -6372,19 +6582,22 @@ function drawDpsPanel(){
   ctx.save();
   ctx.textBaseline = 'middle';
   /* 标题贴条右端，合计贴数值列 */
-  ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+  ctx.font = '400 11px "AR PL UKai CN","Kaiti SC",serif';
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(190,214,228,.62)';
-  ctx.fillText('功法 DPS', x0 + BW, y0 - 14);
+  ctx.fillStyle = 'rgba(196,170,110,.75)';
+  ctx.fillText('功 法 D P S', x0 + BW, y0 - 14);
   let total = 0;
   for(const r of rows) total += r.v;
-  ctx.fillStyle = 'rgba(226,240,248,.9)';
+  ctx.font = '400 11px Georgia,"Noto Serif CJK SC",serif';
+  ctx.fillStyle = 'rgba(232,196,106,.85)';
   ctx.fillText('合计 ' + Math.round(total) + '/s', x0 - 14, y0 - 14);
   for(let i = 0; i < rows.length; i++){
     const r = rows[i], y = y0 + i * (BH + GAP);
     const ratio = Math.min(1, r.v / maxV);
-    ctx.fillStyle = 'rgba(6,10,14,.66)';
-    roundRectPath(x0, y, BW, BH, 4); ctx.fill();
+    ctx.fillStyle = 'rgba(6,10,14,.72)';
+    roundRectPath(x0, y, BW, BH, 1); ctx.fill();
+    ctx.strokeStyle = 'rgba(232,196,106,.16)'; ctx.lineWidth = 1;
+    roundRectPath(x0, y, BW, BH, 1); ctx.stroke();
     if(ratio > 0.004){
       /* 条形从右往左生长，贴边更稳 */
       const bw = Math.max(4, BW * ratio);
@@ -6392,9 +6605,9 @@ function drawDpsPanel(){
       g.addColorStop(0, hexA(r.c, 0.98));
       g.addColorStop(1, hexA(r.c, 0.40));
       ctx.fillStyle = g;
-      roundRectPath(x0 + BW - bw, y, bw, BH, 4); ctx.fill();
+      roundRectPath(x0 + BW - bw, y, bw, BH, 1); ctx.fill();
       ctx.strokeStyle = hexA(r.c, 0.9); ctx.lineWidth = 1;
-      roundRectPath(x0 + BW - bw, y, bw, BH, 4); ctx.stroke();
+      roundRectPath(x0 + BW - bw, y, bw, BH, 1); ctx.stroke();
     }
     /* 名称底板：条被填满时靠一层左侧暗渐变保证白字看得清 */
     const shieldW = Math.min(BW, narrow ? 62 : 74);
@@ -6402,9 +6615,9 @@ function drawDpsPanel(){
     sg.addColorStop(0, 'rgba(3,7,10,.62)');
     sg.addColorStop(1, 'rgba(3,7,10,0)');
     ctx.fillStyle = sg;
-    roundRectPath(x0, y, shieldW, BH, 4); ctx.fill();
+    roundRectPath(x0, y, shieldW, BH, 1); ctx.fill();
     /* 名称在条内左端 */
-    ctx.font = '700 ' + (narrow ? 10 : 12) + 'px system-ui, -apple-system, sans-serif';
+    ctx.font = '400 ' + (narrow ? 10 : 12) + 'px "AR PL UKai CN","Kaiti SC",serif';
     ctx.textAlign = 'left';
     const nm = (WDEF[r.k] && WDEF[r.k].name) || r.k;
     ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
@@ -6412,7 +6625,7 @@ function drawDpsPanel(){
     ctx.fillStyle = '#FFFFFF';
     ctx.fillText(nm, x0 + 8, y + BH / 2 + 0.5);
     /* 数值在条左侧，右对齐成一列 */
-    ctx.font = '700 ' + (narrow ? 11 : 13) + 'px system-ui, -apple-system, sans-serif';
+    ctx.font = '400 ' + (narrow ? 11 : 13) + 'px Georgia,"Noto Serif CJK SC",serif';
     ctx.textAlign = 'right';
     const txt = Math.round(r.v).toLocaleString() + '/s';
     ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
@@ -6662,11 +6875,13 @@ function separateZombies(){
 }
 
 /* ================= 修为与三选一 ================= */
-function addXp(v){
+function addXp(raw){
   const p = G.player;
+  /* v0.93：难度只乘修为，分数折算仍按原始经验 */
+  const v = raw * diffXpMul();
   /* v0.37：长老一降临就不再产经验，长老期间杀的怪只折成分数 */
-  if(!G.endless && G.boss && !G.boss.dead){ G.score += Math.round(v * 2); return; }
-  if(p.level >= CFG.maxLevel){ G.score += Math.round(v * 2); return; }
+  if(!G.endless && G.boss && !G.boss.dead){ G.score += Math.round(raw * 2); return; }
+  if(p.level >= CFG.maxLevel){ G.score += Math.round(raw * 2); return; }
   p.xp += v;
   while(p.xp >= p.xpNeed && p.level < CFG.maxLevel){
     p.xp -= p.xpNeed;
@@ -7149,6 +7364,9 @@ function openPathPick(){
   document.getElementById('pathSub').textContent = runMode === 'endless' ? '无尽生存 · 剑冰、火雷自动配对 · 阵眼可跳过' : isSwordTrial() ? '先选起手功法 · 剑冰、火雷自动配对 · 阵眼可跳过' : '先选一门起手，其他功法可在升级时继续修习';
   const box = document.getElementById('pathCards');
   box.innerHTML = '';
+  /* v0.93：仅当序章对话刚落幕时才对点击设防，平时不拦 */
+  const guardUntil = G.pickGuardUntil || 0;
+  G.pickGuardUntil = 0;
   PATHS.forEach(function(pt){
     const wep = WDEF[pt.key];
     const el = document.createElement('button');
@@ -7162,7 +7380,7 @@ function openPathPick(){
       '<div class="c-foot">' + (isSwordTrial() && pt.key !== 'qi' ? (pt.key === 'sword' || pt.key === 'frost' ? '剑＋冰 · 霜剑' : '火＋雷 · 焚雷') : pt.tag) + '</div>';
     const bd = el.querySelector('.badge');
     if(bd) bd.style.boxShadow = 'inset 0 0 0 4px ' + wep.color;
-    el.addEventListener('click', function(){ pickPath(pt.key); });
+    el.addEventListener('click', function(){ if(Date.now() < guardUntil) return; pickPath(pt.key); });
     box.appendChild(el);
   });
   showOverlay('pathOv');
@@ -7596,7 +7814,9 @@ function die(source){
       G.prologue = false;
       prologueMode = false;
       pendingIntroSub = true;
-      openPathPick();
+      /* v0.93：对话关完留一段缓冲，避免连点落到功法卡上 */
+      G.pickGuardUntil = Date.now() + 420;
+      setTimeout(function(){ if(G.state === 'story' || G.state === 'pick' || !G.player) openPathPick(); }, 420);
     });
     return;
   }
@@ -10118,6 +10338,7 @@ function pauseRun(){
   showOverlay('pauseOv', 'btnResume');
 }
 function resumeRun(){
+  if(settingsFromMenu){ closeMenuSettings(); return; }
   if(G.state !== 'manualPause') return;
   hideOverlay('pauseOv');
   G.state = 'playing';
@@ -10126,6 +10347,81 @@ function resumeRun(){
   cv.focus({ preventScroll:true });
 }
 document.getElementById('btnPause').addEventListener('click', pauseRun);
+
+/* ================= v0.93：难度（只影响修为获取） ================= */
+const DIFF = {
+  easy:   { name:'简单', glyph:'壹', xp:1.5,  en:'EASY',   line:'修为来得快，先摸清招式' },
+  normal: { name:'中等', glyph:'贰', xp:1.25, en:'NORMAL', line:'不多不少，本味' },
+  hard:   { name:'困难', glyph:'叁', xp:1.0,  en:'HARD',   line:'一分修为一分命' }
+};
+const DIFF_ORDER = ['easy','normal','hard'];
+function diffXpMul(){ const d = DIFF[G.diff]; return d ? d.xp : DIFF.normal.xp; }
+function renderDiffCards(){
+  const box = document.getElementById('diffCards');
+  if(!box) return;
+  const cur = G.diff || 'normal';
+  box.innerHTML = '';
+  DIFF_ORDER.forEach(function(key){
+    const d = DIFF[key];
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'card' + (key === cur ? ' on' : '');
+    el.id = 'diffCard_' + key;
+    el.innerHTML =
+      '<div class="diff-glyph">' + d.glyph + '</div>' +
+      '<div class="c-name">' + d.name + '</div>' +
+      '<div class="c-lv">修 为 ×' + d.xp.toFixed(2).replace(/0$/,'') + '</div>' +
+      '<div class="c-desc">' + d.line + '</div>' +
+      '<div class="c-foot">' + d.en + '</div>';
+    el.addEventListener('click', function(){ confirmDiff(key); });
+    box.appendChild(el);
+  });
+}
+function openDiffPick(){
+  if(!G.diff){ try{ const d = localStorage.getItem('xtzs-diff'); if(DIFF[d]) G.diff = d; }catch(e){} }
+  G.diff = G.diff || 'normal';
+  renderDiffCards();
+  showOverlay('diffOv', 'diffCard_' + (G.diff || 'normal'));
+  /* showOverlay 会顺带藏掉主菜单，这里把它放回来，让难度层浮在雪景上 */
+  const so = document.getElementById('startOv');
+  if(so) so.classList.remove('hidden');
+}
+function confirmDiff(key){
+  G.diff = DIFF[key] ? key : 'normal';
+  try{ localStorage.setItem('xtzs-diff', G.diff); }catch(e){}
+  hideOverlay('diffOv');
+  hideOverlay('startOv');
+  prologueMode = true;
+  startPrologue();
+}
+
+/* ================= v0.93：主菜单打开设置 ================= */
+let settingsFromMenu = false;
+function openMenuSettings(){
+  if(!document.getElementById('pauseOv')) return;
+  settingsFromMenu = true;
+  hideOverlay('startOv');
+  showOverlay('pauseOv', 'btnResume');
+  const back = document.getElementById('btnResume');
+  if(back) back.textContent = '返 回 主 菜 单';
+  const re = document.getElementById('btnPauseRestart');
+  if(re) re.style.display = 'none';
+  syncVolUI();
+}
+function closeMenuSettings(){
+  settingsFromMenu = false;
+  hideOverlay('pauseOv');
+  const st = document.getElementById('startOv');
+  if(st){ st.classList.remove('hidden'); activeOverlay = st; }
+  const back = document.getElementById('btnResume');
+  if(back) back.textContent = '返 回 战 斗';
+  const re = document.getElementById('btnPauseRestart');
+  if(re) re.style.display = '';
+  document.getElementById('rotFlip').inert = false;
+  document.getElementById('rotFlip').hidden = false;
+}
+
+
 /* v0.92：设置面板音量滑块 */
 function syncVolUI(){
   const b = document.getElementById('volBgm'), sf = document.getElementById('volSfx');
@@ -10153,7 +10449,9 @@ function rotateStage(){
 }
 function syncGraphicsButton(){
   const button = document.getElementById('btnPauseGraphics');
-  button.textContent = lowGraphics ? '画质：流畅' : '画质：标准';
+  const v = button.querySelector('.v');
+  if(v) v.textContent = lowGraphics ? '流畅' : '标准';
+  else button.textContent = lowGraphics ? '画质：流畅' : '画质：标准';
   button.setAttribute('aria-pressed', String(lowGraphics));
 }
 document.getElementById('rotFlip').addEventListener('click', rotateStage);
@@ -10172,9 +10470,8 @@ function chooseStartMode(mode){
 document.getElementById('btnStart').addEventListener('click', function(){
   /* v0.67：战役开场先走序章——剑修大成屠千军，再被六长老废去武功 */
   if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
-  hideOverlay('startOv');
-  prologueMode = true;
-  startPrologue();
+  /* v0.93：先选难度，再进序章 */
+  openDiffPick();
 });
 const swordTrialButton = document.getElementById('btnSwordTrial');
 swordTrialButton.hidden = preview3dRequested;
@@ -10204,6 +10501,8 @@ function renumberMenu(){
     if(sn) sn.textContent = ('0' + n).slice(-2);
   });
 }
+const menuSetBtn = document.getElementById('btnMenuSet');
+if(menuSetBtn) menuSetBtn.addEventListener('click', openMenuSettings);
 document.getElementById('btnSound').addEventListener('click', function(){
   const on = Sfx.toggle();
   this.textContent = '音效 · ' + (on ? '开' : '关');
