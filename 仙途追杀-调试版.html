@@ -255,6 +255,17 @@
   #stage.compact .st-tip{font-size:10px;line-height:1.7;}
   #stage.compact .start-col .btns{gap:8px;margin-top:12px;}
   #stage.compact .st-copy{margin-top:8px;font-size:9px;}
+  /* v0.94.2：修为突破选卡整体收紧，短屏自动两行排布、不溢出 */
+  #levelOv .cards{flex-wrap:wrap;gap:12px;margin-top:14px;max-width:640px;margin-left:auto;margin-right:auto;}
+  #levelOv .cards .card{width:156px;height:246px;padding:14px 10px 28px;}
+  #levelOv .cards .badge{width:62px;height:62px;flex:0 0 62px;}
+  #levelOv .cards .badge svg{width:38px;height:38px;}
+  #levelOv .cards .c-name{font-size:15px;margin-top:8px;}
+  #levelOv .cards .c-lv{font-size:10px;}
+  #levelOv .cards .c-desc{font-size:10.5px;line-height:1.5;margin-top:6px;}
+  #levelOv .h2{font-size:26px;letter-spacing:6px;}
+  #levelOv .p-sub{font-size:11px;margin-top:6px;}
+  #levelOv .p-btns{margin-top:12px;}
   #pauseOv .p-btns,#batchControls{display:flex;flex-wrap:wrap;flex-direction:row;justify-content:center;width:auto;}
   #pauseOv .p-btns .btn,#batchControls .btn{width:auto;min-height:44px;}
   /* v0.92：设置面板与音量滑块 */
@@ -984,7 +995,7 @@
       <button class="btn mn-opt" id="btnMotion" type="button" aria-pressed="false">动效 · 完整</button>
     </div>
     <div class="mn-tip">按住拖动走位 · 松手即停 · 飞剑自动斩敌</div>
-    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.94.1</div>
+    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.94.2</div>
   </div>
   <div class="mn-side">山门外风还在吹</div>
   <button type="button" class="mn-set" id="btnMenuSet" aria-label="设置">
@@ -999,7 +1010,7 @@
       <div class="set-head">
         <div class="t">设　置</div>
         <div class="e">S E T T I N G S</div>
-      <div class="set-ver">v0.94.1</div>
+      <div class="set-ver">v0.94.2</div>
         <div class="rule"></div>
       </div>
       <div class="set-g">
@@ -2171,12 +2182,15 @@ function elderBgmKey(){ return sectKeyOf(G ? G.sectIdx : 0) + '_elder'; }
 (function(){
   function unlock(){
     AudioSys.unlock();
+    /* v0.94.2：首次交互（点击/按键）即请求全屏；无手势时浏览器会拦截，静默失败 */
+    goFullscreen();
     if(!AudioSys.key() && typeof G !== 'undefined' && G && G.state === 'menu') AudioSys.play('main_menu');
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);
   }
   window.addEventListener('pointerdown', unlock);
   window.addEventListener('keydown', unlock);
+  goFullscreen();
 })();
 
 document.addEventListener('click', function(e){
@@ -6608,21 +6622,20 @@ function drawDpsPanel(){
   const maxV = Math.max(1, G.dps.peak || 1);
   /* v0.45：扁屏或窄屏都收一档，保证五门全开时也不会顶到 50% 处的升级钮 */
   const narrow = vw < 520 || vh < 560;
-  const c = Math.min(1, HUD.s || 1);
-  const BW = (narrow ? 108 : 150) * c, BH = (narrow ? 12 : 15) * c, GAP = (narrow ? 4 : 8) * c;
+  const BW = narrow ? 108 : 150, BH = narrow ? 12 : 15, GAP = narrow ? 4 : 8;
   const x0 = vw - 18 - BW, y0 = vh * 0.23;
   ctx.save();
   ctx.textBaseline = 'middle';
   /* 标题贴条右端，合计贴数值列 */
-  ctx.font = '400 ' + Math.round(11 * c) + 'px "AR PL UKai CN","Kaiti SC",serif';
+  ctx.font = '400 11px "AR PL UKai CN","Kaiti SC",serif';
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(196,170,110,.75)';
-  ctx.fillText('功 法 D P S', x0 + BW, y0 - 14 * c);
+  ctx.fillText('功 法 D P S', x0 + BW, y0 - 14);
   let total = 0;
   for(const r of rows) total += r.v;
-  ctx.font = '400 ' + Math.round(11 * c) + 'px Georgia,"Noto Serif CJK SC",serif';
+  ctx.font = '400 11px Georgia,"Noto Serif CJK SC",serif';
   ctx.fillStyle = 'rgba(232,196,106,.85)';
-  ctx.fillText('合计 ' + Math.round(total) + '/s', x0 - 14 * c, y0 - 14 * c);
+  ctx.fillText('合计 ' + Math.round(total) + '/s', x0 - 14, y0 - 14);
   for(let i = 0; i < rows.length; i++){
     const r = rows[i], y = y0 + i * (BH + GAP);
     const ratio = Math.min(1, r.v / maxV);
@@ -6649,7 +6662,7 @@ function drawDpsPanel(){
     ctx.fillStyle = sg;
     roundRectPath(x0, y, shieldW, BH, 1); ctx.fill();
     /* 名称在条内左端 */
-    ctx.font = '400 ' + Math.round((narrow ? 10 : 12) * c) + 'px "AR PL UKai CN","Kaiti SC",serif';
+    ctx.font = '400 ' + (narrow ? 10 : 12) + 'px "AR PL UKai CN","Kaiti SC",serif';
     ctx.textAlign = 'left';
     const nm = (WDEF[r.k] && WDEF[r.k].name) || r.k;
     ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
@@ -6657,7 +6670,7 @@ function drawDpsPanel(){
     ctx.fillStyle = '#FFFFFF';
     ctx.fillText(nm, x0 + 8, y + BH / 2 + 0.5);
     /* 数值在条左侧，右对齐成一列 */
-    ctx.font = '400 ' + Math.round((narrow ? 11 : 13) * c) + 'px Georgia,"Noto Serif CJK SC",serif';
+    ctx.font = '400 ' + (narrow ? 11 : 13) + 'px Georgia,"Noto Serif CJK SC",serif';
     ctx.textAlign = 'right';
     const txt = Math.round(r.v).toLocaleString() + '/s';
     ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
@@ -7970,7 +7983,7 @@ function safeInsets(){
 function layoutHud(){
   if(!hudEl('hudRoot')) return;
   let s = Math.min(vw / 1280, vh / 720);
-  s = Math.max(0.55, Math.min(1.25, s));
+  s = Math.max(0.7, Math.min(1.25, s));
   HUD.s = s;
   // 刘海/圆角屏：整体让进安全区（转屏时不处理）
   const nativeInsets = safeInsets();
@@ -7984,7 +7997,7 @@ function layoutHud(){
   const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
 
   // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
-  const hpScale = W >= 600 ? 1.05 : 1.18;
+  const hpScale = W >= 600 ? 1.12 : 1.4;
   hudEl('hpPlate').setAttribute('transform', 'translate(26,16) scale(' + hpScale + ')');
 
   // 积分面板钉右上
@@ -8199,7 +8212,7 @@ let rotMode = false;               // 竖着拿手机时：整个舞台转 90°�
 let rotUser = false;               // 默认不转（手机横过来浏览器自己就是横屏）；右下角 ⟳ 手动切换
 function resize(){
   const st = document.getElementById('stage');
-  rotMode = window.innerHeight > window.innerWidth * 1.02; /* v0.94.1：只有横屏一套，竖持时舞台整体转 90°，始终按横屏呈现 */
+  rotMode = window.innerHeight > window.innerWidth * 1.02; /* v0.94.2：只有横屏一套，竖持时舞台整体转 90°，始终按横屏呈现 */
   if(st && st.classList){
     if(rotMode){
       st.classList.add('rot');
@@ -10440,7 +10453,7 @@ function confirmDiff(key){
 
 /* ================= v0.93：主菜单打开设置 ================= */
 let settingsFromMenu = false;
-/* v0.94.1：设置里直接退回主菜单 */
+/* v0.94.2：设置里直接退回主菜单 */
 function backToMainMenu(){
   hideOverlay('pauseOv');
   G.state = 'menu';
