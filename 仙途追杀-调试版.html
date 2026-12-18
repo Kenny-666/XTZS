@@ -454,7 +454,9 @@
   background:linear-gradient(180deg,rgba(232,196,106,.17),rgba(232,196,106,.045));
   box-shadow:0 0 24px rgba(232,196,106,.10) inset;}
 .set-foot .b1:hover{border-color:rgba(232,196,106,.95);background:linear-gradient(180deg,rgba(232,196,106,.27),rgba(232,196,106,.08));}
-.set-foot .b2{flex:0 0 38%;color:#8397A1;border:1px solid rgba(255,255,255,.11);background:transparent;}
+.set-foot .b2{flex:0 0 22%;color:#8397A1;border:1px solid rgba(255,255,255,.11);background:transparent;}
+.set-foot .b3{flex:0 0 29%;letter-spacing:2px;color:#8397A1;border:1px solid rgba(255,255,255,.11);background:transparent;}
+.set-foot .b3:hover{color:#E8D3A0;border-color:rgba(232,196,106,.45);}
 .set-foot .b2:hover{color:#D8E4EA;border-color:rgba(255,255,255,.28);}
 
 /* ===== v0.93 效果稿：符卡（与主菜单同一套墨金语言） ===== */
@@ -610,21 +612,6 @@
 
 /* v0.93.3：手动转屏入口下线，只保留横屏布局 */
 #rotFlip{display:none!important;}
-/* v0.93.3：竖屏单独排布（竖着拿就竖着看） */
-@media (orientation:portrait){
-  .panel{max-width:94vw;}
-  .cards{flex-wrap:wrap;justify-content:center;gap:10px;}
-  .cards.four .card{width:calc(50% - 6px);height:auto;min-height:200px;}
-  .cards.path .card{width:calc(33.33% - 7px);height:auto;min-height:178px;}
-  #diffOv .cards.diff{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:12px;}
-  #diffOv .cards.diff .card{width:100%;height:auto;min-height:0;padding:10px 12px 16px;}
-  #diffOv .cards.diff .diff-glyph{width:40px;height:40px;font-size:18px;margin-bottom:4px;}
-  #diffOv .cards.diff .c-name{font-size:17px;margin:2px 0 0;}
-  #diffOv .cards.diff .c-desc{font-size:12px;line-height:1.45;margin-top:4px;}
-  #diffOv .cards.diff .c-foot{margin-top:6px;}
-  .p-diff .h2{font-size:23px;letter-spacing:4px;}
-  .p-diff{padding-top:22px;padding-bottom:18px;}
-}
 </style>
 <link rel="prefetch" href="./dist/preview3d.js" as="script">
 </head>
@@ -1030,6 +1017,7 @@
       <div class="set-foot">
         <button type="button" id="btnResume" class="b1">返 回 战 斗</button>
         <button type="button" id="btnPauseRestart" class="b2">开始新一局</button>
+        <button type="button" id="btnPauseHome" class="b3">返 回 主 菜 单</button>
       </div>
     </div>
   </div>
@@ -8172,7 +8160,7 @@ let rotMode = false;               // 竖着拿手机时：整个舞台转 90°�
 let rotUser = false;               // 默认不转（手机横过来浏览器自己就是横屏）；右下角 ⟳ 手动切换
 function resize(){
   const st = document.getElementById('stage');
-  rotMode = false; /* v0.93.3：只保留横屏布局，竖屏按竖屏正常渲染，不再整体旋转 90° */
+  rotMode = window.innerHeight > window.innerWidth * 1.02; /* v0.93.4：只有横屏一套，竖持时舞台整体转 90°，始终按横屏呈现 */
   if(st && st.classList){
     if(rotMode){
       st.classList.add('rot');
@@ -10413,6 +10401,23 @@ function confirmDiff(key){
 
 /* ================= v0.93：主菜单打开设置 ================= */
 let settingsFromMenu = false;
+/* v0.93.4：设置里直接退回主菜单 */
+function backToMainMenu(){
+  hideOverlay('pauseOv');
+  G.state = 'menu';
+  G.endless = null;
+  G.prologue = false;
+  prologueMode = false;
+  runMode = 'campaign';
+  G.swordTrial = null;
+  try{ Bgm.play('main_menu'); }catch(e){}
+  const bc = document.getElementById('btnContinueRun');
+  if(bc){ try{ bc.hidden = !readCheckpoint(); }catch(e){} }
+  if(typeof renumberMenu === 'function') renumberMenu();
+  if(typeof syncEndlessLock === 'function') syncEndlessLock();
+  showOverlay('startOv', 'btnSwordTrial');
+}
+document.getElementById('btnPauseHome').addEventListener('click', backToMainMenu);
 function openMenuSettings(){
   if(!document.getElementById('pauseOv')) return;
   settingsFromMenu = true;
@@ -10422,6 +10427,8 @@ function openMenuSettings(){
   if(back) back.textContent = '返 回 主 菜 单';
   const re = document.getElementById('btnPauseRestart');
   if(re) re.style.display = 'none';
+  const hm = document.getElementById('btnPauseHome');
+  if(hm) hm.style.display = 'none';
   syncVolUI();
 }
 function closeMenuSettings(){
@@ -10433,6 +10440,8 @@ function closeMenuSettings(){
   if(back) back.textContent = '返 回 战 斗';
   const re = document.getElementById('btnPauseRestart');
   if(re) re.style.display = '';
+  const hm = document.getElementById('btnPauseHome');
+  if(hm) hm.style.display = '';
   document.getElementById('rotFlip').inert = false;
   document.getElementById('rotFlip').hidden = false;
 }
