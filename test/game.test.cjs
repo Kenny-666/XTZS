@@ -108,6 +108,8 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
 
   const dev = context.__dev;
   if(start) dev.startRun(seed);
+  /* v0.93：难度只影响修为，用例里的数值断言按困难档（×1.0）为准 */
+  vm.runInContext("if(typeof G!=='undefined'&&G) G.diff='hard';", context);
   return {
     ...dev,
     setHidden(value) { context.document.hidden = value; visibilityChange(); },
@@ -1388,7 +1390,8 @@ test('Start opens the 20-stage campaign and uses its existing checkpoints', () =
   for (const search of ['', '?trial=sword']) {
     const game = loadGame(42,search,storage,false);
     game.click('btnStart');
-    /* v0.67：点开始先走序章（剑修大成），测试里直接跳到择道 */
+    /* v0.93：点开始先弹难度；测试跳过难度与序章，直接走战役开局 */
+    game.evalGame("hideOverlay('diffOv'); hideOverlay('startOv'); startPrologue();");
     game.evalGame('openPathPick()');
     game.click('pathCards',0);
     assert.equal(game.CFG.stageCount,20);
