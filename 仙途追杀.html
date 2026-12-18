@@ -385,6 +385,8 @@
 }
 /* v0.92：不再维护竖版，竖屏统一走上面的窄屏布局 */
 
+}
+
 /* ===== v0.93 效果稿：设置系统 ===== */
 #btnPause{
   position:absolute;z-index:39;right:calc(12px + var(--safe-right,0px));bottom:calc(62px + var(--safe-bottom,0px));
@@ -605,6 +607,24 @@
   border:1px solid rgba(232,196,106,.38);
   background:radial-gradient(circle at 50% 34%,rgba(232,196,106,.12),rgba(7,12,15,.96) 70%);}
 .cards.diff .card.on .diff-glyph{color:#F6E3A8;border-color:rgba(232,196,106,.85);box-shadow:0 0 22px rgba(232,196,106,.22);}
+
+/* v0.93.3：手动转屏入口下线，只保留横屏布局 */
+#rotFlip{display:none!important;}
+/* v0.93.3：竖屏单独排布（竖着拿就竖着看） */
+@media (orientation:portrait){
+  .panel{max-width:94vw;}
+  .cards{flex-wrap:wrap;justify-content:center;gap:10px;}
+  .cards.four .card{width:calc(50% - 6px);height:auto;min-height:200px;}
+  .cards.path .card{width:calc(33.33% - 7px);height:auto;min-height:178px;}
+  #diffOv .cards.diff{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:12px;}
+  #diffOv .cards.diff .card{width:100%;height:auto;min-height:0;padding:10px 12px 16px;}
+  #diffOv .cards.diff .diff-glyph{width:40px;height:40px;font-size:18px;margin-bottom:4px;}
+  #diffOv .cards.diff .c-name{font-size:17px;margin:2px 0 0;}
+  #diffOv .cards.diff .c-desc{font-size:12px;line-height:1.45;margin-top:4px;}
+  #diffOv .cards.diff .c-foot{margin-top:6px;}
+  .p-diff .h2{font-size:23px;letter-spacing:4px;}
+  .p-diff{padding-top:22px;padding-bottom:18px;}
+}
 </style>
 <link rel="prefetch" href="./dist/preview3d.js" as="script">
 </head>
@@ -8152,7 +8172,7 @@ let rotMode = false;               // 竖着拿手机时：整个舞台转 90°�
 let rotUser = false;               // 默认不转（手机横过来浏览器自己就是横屏）；右下角 ⟳ 手动切换
 function resize(){
   const st = document.getElementById('stage');
-  rotMode = (rotUser === null) ? (window.innerHeight > window.innerWidth * 1.02) : rotUser;
+  rotMode = false; /* v0.93.3：只保留横屏布局，竖屏按竖屏正常渲染，不再整体旋转 90° */
   if(st && st.classList){
     if(rotMode){
       st.classList.add('rot');
