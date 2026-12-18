@@ -1006,9 +1006,6 @@
         <button type="button" id="btnPauseGraphics" class="set-line" aria-pressed="false">
           <span>画质</span><span class="v">标准</span>
         </button>
-        <button type="button" id="btnPauseRotate" class="set-line">
-          <span>画面方向</span><span class="v">旋转 90°</span>
-        </button>
       </div>
       <div class="set-foot">
         <button type="button" id="btnResume" class="b1">返 回 战 斗</button>
@@ -10455,7 +10452,6 @@ function syncGraphicsButton(){
   button.setAttribute('aria-pressed', String(lowGraphics));
 }
 document.getElementById('rotFlip').addEventListener('click', rotateStage);
-document.getElementById('btnPauseRotate').addEventListener('click', rotateStage);
 document.getElementById('btnPauseGraphics').addEventListener('click', function(){
   lowGraphics = !lowGraphics;
   syncGraphicsButton();

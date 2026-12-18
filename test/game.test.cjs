@@ -1052,13 +1052,13 @@ test('boss turns phase 2 at three quarters hp and frost slow only lands inside t
   assert.equal(G.player.chillT, 0, '内圈安全区不挂冰缓');
 });
 
-test('pause rotation and the low graphics setting preserve battle state', () => {
+test('pause graphics setting preserves battle state', () => {
   const game = loadGame(42);
   const start = game.G.stageTime;
   game.click('btnPause');
   assert.equal(game.visible('rotFlip'), false);
-  game.click('btnPauseRotate');
-  assert.equal(game.evalGame('rotMode'), true);
+  /* v0.93：设置里不再提供手动转屏入口 */
+  assert.equal(game.evalGame("!!document.getElementById('btnPauseRotate')"), false);
   game.click('btnPauseGraphics');
   assert.equal(game.evalGame('lowGraphics'), true);
   game.advanceSimulation(0.1);
