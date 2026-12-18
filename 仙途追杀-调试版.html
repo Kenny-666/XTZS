@@ -259,6 +259,9 @@
   #pauseOv .p-btns .btn,#batchControls .btn{width:auto;min-height:44px;}
   /* v0.92：设置面板与音量滑块 */
   .p-set{max-width:520px;}
+  /* v0.94：设置面板独立为可滚动容器，避免短屏被裁剪、滑不动 */
+  #pauseOv{display:block;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;}
+  #pauseOv .p-set{margin:16px auto;max-height:calc(100% - 32px);overflow-y:auto;}
   .set-rows{display:flex;flex-direction:column;gap:16px;margin:24px 0 4px;padding:0 6px;}
   .set-row{display:grid;grid-template-columns:92px 1fr 44px;align-items:center;gap:14px;
     font-size:13px;letter-spacing:2px;color:#9FB2BC;}
@@ -422,18 +425,18 @@
 .p-set .cnr.b{right:8px;top:8px;border-left:0;border-bottom:0;}
 .p-set .cnr.c{left:8px;bottom:8px;border-right:0;border-top:0;}
 .p-set .cnr.d{right:8px;bottom:8px;border-left:0;border-top:0;}
-.p-set .set-frame{position:relative;padding:32px 40px 26px;}
+.p-set .set-frame{position:relative;padding:22px 26px 18px;}
 .set-head{text-align:center;}
-.set-head .t{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-size:33px;letter-spacing:.46em;text-indent:.46em;color:#E4C47A;text-shadow:0 0 30px rgba(232,196,106,.28);}
+.set-head .t{font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-size:26px;letter-spacing:.46em;text-indent:.46em;color:#E4C47A;text-shadow:0 0 30px rgba(232,196,106,.28);}
 .set-head .e{margin-top:7px;font-family:Georgia,serif;font-size:10px;letter-spacing:.44em;color:#5C6F79;}
 .set-head .set-ver{margin-top:9px;font-family:Georgia,serif;font-size:10px;letter-spacing:.18em;color:rgba(232,196,106,.42);}
 .set-head .rule{margin:16px auto 0;width:64%;height:1px;background:linear-gradient(90deg,transparent,rgba(232,196,106,.48),transparent);}
-.set-g{margin-top:22px;}
+.set-g{margin-top:14px;}
 .set-gt{font-family:"AR PL UKai CN","Kaiti SC",serif;font-size:12px;letter-spacing:.34em;color:#7C8F99;
   padding-left:10px;position:relative;margin-bottom:6px;}
 .set-gt::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:2px;height:11px;background:rgba(232,196,106,.65);}
 .set-row{display:grid;grid-template-columns:96px 1fr 46px;align-items:center;gap:16px;
-  height:46px;padding:0 4px;border-bottom:1px solid rgba(255,255,255,.055);
+  height:38px;padding:0 4px;border-bottom:1px solid rgba(255,255,255,.055);
   font-family:"Noto Serif CJK SC","Source Han Serif SC",serif;font-size:14px;letter-spacing:.16em;color:#C6D4DB;}
 .set-k{white-space:nowrap;}
 .set-v{font-family:Georgia,serif;font-variant-numeric:tabular-nums;font-weight:400;color:#E4C47A;text-align:right;letter-spacing:0;}
@@ -441,15 +444,16 @@
   background:linear-gradient(90deg,rgba(232,196,106,.9),rgba(232,196,106,.14));outline:none;cursor:pointer;}
 .set-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;
   background:#0B1114;border:1px solid #E8C46A;box-shadow:0 0 12px rgba(232,196,106,.62);}
-.set-line{display:flex;align-items:center;justify-content:space-between;width:100%;height:46px;padding:0 4px;
+.set-line{display:flex;align-items:center;justify-content:space-between;width:100%;padding:0 4px;
   background:none;border:0;border-bottom:1px solid rgba(255,255,255,.055);cursor:pointer;
   font-family:"Noto Serif CJK SC","Source Han Serif SC",serif;font-size:14px;letter-spacing:.16em;color:#C6D4DB;
+  height:38px;
   transition:padding-left .18s,color .18s;}
 .set-line .v{color:#E4C47A;letter-spacing:.08em;}
 .set-line:hover{padding-left:12px;color:#FFFFFF;}
-.set-foot{display:flex;gap:12px;margin-top:26px;}
-.set-foot button{height:50px;border-radius:3px;cursor:pointer;
-  font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-size:15px;letter-spacing:.3em;text-indent:.3em;
+.set-foot{display:flex;gap:12px;margin-top:16px;}
+.set-foot button{height:42px;border-radius:3px;cursor:pointer;
+  font-family:"AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif;font-size:14px;letter-spacing:.3em;text-indent:.3em;
   transition:.18s;}
 .set-foot .b1{flex:1;color:#F6E8BE;border:1px solid rgba(232,196,106,.55);
   background:linear-gradient(180deg,rgba(232,196,106,.17),rgba(232,196,106,.045));
@@ -979,7 +983,7 @@
       <button class="btn mn-opt" id="btnMotion" type="button" aria-pressed="false">动效 · 完整</button>
     </div>
     <div class="mn-tip">按住拖动走位 · 松手即停 · 飞剑自动斩敌</div>
-    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.93.4</div>
+    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.94.0</div>
   </div>
   <div class="mn-side">山门外风还在吹</div>
   <button type="button" class="mn-set" id="btnMenuSet" aria-label="设置">
@@ -994,7 +998,7 @@
       <div class="set-head">
         <div class="t">设　置</div>
         <div class="e">S E T T I N G S</div>
-      <div class="set-ver">v0.93.4</div>
+      <div class="set-ver">v0.94.0</div>
         <div class="rule"></div>
       </div>
       <div class="set-g">
@@ -2099,9 +2103,14 @@ const AudioSys = (function(){
     token++;
     _stop();
   }
+  /* v0.94：上下文被挂起后重新解锁时，强制重播当前 BGM，解决开局无声 */
+  function replay(){
+    const k = curKey; if(!k) return;
+    _stop(); play(k);
+  }
 
   return {
-    unlock: function(){ actx(); boot(); },
+    unlock: function(){ actx(); boot(); if(curKey) replay(); },
     fire: fire, pick: pick, play: play, stop: stop,
     on: function(v){ if(v === undefined) return on; on = !!v; if(master) master.gain.value = on ? 1 : 0; if(on) actx(); return on; },
     vol: function(which, v){
@@ -4117,7 +4126,17 @@ function makeZ(type, x, y, opts){
   hpMul *= cycleK();
   const cdk = cycleDmgK(), cxk = cycleXpK();
   /* v0.68：序章前半段一剑一个；六长老降临后小兵立刻变硬，逼主角走到死 */
-  if(G.prologue) hpMul *= G.bossSpawned ? 13 : 0.42;   /* v0.92：序章长老战小兵 9→13 */
+  /* v0.94：序章长老降临满 30 秒起，刷血量 20 倍的强制压场兵（攻击力不加成）；不计击杀、不掉落、不计分 */
+  let forced = false;
+  if(G.prologue){
+    if(G.bossSpawned){
+      const el = G.stageTime - (G.stageReport && G.stageReport.bossSpawn != null ? G.stageReport.bossSpawn : G.stageTime);
+      forced = el >= 30;
+      hpMul *= forced ? 20 : 13;
+    } else {
+      hpMul *= 0.42;
+    }
+  }
   if(!legacyDirector && circleHitsWall(x, y, d.r)) return null;
   const col = type === 'tank' ? s.dark : (type === 'runner' || type === 'mage' ? s.accent : s.color);
   const z = {
@@ -4127,7 +4146,7 @@ function makeZ(type, x, y, opts){
     dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)) * (G.prologue && G.bossSpawned ? 2.6 : 1) * cdk, xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1) * cxk,
     color: col, dark: s.dark,
     atkCd: 0, shootCd: 1 + runRandom(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
-    idle: !!opts.idle, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
+    idle: !!opts.idle, forced: !!forced, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
     chkX: x, chkY: y, chkT: 0, stuckT: 0, slide: 0, slideT: 0, minD: 9999
   };
   G.zombies.push(z);
@@ -6751,10 +6770,13 @@ function killZombie(z, idx){
   }
   z.dead = true;
   G.zombies.splice(idx, 1);
-  G.kills++;
-  /* v0.32：只统计长老降临前的击杀，长老期间的兵不再带入下一关 */
-  if(!G.bossSpawned) G.stageKills = (G.stageKills || 0) + 1;
-  G.score += 10;
+  /* v0.94：强制压场兵不计击杀、不计分 */
+  if(!z.forced){
+    G.kills++;
+    /* v0.32：只统计长老降临前的击杀，长老期间的兵不再带入下一关 */
+    if(!G.bossSpawned) G.stageKills = (G.stageKills || 0) + 1;
+    G.score += 10;
+  }
   /* 死亡爆散：碎屑 + 白色冲击环 + 轻微震动与顿帧 */
   addParticles(z.x, z.y, 10 + Math.round(z.r * 0.4), z.color, 170, 3);
   addParticles(z.x, z.y, 4, '#FFFFFF', 230, 2.2);
@@ -6764,23 +6786,25 @@ function killZombie(z, idx){
   if(G.novae.length < 24) G.novae.push({ x:z.x, y:z.y, r:16 + z.r * 1.1, t:0, c:z.color });
   if(z.r > 15) G.shake = Math.max(G.shake, 1.8);
   else if(visualRandom() < 0.25) G.shake = Math.max(G.shake, 0.7);
-  /* 连杀 */
-  G.combo++;
-  G.comboT = 1.5;
-  const tier = G.combo >= 50 ? 50 : G.combo >= 25 ? 25 : G.combo >= 10 ? 10 : 0;
-  if(tier && tier !== G.comboTier){
-    G.comboTier = tier;
-    if(tier >= 25) G.flashW = Math.max(G.flashW, 0.38);
-    G.shake = Math.max(G.shake, tier >= 25 ? 4 : 2);
-    G.hitstop = Math.max(G.hitstop, 0.06);
-    banner(tier === 50 ? '五十连杀 · 杀气冲霄' : tier === 25 ? '廿五连杀 · 势不可挡' : '十连杀 · 起势');
-    addParticles(G.player.x, G.player.y, 18, '#FFD98A', 260, 3);
+  /* 连杀（强制压场兵不计入） */
+  if(!z.forced){
+    G.combo++;
+    G.comboT = 1.5;
+    const tier = G.combo >= 50 ? 50 : G.combo >= 25 ? 25 : G.combo >= 10 ? 10 : 0;
+    if(tier && tier !== G.comboTier){
+      G.comboTier = tier;
+      if(tier >= 25) G.flashW = Math.max(G.flashW, 0.38);
+      G.shake = Math.max(G.shake, tier >= 25 ? 4 : 2);
+      G.hitstop = Math.max(G.hitstop, 0.06);
+      banner(tier === 50 ? '五十连杀 · 杀气冲霄' : tier === 25 ? '廿五连杀 · 势不可挡' : '十连杀 · 起势');
+      addParticles(G.player.x, G.player.y, 18, '#FFD98A', 260, 3);
+    }
   }
   if(visualRandom() < 0.7){
     G.decals.push({ x:z.x, y:z.y, r:6 + visualRandom() * 9, a:0.22 });
     if(G.decals.length > 90) G.decals.shift();
   }
-  G.gems.push({ x:z.x, y:z.y, v:z.xp, t:visualRandom() * 6 });
+  if(!z.forced) G.gems.push({ x:z.x, y:z.y, v:z.xp, t:visualRandom() * 6 });
   if(G.endless && G.gems.length > 300){
     const oldest = G.gems.shift();
     G.gems[0].v += oldest.v;
@@ -7814,7 +7838,8 @@ function prologueSurround(n){
 
 function die(source){
   /* v0.67：序章里被打死 → 直接进第二段剧情，不弹结算 */
-  if(G.prologue && !G.proStoryDone){
+  /* v0.94：兜底加固——同时认 G.prologue 与 prologueMode，避免序章标记被提前清掉而落进结算 */
+  if((G.prologue || prologueMode) && !G.proStoryDone){
     G.proStoryDone = true;
     if(G.stageReport) G.stageReport.deathSource = source || null;
     startStory('aftermath', function(){
@@ -7933,7 +7958,7 @@ function safeInsets(){
 function layoutHud(){
   if(!hudEl('hudRoot')) return;
   let s = Math.min(vw / 1280, vh / 720);
-  s = Math.max(0.7, Math.min(1.25, s));
+  s = Math.max(0.55, Math.min(1.25, s));
   HUD.s = s;
   // 刘海/圆角屏：整体让进安全区（转屏时不处理）
   const nativeInsets = safeInsets();
@@ -7947,7 +7972,7 @@ function layoutHud(){
   const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
 
   // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
-  const hpScale = W >= 600 ? 1.12 : 1.4;
+  const hpScale = W >= 600 ? 1.05 : 1.18;
   hudEl('hpPlate').setAttribute('transform', 'translate(26,16) scale(' + hpScale + ')');
 
   // 积分面板钉右上
@@ -8162,7 +8187,7 @@ let rotMode = false;               // 竖着拿手机时：整个舞台转 90°�
 let rotUser = false;               // 默认不转（手机横过来浏览器自己就是横屏）；右下角 ⟳ 手动切换
 function resize(){
   const st = document.getElementById('stage');
-  rotMode = window.innerHeight > window.innerWidth * 1.02; /* v0.93.4：只有横屏一套，竖持时舞台整体转 90°，始终按横屏呈现 */
+  rotMode = window.innerHeight > window.innerWidth * 1.02; /* v0.94.0：只有横屏一套，竖持时舞台整体转 90°，始终按横屏呈现 */
   if(st && st.classList){
     if(rotMode){
       st.classList.add('rot');
@@ -10403,7 +10428,7 @@ function confirmDiff(key){
 
 /* ================= v0.93：主菜单打开设置 ================= */
 let settingsFromMenu = false;
-/* v0.93.4：设置里直接退回主菜单 */
+/* v0.94.0：设置里直接退回主菜单 */
 function backToMainMenu(){
   hideOverlay('pauseOv');
   G.state = 'menu';
