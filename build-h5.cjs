@@ -5,17 +5,39 @@ const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, 
 const { join } = require('node:path');
 const { gzipSync } = require('node:zlib');
 
-function makeEmbeddedHtml(source) {
+function makeEmbeddedHtml(source, verifiedCloudConfig) {
   const marker = 'const embeddedH5 = false; // EMBEDDED_H5_BUILD';
   if (source.split(marker).length !== 2) throw new Error('Expected one embedded H5 build marker');
-  return source.replace(marker, 'const embeddedH5 = true; // EMBEDDED_H5_BUILD')
+  let html = source.replace(marker, 'const embeddedH5 = true; // EMBEDDED_H5_BUILD')
     .replace('<link rel="prefetch" href="./dist/preview3d.js" as="script">', '');
+  if (verifiedCloudConfig != null) {
+    const gate = 'const cloudSaveRelease = null; // TAPTAP_CLOUD_RELEASE';
+    if (html.split(gate).length !== 2 || typeof verifiedCloudConfig !== 'string' || !verifiedCloudConfig.trim() || /<\/?script\b/i.test(verifiedCloudConfig)) {
+      throw new Error('Expected a verified cloud configuration expression without script tags');
+    }
+    html = html.replace(gate, () => `const cloudSaveRelease = (\n${verifiedCloudConfig}\n); // TAPTAP_CLOUD_RELEASE`);
+  }
+  return html;
 }
 
 if (require.main === module) {
   const output = join(__dirname, 'dist', 'h5-qa');
   const source = readFileSync(join(__dirname, '仙途追杀.html'));
-  const html = Buffer.from(makeEmbeddedHtml(source.toString('utf8')));
+  const configPath = process.env.XTZS_VERIFIED_TAPTAP_CLOUD_CONFIG;
+  const identityUrl = process.env.XTZS_TAPTAP_IDENTITY_URL;
+  if(configPath && identityUrl) throw new Error('Choose one TapTap cloud configuration');
+  let cloudConfig = configPath ? readFileSync(configPath, 'utf8') : undefined;
+  if(identityUrl){
+    const url = new URL(identityUrl);
+    const environment = process.env.XTZS_TAPTAP_ENVIRONMENT;
+    const mode = process.env.XTZS_TAPTAP_CLOUD_MODE;
+    if(url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/taptap/session' ||
+        !environment || !/^[a-z0-9-]{1,32}$/.test(environment) || !['read','read-write'].includes(mode)) {
+      throw new Error('Expected an HTTPS /taptap/session endpoint, environment, and explicit cloud mode');
+    }
+    cloudConfig = JSON.stringify({ identityUrl:url.href, environment, read:true, write:mode === 'read-write' });
+  }
+  const html = Buffer.from(makeEmbeddedHtml(source.toString('utf8'), cloudConfig));
   const hash = data => createHash('sha256').update(data).digest('hex');
   const bgmTable = source.toString('utf8').match(/const BGM_TABLE = \{([\s\S]*?)\n\};/);
   const tracks = [...(bgmTable?.[1] ?? '').matchAll(/\bf:'([a-z0-9_]+)'/g)].map(m => m[1]);

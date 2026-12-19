@@ -32,8 +32,9 @@
   .top{left:calc(10px + env(safe-area-inset-left,0px));right:calc(10px + env(safe-area-inset-right,0px));}
   /* 舞台：竖着拿也直接按横屏尺寸铺满，整块内容转 90°，不看手机方向感应 */
   #stage{position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;transform-origin:0 0;
-    background:#0c1014;container-type:inline-size;}
+    background:#0c1014;container-type:size;}
   #stage.rot{transform:rotate(90deg) translateY(-100%);}
+  #stage.rot-ccw{transform:rotate(-90deg) translateX(-100%);}
   /* 手动转屏：方向不对时点一下，画面转 90° */
   #rotFlip{position:absolute;right:calc(6px + var(--safe-right, 0px));bottom:calc(6px + var(--safe-bottom, 0px));width:44px;height:44px;border-radius:50%;
     z-index:65;background:rgba(18,24,34,.75);border:1px solid #2c3546;color:#9aa7b8;
@@ -629,6 +630,74 @@
 
 /* v0.93.3：手动转屏入口下线，只保留横屏布局 */
 #rotFlip{display:none!important;}
+  #stage .overlay:not(.start){
+    padding-top:calc(16px + var(--safe-top,0px));padding-right:calc(16px + var(--safe-right,0px));
+    padding-bottom:calc(12px + var(--safe-bottom,0px));padding-left:calc(16px + var(--safe-left,0px));
+  }
+  #pauseOv .p-set{width:100%;max-width:520px;min-width:0;}
+  #stage .p-btns{max-width:100%;}
+  #stage #levelOv{--upgrade-top:calc(16px + var(--safe-top,0px));padding-top:var(--upgrade-top);align-items:center;overflow:hidden;}
+  #stage.landscape.taptap-host #levelOv{--upgrade-top:calc(32px + var(--safe-top,0px));}
+  #stage #levelOv .p-level{display:flex;flex-direction:column;gap:10px;max-width:740px;max-height:100%;
+    min-height:0;padding:14px clamp(10px,2.3cqw,22px);overflow:auto;}
+  #levelOv .lv-head,#levelOv .lv-actions{flex:none;min-width:0;}
+  #levelOv .p-tag{position:static;transform:none;display:inline-block;padding:2px 10px;font-size:10px;}
+  #levelOv .h2{font-size:clamp(18px,4cqh,26px);line-height:1.2;letter-spacing:.18em;text-indent:.18em;margin-top:4px;}
+  #levelOv .p-sub{margin-top:3px;font-size:12px;line-height:1.3;}
+  #stage #levelOv .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));
+    align-content:start;flex:0 1 auto;min-height:64px;width:100%;max-width:none;margin:0;gap:8px;padding:3px;overflow:auto;}
+  #stage #levelOv .cards .card{width:100%;max-width:none;height:auto;min-height:0;padding:10px 8px;overflow-wrap:anywhere;}
+  #stage #levelOv .cards .badge{width:clamp(28px,8.5cqh,54px);height:clamp(28px,8.5cqh,54px);flex:0 0 auto;}
+  #stage #levelOv .cards .badge svg{width:70%;height:70%;}
+  #stage #levelOv .cards .c-name{margin-top:4px;font-size:clamp(13px,3.6cqh,16px);}
+  #stage #levelOv .cards .c-lv{margin-top:2px;font-size:11px;}
+  #stage #levelOv .cards .c-desc{margin-top:4px;font-size:12px;line-height:1.35;}
+  #stage #levelOv .cards .c-foot{position:static;margin-top:4px;font-size:11px;line-height:1.2;}
+  #levelOv .lv-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;}
+  #stage #levelOv .lv-actions:has(> [hidden] + [hidden]){display:none;}
+  #stage #levelOv .lv-actions .p-btns{display:contents;}
+  #stage #levelOv .lv-actions .btn{flex:none;max-width:100%;}
+  #stage #levelOv .lv-actions .btn{width:auto;height:auto;min-height:44px;padding:4px 10px;font-size:13px;letter-spacing:0;text-align:center;}
+  @container (max-height: 440px){
+    #stage #levelOv .p-level{gap:6px;padding-block:7px;}
+    #stage #levelOv .cards .card{padding:6px 7px;}
+  }
+  @container (max-height: 320px){
+    #levelOv .lv-head .h2{display:inline-block;margin:0 0 0 6px;vertical-align:middle;}
+    #levelOv .lv-head .p-tag{vertical-align:middle;}
+    #stage #levelOv .cards{min-height:44px;}
+  }
+  #stage.rot .overlay:not(.start),#stage.rot-ccw .overlay:not(.start),
+  #stage.rot #startOv,#stage.rot-ccw #startOv{touch-action:pan-x pan-y;}
+  #stage .overlay{overscroll-behavior:contain;}
+  #stage .p-set input[type=range]{min-width:0;}
+  #stage #upBtn{position:absolute;width:clamp(50px,9.6cqh,82px);height:clamp(50px,9.6cqh,82px);
+    min-width:0;min-height:0;font-size:max(14px,2.4cqh);top:auto;bottom:calc(125px + var(--safe-bottom,0px));}
+  #stage.compact #upBtn{bottom:calc(118px + var(--safe-bottom,0px));}
+  #stage.landscape #btnPause{bottom:calc(10px + var(--safe-bottom,0px));}
+  #stage.landscape #upBtn{bottom:calc(76px + var(--safe-bottom,0px));}
+  #stage #upBtn small{font-size:max(12px,1.8cqh);}
+  #stage #sealTip{position:absolute;right:calc(72px + var(--safe-right,0px));top:auto;bottom:calc(68px + var(--safe-bottom,0px));font-size:max(11px,1.9cqh);}
+  #startOv.mn-root{overflow:auto;}
+  #startOv .mn-col{left:max(6%,calc(12px + var(--safe-left,0px)));top:max(10%,calc(8px + var(--safe-top,0px)));
+    max-width:calc(100% - 28px - var(--safe-left,0px) - var(--safe-right,0px));padding-bottom:calc(12px + var(--safe-bottom,0px));}
+  #startOv .mn-set{right:calc(12px + var(--safe-right,0px));top:calc(8px + var(--safe-top,0px));min-width:44px;min-height:44px;justify-content:center;}
+  #startOv .mn-side{right:calc(5.5% + var(--safe-right,0px));top:calc(17% + var(--safe-top,0px));}
+  #startOv .mn-it{min-height:44px;}
+  #startOv #saveMenu{line-height:1.45;overflow-wrap:anywhere;}
+  #startOv #saveMenu button{min-height:44px;margin-right:8px;}
+  @container (max-height: 520px){
+    #startOv.mn-root{--u:clamp(9px,min(2.4cqw,3cqh),16px);}
+    #startOv .mn-col{width:min(calc(var(--u)*28), calc(100% - 78px - var(--safe-left,0px) - var(--safe-right,0px)));}
+    #startOv .mn-it .en{display:none;}
+    #stage .set-foot{flex-wrap:wrap;}
+    #stage .set-foot button{flex:1 1 120px;min-height:44px;}
+    #stage :is(#pathOv,#diffOv,#levelOv) .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:8px;}
+    #stage :is(#pathOv,#diffOv,#levelOv) .cards .card{width:100%;max-width:none;height:auto;min-height:108px;padding:10px 8px;overflow-wrap:anywhere;}
+    #stage :is(#pathOv,#diffOv,#levelOv) .cards .badge{width:36px;height:36px;flex-basis:36px;}
+    #stage :is(#pathOv,#diffOv,#levelOv) .cards .c-desc{font-size:12px;}
+    #stage :is(#pathOv,#diffOv,#levelOv) .cards .c-foot{position:static;font-size:11px;}
+  }
 </style>
 <link rel="prefetch" href="./dist/preview3d.js" as="script">
 </head>
@@ -994,6 +1063,16 @@
       <button class="btn mn-opt" id="btnSound" type="button" aria-pressed="true">音效 · 开</button>
       <button class="btn mn-opt" id="btnMotion" type="button" aria-pressed="false">动效 · 完整</button>
     </div>
+    <div id="saveMenu" class="mn-tip" hidden>
+      <div id="saveStatus" role="status" aria-live="polite"></div>
+      <button type="button" class="btn mn-opt" id="btnCloudConnect" hidden>连接 TapTap 账号</button>
+      <button type="button" class="btn mn-opt" id="btnCloudSync" hidden>同步检查点</button>
+      <button type="button" class="btn mn-opt" id="btnImportSave" hidden>复制本机进度</button>
+      <div id="saveConflict" hidden>
+        <button type="button" class="btn mn-opt" id="btnKeepLocal">保留本机</button>
+        <button type="button" class="btn mn-opt" id="btnKeepCloud">保留云端</button>
+      </div>
+    </div>
     <div class="mn-tip">按住拖动走位 · 松手即停 · 飞剑自动斩敌</div>
     <div class="mn-foot"><span id="stageCountIntro"></span> · v0.94.2</div>
   </div>
@@ -1001,6 +1080,17 @@
   <button type="button" class="mn-set" id="btnMenuSet" aria-label="设置">
     <b>设 置</b><span>SETTINGS</span>
   </button>
+</div>
+
+<div id="saveConfirmOv" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="saveConfirmTitle">
+  <div class="panel">
+    <h2 id="saveConfirmTitle">确认开始新一局</h2>
+    <p id="saveConfirmText">当前战役检查点将被替换，通关解锁保留。</p>
+    <div class="set-foot">
+      <button type="button" class="b2" id="btnSaveCancel">取消</button>
+      <button type="button" class="b1" id="btnSaveConfirm">确认</button>
+    </div>
+  </div>
 </div>
 
 <div id="pauseOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="设置">
@@ -1044,16 +1134,20 @@
 <!-- 升级 -->
 <div id="levelOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="强化">
   <div class="panel p-level">
-    <div class="p-tag" id="lvTag">修为突破</div>
-    <div class="h2" id="lvTitle">择一门功法</div>
-    <div class="p-sub" id="lvSub">炼气一层 · 再进一阶</div>
-    <div class="cards" id="cards"></div>
-    <div class="p-btns" id="rerollRow" hidden>
-      <button type="button" class="btn ghost" id="btnReroll">刷新卡组 · 剩 2</button>
+    <div class="lv-head">
+      <div class="p-tag" id="lvTag">修为突破</div>
+      <div class="h2" id="lvTitle">择一门功法</div>
+      <div class="p-sub" id="lvSub">炼气一层 · 再进一阶</div>
     </div>
-    <div class="p-btns" id="batchControls" hidden>
-      <button type="button" class="btn ghost" id="btnBatchUpgrade" aria-pressed="false">连续选择</button>
-      <button type="button" class="btn ghost" id="btnSaveUpgrades">保留次数，返回战斗</button>
+    <div class="cards" id="cards"></div>
+    <div class="lv-actions">
+      <div class="p-btns" id="rerollRow" hidden>
+        <button type="button" class="btn ghost" id="btnReroll">刷新卡组 · 剩 2</button>
+      </div>
+      <div class="p-btns" id="batchControls" hidden>
+        <button type="button" class="btn ghost" id="btnBatchUpgrade" aria-pressed="false">连续选择</button>
+        <button type="button" class="btn ghost" id="btnSaveUpgrades">保留次数，返回战斗</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1738,7 +1832,857 @@ const DIR = {
 const TILE = CFG.TILE, COLS = CFG.COLS, ROWS = CFG.ROWS;
 const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
+/* SAVE_SYSTEM_START */
+const XTZSSave = (() => {
+  const VERSION = 2;
+  const PROFILE_LIMIT = 64 * 1024;
+  const RECORD_LIMIT = PROFILE_LIMIT + 4096;
+
+  function fail(message, code = 'INVALID_SAVE') {
+    throw Object.assign(new Error(message), { code });
+  }
+
+  function object(value) {
+    if (!value || typeof value !== 'object') return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === null || Object.getPrototypeOf(proto) === null;
+  }
+
+  function shape(value, required, optional = []) {
+    return object(value) && required.every(key => Object.prototype.hasOwnProperty.call(value, key)) &&
+      Object.keys(value).every(key => required.includes(key) || optional.includes(key));
+  }
+
+  function integer(value, max = Number.MAX_SAFE_INTEGER) {
+    return Number.isSafeInteger(value) && value >= 0 && value <= max;
+  }
+
+  function id(value) {
+    return typeof value === 'string' && value.length <= 256 && value.trim() === value &&
+      value.length > 0 && !/[\x00-\x1f\x7f]/.test(value);
+  }
+
+  function checkVersion(value) {
+    if (object(value) && Number.isInteger(value.schemaVersion) && value.schemaVersion > VERSION) {
+      fail('Save requires a newer version of the game', 'NEWER_SAVE');
+    }
+  }
+
+  function parse(raw, limit) {
+    if (typeof raw !== 'string' || raw.length > limit) fail('Save exceeds its size limit or is not text');
+    try {
+      return JSON.parse(raw);
+    } catch {
+      fail('Invalid save JSON');
+    }
+  }
+
+  // Canonical JSON sorts object keys and rejects data JSON would silently discard or coerce.
+  function canonical(value, limit) {
+    let nodes = 0;
+    let length = 0;
+    function token(text) {
+      length += text.length;
+      if (length > limit) fail('Save exceeds its size limit');
+      return text;
+    }
+    function visit(item, depth) {
+      if (++nodes > 8192 || depth > 24) fail('Save structure exceeds its limits');
+      if (item === null || typeof item === 'boolean' || Number.isFinite(item) ||
+          (typeof item === 'string' && item.length <= limit)) return token(JSON.stringify(item));
+      if (Array.isArray(item) && item.length <= 512) {
+        token('[');
+        token(']');
+        const items = [];
+        for (let i = 0; i < item.length; i++) {
+          if (i) token(',');
+          items.push(visit(item[i], depth + 1));
+        }
+        return `[${items.join(',')}]`;
+      }
+      if (object(item)) {
+        const keys = Object.keys(item).sort();
+        if (keys.length > 512 || keys.some(key => key.length > 256)) fail('Save object exceeds its limits');
+        token('{');
+        token('}');
+        const fields = keys.map((key, i) => {
+          if (i) token(',');
+          const name = token(JSON.stringify(key));
+          token(':');
+          return `${name}:${visit(item[key], depth + 1)}`;
+        });
+        return `{${fields.join(',')}}`;
+      }
+      fail('Save contains unsupported data');
+    }
+    return visit(value, 0);
+  }
+
+  function checksum(text) {
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return (hash >>> 0).toString(16).padStart(8, '0');
+  }
+
+  function profileBody(profile) {
+    checkVersion(profile);
+    if (!shape(profile, ['schemaVersion', 'gameId', 'revisionId', 'savedAt', 'meta', 'campaign'], ['checksum']) ||
+        profile.schemaVersion !== VERSION || profile.gameId !== 'xtzs' || !id(profile.revisionId) ||
+        !integer(profile.savedAt, 8640000000000000) || !shape(profile.meta, ['cleared']) || !integer(profile.meta.cleared) ||
+        !shape(profile.campaign, ['runId', 'status', 'checkpoint']) || !id(profile.campaign.runId)) fail('Invalid save profile');
+    const { status, checkpoint } = profile.campaign;
+    if (status === 'checkpoint' ? !object(checkpoint) :
+        (status !== 'reset' && status !== 'completed') || checkpoint !== null) fail('Invalid campaign state');
+    const { checksum: ignored, ...body } = profile;
+    return body;
+  }
+
+  function seal(body, limit) {
+    return { ...body, checksum: checksum(canonical(body, limit)) };
+  }
+
+  function encode(profile) {
+    return canonical(seal(profileBody(profile), PROFILE_LIMIT), PROFILE_LIMIT);
+  }
+
+  function decode(raw, validateCheckpoint) {
+    const profile = parse(raw, PROFILE_LIMIT);
+    const body = profileBody(profile);
+    if (seal(body, PROFILE_LIMIT).checksum !== profile.checksum) fail('Profile checksum mismatch');
+    if (body.campaign.status !== 'checkpoint') return profile;
+    if (typeof validateCheckpoint !== 'function') fail('Checkpoint validator is required');
+    const checkpoint = validateCheckpoint(body.campaign.checkpoint);
+    if (!object(checkpoint)) fail('Invalid checkpoint');
+    body.campaign.checkpoint = checkpoint;
+    return JSON.parse(encode(body));
+  }
+
+  let nextId = 0;
+  function newId() {
+    const crypto = globalThis.crypto;
+    if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
+    if (typeof crypto?.getRandomValues === 'function') {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+    return `${Date.now().toString(36)}-${(++nextId).toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function makeProfile({ previous, checkpoint = null, cleared = previous?.meta.cleared ?? 0,
+    status = checkpoint === null ? 'reset' : 'checkpoint', runId, now = Date.now } = {}) {
+    if (previous != null) profileBody(previous);
+    return JSON.parse(encode({
+      schemaVersion: VERSION, gameId: 'xtzs', revisionId: newId(),
+      savedAt: typeof now === 'function' ? now() : now,
+      meta: { cleared },
+      campaign: { runId: runId === undefined ? (status !== 'reset' && previous?.campaign.runId || newId()) : runId,
+        status, checkpoint },
+    }));
+  }
+
+  function createStore({ storage, key, validateCheckpoint }) {
+    if (typeof storage?.getItem !== 'function' || typeof storage?.setItem !== 'function' || !id(key) ||
+        typeof validateCheckpoint !== 'function') throw new TypeError('Expected storage, key, and validateCheckpoint');
+    const headKey = `${key}:head`;
+    const slots = [`${key}:0`, `${key}:1`];
+    const backupKey = `${key}:backup`;
+
+    function validateRecord(record) {
+      if (!shape(record, ['profile', 'base', 'dirty'], ['attemptedAt', 'owner']) || typeof record.dirty !== 'boolean' ||
+          !(record.base === null || (shape(record.base, ['uuid', 'fileId']) && id(record.base.uuid) && id(record.base.fileId))) ||
+          ('attemptedAt' in record && !integer(record.attemptedAt, 8640000000000000)) ||
+          ('owner' in record && !id(record.owner))) fail('Invalid local save record');
+    }
+
+    function inspectRecord(value) {
+      checkVersion(value?.record?.profile);
+      validateRecord(value?.record);
+      if (!shape(value, ['schemaVersion', 'sequence', 'record', 'checksum']) || value.schemaVersion !== VERSION ||
+          !integer(value.sequence) || value.sequence === 0) fail('Invalid local save slot');
+      const { checksum: digest, ...body } = value;
+      if (seal(body, RECORD_LIMIT).checksum !== digest) fail('Local save checksum mismatch');
+      return { sequence: value.sequence, record: { ...value.record,
+        profile: decode(canonical(value.record.profile, PROFILE_LIMIT), validateCheckpoint) } };
+    }
+
+    function read(storageKey, limit, inspect) {
+      const raw = storage.getItem(storageKey);
+      if (raw == null) return { exists: false };
+      try {
+        const value = parse(raw, limit);
+        checkVersion(value);
+        return { exists: true, value: inspect(value) };
+      } catch (error) {
+        if (error?.code === 'NEWER_SAVE') throw error;
+        return { exists: true };
+      }
+    }
+
+    function scan() {
+      const head = read(headKey, RECORD_LIMIT, value => {
+        if (!shape(value, ['schemaVersion', 'slot', 'sequence']) || value.schemaVersion !== VERSION ||
+            !integer(value.slot, 1) || !integer(value.sequence) || value.sequence === 0) fail('Invalid save head');
+        return value;
+      });
+      const candidates = slots.map((slotKey, slot) => ({ ...read(slotKey, RECORD_LIMIT, inspectRecord), slot }));
+      let current = candidates.find(candidate => candidate.value && candidate.slot === head.value?.slot &&
+        candidate.value.sequence === head.value.sequence);
+      if (!current) current = candidates.filter(candidate => candidate.value)
+        .sort((a, b) => b.value.sequence - a.value.sequence)[0];
+      return { current, exists: head.exists || candidates.some(candidate => candidate.exists),
+        sequence: Math.max(head.value?.sequence ?? 0, ...candidates.map(candidate => candidate.value?.sequence ?? 0)) };
+    }
+
+    function write(storageKey, raw) {
+      storage.setItem(storageKey, raw);
+      if (storage.getItem(storageKey) !== raw) fail('Save write could not be verified', 'SAVE_WRITE_FAILED');
+    }
+
+    function snapshot(record, sequence) {
+      validateRecord(record);
+      const profile = decode(encode(record.profile), validateCheckpoint);
+      const body = { schemaVersion: VERSION, sequence, record: { ...record, profile } };
+      return canonical(seal(body, RECORD_LIMIT), RECORD_LIMIT);
+    }
+
+    return {
+      load() {
+        const { current, exists } = scan();
+        if (current) return current.value.record;
+        if (exists) fail('No recoverable local save');
+        return null;
+      },
+      commit(record) {
+        const { current, exists, sequence } = scan();
+        if (!current && exists) fail('No recoverable local save');
+        if (!integer(sequence + 1)) fail('Local save sequence exhausted');
+        const slot = current ? 1 - current.slot : 0;
+        write(slots[slot], snapshot(record, sequence + 1));
+        write(headKey, JSON.stringify({ schemaVersion: VERSION, slot, sequence: sequence + 1 }));
+      },
+      backup(record) {
+        scan();
+        read(backupKey, RECORD_LIMIT, inspectRecord);
+        write(backupKey, snapshot(record, 1));
+      },
+    };
+  }
+
+  return { createStore, encode, decode, makeProfile, newId };
+})();
+
+if (typeof module === 'object' && module.exports) module.exports = XTZSSave;
+const XTZSTapArchive = (() => {
+  const archiveName = 'xtzs_profile_v2';
+  let pathPrefix;
+  let sequence = 0;
+
+  function nonEmptyString(value) {
+    return typeof value === 'string' && value.trim().length > 0;
+  }
+
+  function archiveError(operation, code, message) {
+    return Object.assign(new Error(`${operation}: ${message}`), { operation, code });
+  }
+
+  function sdkError(operation, failure) {
+    const codes = [failure?.errno, failure?.errCode, failure?.code, failure];
+    const code = codes.find(value => Number.isFinite(value) || nonEmptyString(value));
+    const message = failure?.errMsg || failure?.message || (typeof failure === 'string' && failure);
+    return archiveError(operation, code === undefined ? 'SDK_ERROR' : String(code), message || 'TapTap SDK call failed');
+  }
+
+  function createAdapter(tap, { timeoutMs = 15000, isActive = () => true } = {}) {
+    // This guards dispatch only; the host must keep in-flight calls bound to the original account.
+    function canDispatch() {
+      try {
+        return isActive() === true;
+      } catch {
+        return false;
+      }
+    }
+
+    let cloud;
+    let fs;
+    let userDataPath;
+    try {
+      if (!tap || !canDispatch()) return null;
+      cloud = tap.getCloudSaveManager?.();
+      if (!canDispatch()) return null;
+      fs = tap.getFileSystemManager?.();
+      userDataPath = tap?.env?.USER_DATA_PATH;
+      if (!nonEmptyString(userDataPath) ||
+          !['getArchiveList', 'getArchiveData', 'createArchive', 'updateArchive'].every(method => typeof cloud?.[method] === 'function') ||
+          !['readFile', 'writeFile'].every(method => typeof fs?.[method] === 'function')) return null;
+    } catch {
+      return null;
+    }
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
+      throw new RangeError('timeoutMs must be between 1 and 2147483647 milliseconds');
+    }
+
+    function tempPath(kind) {
+      pathPrefix ??= `${archiveName}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      return `${userDataPath.replace(/\/+$/, '')}/${pathPrefix}-${kind}-${++sequence}.json`;
+    }
+
+    function unlink(filePath) {
+      try {
+        if (canDispatch()) fs.unlink?.({ filePath, success() {}, fail() {} });
+      } catch {
+        // Local cleanup must not alter the archive result.
+      }
+    }
+
+    function call(manager, operation, options, onCallback) {
+      return new Promise((resolve, reject) => {
+        if (!canDispatch()) {
+          reject(archiveError(operation, 'INACTIVE', 'TapTap account context is no longer active'));
+          return;
+        }
+        let settled = false;
+        let callbackSeen = false;
+        const timer = setTimeout(() => {
+          settled = true;
+          reject(archiveError(operation, 'TIMEOUT', 'TapTap SDK callback timed out'));
+        }, timeoutMs);
+        function finish(ok, value) {
+          if (callbackSeen) return;
+          callbackSeen = true;
+          // Even after rejection, only a terminal SDK callback proves it is done with the file.
+          onCallback?.(ok, settled);
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (ok) resolve(value);
+          else reject(sdkError(operation, value));
+        }
+        try {
+          manager[operation]({ ...options, success: value => finish(true, value), fail: value => finish(false, value) });
+        } catch (error) {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          reject(sdkError(operation, error));
+        }
+      });
+    }
+
+    async function list() {
+      const response = await call(cloud, 'getArchiveList', {});
+      const saves = response?.saves;
+      if (!Array.isArray(saves) || (response.hasMore != null && response.hasMore !== false)) {
+        throw archiveError('getArchiveList', 'INVALID_RESPONSE', 'Expected a complete saves array');
+      }
+      const entries = [];
+      for (const save of saves) {
+        if (!nonEmptyString(save?.name)) {
+          throw archiveError('getArchiveList', 'INVALID_RESPONSE', 'Missing archive name');
+        }
+        if (save.name !== archiveName) continue;
+        const { uuid, fileId } = save;
+        if (!nonEmptyString(uuid) || !nonEmptyString(fileId)) {
+          throw archiveError('getArchiveList', 'INVALID_RESPONSE', 'Missing archive UUID or file ID');
+        }
+        entries.push({ uuid, fileId });
+      }
+      return entries;
+    }
+
+    async function download(entry) {
+      const { uuid, fileId } = entry ?? {};
+      if (!nonEmptyString(uuid) || !nonEmptyString(fileId)) throw new TypeError('Expected an archive UUID and file ID');
+      const targetFilePath = tempPath('download');
+      const response = await call(cloud, 'getArchiveData', {
+        archiveUUID: uuid, archiveFileId: fileId, targetFilePath
+      }, (ok, late) => {
+        if (!ok || late) unlink(targetFilePath);
+      });
+      const filePath = response?.filePath;
+      if (!nonEmptyString(filePath)) {
+        unlink(targetFilePath);
+        throw archiveError('getArchiveData', 'INVALID_RESPONSE', 'Missing downloaded file path');
+      }
+      const result = await call(fs, 'readFile', { filePath, encoding: 'utf8' }, () => unlink(targetFilePath));
+      if (typeof result?.data !== 'string') {
+        throw archiveError('readFile', 'INVALID_RESPONSE', 'Expected UTF-8 text');
+      }
+      return result.data;
+    }
+
+    async function upload(entryOrNull, raw, summary = archiveName) {
+      const archiveUUID = entryOrNull?.uuid;
+      if (entryOrNull !== null && !nonEmptyString(archiveUUID)) throw new TypeError('Expected null or an archive UUID');
+      if (typeof raw !== 'string' || !nonEmptyString(summary)) throw new TypeError('Expected raw text and a nonempty summary');
+      const archiveFilePath = tempPath('upload');
+      const request = { archiveMetaData: { name: archiveName, summary }, archiveFilePath };
+      if (entryOrNull !== null) request.archiveUUID = archiveUUID;
+      await call(fs, 'writeFile', { filePath: archiveFilePath, data: raw, encoding: 'utf8' }, (ok, late) => {
+        if (!ok || late) unlink(archiveFilePath);
+      });
+      await call(cloud, entryOrNull === null ? 'createArchive' : 'updateArchive', request, () => unlink(archiveFilePath));
+    }
+
+    return { list, download, upload };
+  }
+
+  return { createAdapter };
+})();
+
+if (typeof module === 'object' && module.exports) module.exports = XTZSTapArchive;
+const XTZSSaveSync = (() => {
+  const COOLDOWN = 65_000;
+  const RETRY_DELAYS = [5_000, 15_000, 30_000, 60_000];
+  const ABANDONED = Symbol('abandoned');
+
+  function sameEntry(a, b) {
+    return a === b || (!!a && !!b && a.uuid === b.uuid && a.fileId === b.fileId);
+  }
+
+  function createSync({ adapter, store, getOwner, owner, codec, validateCheckpoint,
+    canApply = () => true, onChange = () => {}, allowRead = true, allowWrite = true,
+    now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
+    // Undefined remote means unknown; null means an authoritative empty list.
+    let state = { status: 'idle', local: null, remote: undefined };
+    let stopped = false;
+    let flight;
+    let queued = false;
+    let timer;
+    let retries = 0;
+    let pending;
+    let conflict;
+    let lastAttempt;
+    let futureAttempt;
+
+    function clearTimer() {
+      if (!timer) return;
+      const { handle } = timer;
+      timer = undefined;
+      cancel(handle);
+    }
+
+    function dispose() {
+      stopped = true;
+      queued = false;
+      pending = conflict = undefined;
+      state = { status: 'disposed', local: null, remote: undefined };
+      clearTimer();
+    }
+
+    function guard() {
+      if (!stopped && owner != null && owner !== '') {
+        try {
+          if (getOwner() === owner) return;
+        } catch {
+          // Without a verified current owner, fail closed.
+        }
+      }
+      dispose();
+      throw ABANDONED;
+    }
+
+    async function call(fn) {
+      guard();
+      try {
+        return await fn();
+      } finally {
+        guard();
+      }
+    }
+
+    function load() {
+      guard();
+      const record = store.load();
+      guard();
+      if (record?.owner !== undefined && record.owner !== owner) {
+        throw Object.assign(new Error('Local save belongs to another owner'), { code: 'OWNER_MISMATCH' });
+      }
+      return record;
+    }
+
+    function persist(method, record) {
+      guard();
+      store[method]({ ...record, owner });
+      guard();
+      return method === 'commit' ? load() : undefined;
+    }
+
+    function getState() {
+      const copy = profile => profile == null ? profile : JSON.parse(JSON.stringify(profile));
+      return { ...state, local: copy(state.local), remote: copy(state.remote) };
+    }
+
+    function report(status, local, remote, details) {
+      guard();
+      state = { status, local: local?.profile ?? null, remote: remote?.profile ?? remote, ...details };
+      try {
+        const notification = onChange(getState());
+        if (notification?.then) void Promise.resolve(notification).catch(() => {});
+      } catch {
+        // UI failures must not turn committed saves into failed sync attempts.
+      }
+    }
+
+    function wake(nextAt, choice, displayed) {
+      guard();
+      clearTimer();
+      const ticket = {};
+      timer = ticket;
+      ticket.handle = schedule(() => {
+        if (timer !== ticket) return;
+        timer = undefined;
+        void start(choice, displayed, false);
+      }, Math.max(0, nextAt - now()));
+    }
+
+    async function readRemote() {
+      const matches = await call(() => adapter.list());
+      guard();
+      if (!Array.isArray(matches) || matches.some(entry =>
+        typeof entry?.uuid !== 'string' || !entry.uuid || typeof entry.fileId !== 'string' || !entry.fileId)) {
+        throw Object.assign(new Error('Invalid archive listing'), { code: 'INVALID_LIST' });
+      }
+      if (matches.length > 1) return { status: 'duplicates' };
+      if (!matches.length) return null;
+      const entry = { ...matches[0] };
+      const raw = await call(() => adapter.download(entry));
+      guard();
+      try {
+        const profile = codec.decode(raw, validateCheckpoint);
+        if (typeof profile?.revisionId !== 'string' || !profile.revisionId) throw new Error('Missing save revision');
+        return { entry, profile, encoded: codec.encode(profile) };
+      } catch (error) {
+        return { status: error?.code === 'NEWER_SAVE' ? 'newer-cloud' : 'unreadable-cloud' };
+      }
+    }
+
+    function attemptStamp(record) {
+      const stamp = Math.max(record?.attemptedAt ?? -Infinity, lastAttempt ?? -Infinity);
+      return Number.isFinite(stamp) ? stamp : undefined;
+    }
+
+    function cooldown(record) {
+      const stamp = attemptStamp(record);
+      if (stamp === undefined) return 0;
+      const time = now();
+      if (futureAttempt?.stamp === stamp) return futureAttempt.nextAt;
+      if (stamp <= time) return stamp + COOLDOWN;
+      // A wall-clock rollback must not cause an immediate upload or an unbounded wait.
+      futureAttempt = { stamp, nextAt: time + COOLDOWN };
+      return futureAttempt.nextAt;
+    }
+
+    function samePayload(local, remote) {
+      const { revisionId, savedAt } = remote.profile;
+      return codec.encode({ ...local.profile, revisionId, savedAt }) === remote.encoded;
+    }
+
+    function sameSnapshot(a, b) {
+      return a === b || (!!a && !!b && sameEntry(a.entry, b.entry) && a.encoded === b.encoded);
+    }
+
+    function showConflict(local, remote) {
+      conflict = { local: codec.encode(local.profile), remote };
+      report('conflict', local, remote);
+    }
+
+    function finish(status, local, remote, details) {
+      conflict = undefined;
+      retries = 0;
+      report(status, local, remote, details);
+    }
+
+    function accept(local, remote, backup) {
+      if (!canApply()) {
+        report('deferred', local, remote);
+        return;
+      }
+      if (backup && local) {
+        persist('backup', local);
+        const latest = load();
+        if (!latest || codec.encode(latest.profile) !== codec.encode(local.profile)) return refresh(latest, remote);
+        local = latest;
+        if (!canApply()) return report('deferred', local, remote);
+      }
+      const base = baseOf(remote);
+      const attemptedAt = attemptStamp(local);
+      const record = { ...local, profile: remote.profile, base, dirty: false,
+        ...(attemptedAt === undefined ? {} : { attemptedAt }) };
+      const accepted = persist('commit', record);
+      if (!accepted || accepted.dirty || !sameEntry(accepted.base, base) ||
+          codec.encode(accepted.profile) !== remote.encoded) return refresh(accepted, remote);
+      finish('synced', accepted, remote);
+    }
+
+    function baseOf(remote) {
+      return remote ? { uuid: remote.entry.uuid, fileId: remote.entry.fileId } : null;
+    }
+
+    function refresh(local, remote) {
+      finish('pending', local, remote);
+    }
+
+    function acknowledge(local, remote, dirty) {
+      const base = baseOf(remote);
+      let record = local;
+      const attemptedAt = attemptStamp(local);
+      if (local.dirty !== dirty || !sameEntry(local.base, base) || local.attemptedAt !== attemptedAt) {
+        record = persist('commit', { ...local, base, dirty, ...(attemptedAt === undefined ? {} : { attemptedAt }) });
+        if (record?.profile.revisionId !== local.profile.revisionId || record.dirty !== dirty ||
+            !sameEntry(record.base, base)) return refresh(record, remote);
+      }
+      if (dirty) {
+        const nextAt = cooldown(record);
+        if (nextAt > now()) {
+          finish('cooldown', record, remote, { nextAt });
+          wake(nextAt);
+        } else {
+          finish('pending', record, remote);
+          queued = true;
+        }
+      } else finish('synced', record, remote);
+    }
+
+    function confirm(local, remote) {
+      if (!local || !remote) return false;
+      const attempt = pending;
+      if (samePayload(local, remote)) {
+        pending = undefined;
+        acknowledge(local, remote, false);
+        return true;
+      }
+      if (attempt && local.dirty && remote.encoded === attempt.encoded &&
+          (!attempt.uuid || remote.entry.uuid === attempt.uuid) && sameEntry(local.base, attempt.base)) {
+        pending = undefined;
+        acknowledge(local, remote, true);
+        return true;
+      }
+      return false;
+    }
+
+    function errorCode(error) {
+      return String(error?.code ?? error?.errCode ?? error?.status ?? '');
+    }
+
+    function retryable(error) {
+      if (error?.retryable === false) return false;
+      const code = errorCode(error);
+      if (code === '400001' || error?.retryable === true) return true;
+      if (error instanceof TypeError || ['AUTH', 'UNAUTHORIZED', 'FORBIDDEN', 'UNSUPPORTED',
+        'INVALID_ARGUMENT', 'TOO_LARGE', 'INVALID_LIST', 'INVALID_RESPONSE', 'INVALID_SAVE',
+        'NEWER_SAVE', 'INACTIVE'].includes(code.toUpperCase())) return false;
+      return !/^4\d+$/.test(code) || ['408', '425', '429'].includes(code);
+    }
+
+    async function upload(local, remote, resolving, context) {
+      if (!allowWrite) {
+        report('read-only', local, remote);
+        return;
+      }
+      const nextAt = cooldown(local);
+      if (nextAt > now()) {
+        report('cooldown', local, remote, { nextAt });
+        wake(nextAt, resolving ? 'local' : undefined, conflict);
+        return;
+      }
+      const encoded = codec.encode(local.profile);
+      if (resolving && remote) {
+        persist('backup', { profile: remote.profile, base: baseOf(remote), dirty: false });
+        const latest = load();
+        if (!latest || codec.encode(latest.profile) !== encoded || !sameEntry(latest.base, local.base) ||
+            latest.attemptedAt !== local.attemptedAt || latest.dirty !== local.dirty) return refresh(latest, remote);
+      }
+      const attemptedAt = now();
+      const record = persist('commit', { ...local, dirty: true, attemptedAt });
+      if (record?.attemptedAt !== attemptedAt || !record.dirty || !sameEntry(record.base, local.base) ||
+          codec.encode(record.profile) !== encoded) return refresh(record, remote);
+      lastAttempt = attemptedAt;
+      futureAttempt = undefined;
+      pending = { encoded, base: record.base, uuid: remote?.entry.uuid };
+      context.stage = 'upload';
+      await call(() => adapter.upload(remote?.entry ?? null, encoded, 'XTZS campaign save'));
+      guard();
+      context.stage = 'read';
+      const confirmed = await readRemote();
+      guard();
+      context.stage = 'local';
+      const latest = load();
+      if (confirmed?.status) {
+        finish(confirmed.status, latest, undefined);
+      } else if (confirmed && confirmed.encoded === encoded &&
+          (!remote || confirmed.entry.uuid === remote.entry.uuid) && confirm(latest, confirmed)) {
+        return;
+      } else {
+        // An SDK success is not proof that the uploaded revision is visible.
+        context.stage = 'read';
+        throw Object.assign(new Error('Upload not confirmed'), { code: 'UNCONFIRMED' });
+      }
+    }
+
+    async function run(choice, displayed, manual) {
+      const context = { stage: 'local' };
+      let local;
+      let remote;
+      try {
+        guard();
+        clearTimer();
+        if (manual) retries = 0;
+        local = load();
+        if (!allowRead) return finish('read-disabled', local, undefined);
+        report('syncing', local, undefined);
+        context.stage = 'read';
+        remote = await readRemote();
+        guard();
+        context.stage = 'local';
+        local = load();
+        if (remote?.status) return finish(remote.status, local, undefined);
+        if (choice && (!local || codec.encode(local.profile) !== displayed.local || !sameSnapshot(remote, displayed.remote))) {
+          // Do not use consent to overwrite a snapshot that was not shown to the player.
+          if (local && (remote || local.base)) return showConflict(local, remote);
+          return finish('stale', local, remote);
+        }
+        if (confirm(local, remote)) return;
+        if (choice === 'cloud') return remote && accept(local, remote, true);
+        if (choice === 'local') {
+          await upload(local, remote, true, context);
+          guard();
+          return;
+        }
+        if (!local) return remote ? accept(local, remote, false) : finish('empty', local, remote);
+        if (remote && !local.dirty) return accept(local, remote, false);
+        if (!sameEntry(local.base, baseOf(remote))) return showConflict(local, remote);
+        if (!local.dirty) return finish('local', local, remote);
+        await upload(local, remote, false, context);
+        guard();
+      } catch (error) {
+        if (error === ABANDONED) return;
+        try {
+          guard();
+          if (context.stage !== 'local') {
+            const failure = context.stage;
+            context.stage = 'local';
+            local = load();
+            const limited = failure === 'upload' && errorCode(error) === '400001';
+            if (limited) {
+              lastAttempt = Math.max(attemptStamp(local) ?? 0, now());
+              if (local) local = persist('commit', { ...local, attemptedAt: lastAttempt });
+              futureAttempt = undefined;
+            }
+            if (retryable(error) && retries < RETRY_DELAYS.length) {
+              const nextAt = Math.max(now() + RETRY_DELAYS[retries++], limited ? cooldown(local) : 0);
+              report(limited ? 'cooldown' : 'retrying', local, undefined, { nextAt, error });
+              wake(nextAt, choice, displayed);
+              return;
+            }
+            return report('error', local, undefined, { error });
+          }
+          report('error', local, undefined, { error });
+        } catch (localError) {
+          if (localError !== ABANDONED) report('error', local, undefined, { error: localError });
+        }
+      }
+    }
+
+    function start(choice, displayed, manual) {
+      if (stopped) return Promise.resolve(getState());
+      if (flight) return flight;
+      flight = Promise.resolve().then(() => run(choice, displayed, manual)).finally(() => {
+        flight = undefined;
+        if (queued && !stopped) {
+          queued = false;
+          void sync();
+        }
+      }).then(getState);
+      return flight;
+    }
+
+    function sync({ manual = false } = {}) {
+      return start(undefined, undefined, manual);
+    }
+
+    function resolve(choice) {
+      if (choice !== 'local' && choice !== 'cloud') throw new TypeError('Expected local or cloud');
+      if (flight) return flight;
+      if (!conflict || (choice === 'cloud' && !conflict.remote)) return Promise.resolve(getState());
+      return start(choice, conflict, true);
+    }
+
+    function changed() {
+      if (flight && !stopped) queued = true;
+      return sync();
+    }
+
+    return { sync, resolve, dispose, getState, changed };
+  }
+
+  return { createSync };
+})();
+
+if (typeof module === 'object' && module.exports) module.exports = XTZSSaveSync;
+const XTZSTapIdentity = (() => {
+  const marker = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,96}$/.test(value);
+
+  function create({ tap, endpoint, fetchImpl = globalThis.fetch, now = Date.now, timeoutMs = 8000 }) {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/taptap/session' ||
+        !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new TypeError('Invalid TapTap identity configuration');
+    let generation = 0, session = null, flight = null;
+
+    function invalidate() {
+      generation++;
+      session = null;
+      flight?.controller.abort();
+      flight = null;
+    }
+
+    function getVerifiedSession() {
+      if (!session || now() >= session.expiresAt) return null;
+      return { accountId:session.accountId, sessionId:session.sessionId };
+    }
+
+    function refresh() {
+      if (flight) return flight.promise;
+      session = null;
+      if (typeof tap?.login !== 'function' || typeof fetchImpl !== 'function') return Promise.resolve(null);
+      const current = ++generation;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      const promise = (async () => {
+        try {
+          const code = await new Promise((resolve, reject) => {
+            controller.signal.addEventListener('abort', () => reject(new Error('Login cancelled')), { once:true });
+            tap.login({ timeout:timeoutMs, success:result => resolve(result?.code), fail:() => reject(new Error('TapTap login failed')) });
+          });
+          if (current !== generation || controller.signal.aborted || typeof code !== 'string' || !code || code.length > 2048) return null;
+          const response = await fetchImpl(url.href, { method:'POST', mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
+            headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ code }), signal:controller.signal });
+          if (!response.ok || current !== generation || controller.signal.aborted) return null;
+          const result = await response.json();
+          if (current !== generation || controller.signal.aborted || !marker(result?.accountId) || !marker(result?.sessionId) ||
+              !Number.isSafeInteger(result.expiresAt) || result.expiresAt <= now() || result.expiresAt > now() + 300_000) return null;
+          session = { accountId:result.accountId, sessionId:result.sessionId, expiresAt:result.expiresAt };
+          return getVerifiedSession();
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(timeout);
+          if (generation === current) flight = null;
+        }
+      })();
+      flight = { promise, controller };
+      return promise;
+    }
+
+    return { refresh, invalidate, getVerifiedSession };
+  }
+
+  return { create };
+})();
+
+if (typeof module === 'object' && module.exports) module.exports = XTZSTapIdentity;
+/* SAVE_SYSTEM_END */
 const embeddedH5 = false; // EMBEDDED_H5_BUILD
+const cloudSaveRelease = null; // TAPTAP_CLOUD_RELEASE
 const pageOptions = new URLSearchParams(embeddedH5 || typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
 let runMode = trialMode === 'sword' ? 'sword' : 'campaign';
@@ -2746,7 +3690,7 @@ function startPrologue(){
   prologueMode = true;
   runMode = 'campaign';
   G.pickWeapon = 'sword';
-  clearCheckpoint();
+  newCampaign();
   startRun(pageOptions.get('seed') || 'prologue');
   const p = G.player;
   /* v0.68：序章是剑修「满级」，14 层道果，四档突破全开 */
@@ -2783,6 +3727,12 @@ function startRun(seed){
 }
 
 const CHECKPOINT_KEY = 'xtzs-campaign-v1';
+const META_KEY = 'xtzs-meta-v1';
+const PROFILE_KEY = 'xtzs-profile-v2';
+let saveContext = null;
+let campaignRunId = null;
+let campaignOwner = null;
+
 function initCardRandom(){
   const random = GameRules.randomStream(G.seed, 'cards');
   for(let i = 0; i < G.cardDraws; i++) random();
@@ -2791,52 +3741,316 @@ function initCardRandom(){
 function checkpointEnabled(){
   return !isSwordTrial() && !window.__dbg && !pageOptions.has('auto') && (!pageOptions.has('trial') || trialMode === 'sword') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
 }
+function validateCheckpoint(data){
+  const record = value => value && typeof value === 'object' && !Array.isArray(value);
+  const positive = value => Number.isFinite(value) && value >= 0;
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  const weapon = id => typeof id === 'string' && Object.hasOwn(WDEF, id);
+  const legacy = data?.version === 1;
+  if(!record(data) || (!legacy && data.version !== 2)) return null;
+  const cycle = count(data.cycle) && data.cycle > 0 ? data.cycle : legacy ? 1 : 0;
+  if(!cycle || !Number.isInteger(data.stage) || data.stage < (legacy || cycle === 1 ? 2 : 1) ||
+    data.stage > (legacy ? 999 : CFG.stageCount) || typeof data.seed !== 'string' || data.seed.length > 128 ||
+    !weapon(data.pickWeapon) || !count(data.cardDraws) || data.cardDraws > 100000 ||
+    !['time','runT','score'].every(key => positive(data[key])) ||
+    !['kills','pendingLevels','revivesUsed'].every(key => count(data[key])) || data.revivesUsed > 1) return null;
+  const p = data.player, m = data.mods;
+  if(!record(p) || !positive(p.hp) || !positive(p.maxHp) || p.hp <= 0 || p.hp > p.maxHp ||
+    !count(p.level) || p.level < 1 || !positive(p.xp) || !positive(p.xpNeed) || p.xpNeed <= 0 ||
+    !record(p.weapons) || !Object.keys(p.weapons).length ||
+    !Object.entries(p.weapons).every(([id, lv]) => weapon(id) && count(lv) && lv > 0 && lv <= MAX_LV) ||
+    !record(p.cds) || !Object.entries(p.cds).every(([id, val]) => weapon(id) && Number.isFinite(val)) ||
+    !record(p.br) || !record(m) || !record(m.schools)) return null;
+  const br = {};
+  for(const [tier, level] of Object.entries({small:5,big:8,full:11,dao:14,final:MAX_LV})){
+    if(!record(p.br[tier])) return null;
+    br[tier] = {};
+    for(const [id, value] of Object.entries(p.br[tier])){
+      if(!weapon(id) || !(p.weapons[id] >= level) || !(tier === 'final' ? value === 1 : tier === 'small'
+        ? BREAK[id]?.small.some(option => option.id === value) : BREAK[id]?.[tier]?.id === value)) return null;
+      br[tier][id] = value;
+    }
+  }
+  const mods = { schools:{} };
+  for(const key of Object.keys(checkpointModDefaults)){
+    if(key === 'schools') continue;
+    if(!Object.hasOwn(m, key) || !Number.isFinite(m[key])) return null;
+    mods[key] = m[key];
+  }
+  for(const [id, mod] of Object.entries(m.schools)){
+    if(!weapon(id) || !record(mod) || !positive(mod.dmg) || !positive(mod.cd)) return null;
+    mods.schools[id] = { dmg:mod.dmg, cd:mod.cd };
+  }
+  if(!record(data.upgradesTaken) || !Array.isArray(data.lastPicks) || data.lastPicks.length > 8) return null;
+  const upgradesTaken = {}, passiveIds = new Set(PASSIVES.map(item => item.id));
+  for(const [id, val] of Object.entries(data.upgradesTaken)){
+    if(!count(val) || (!legacy && !passiveIds.has(id)) || ['__proto__','constructor','prototype'].includes(id)) return null;
+    if(passiveIds.has(id)) upgradesTaken[id] = val;
+  }
+  const cardIds = new Set([...Object.keys(WDEF).flatMap(id => ['up_' + id, 'new_' + id]), ...PASSIVES.map(item => 'p_' + item.id),
+    ...Object.values(BREAK).flatMap(tiers => Object.values(tiers).flat().map(option => 'br_' + option.id))]);
+  if(!data.lastPicks.every(id => typeof id === 'string' && id.length <= 100 && (legacy || cardIds.has(id))) ||
+    (!legacy && (!count(data.rareDraws) || !count(data.rerolls) || typeof data.doubled !== 'boolean' ||
+      !weapon(p.focus) || !Object.hasOwn(DIFF, data.diff)))) return null;
+  const { seed, pickWeapon, cardDraws, time, runT, kills, score, pendingLevels, revivesUsed } = data;
+  const { hp, maxHp, level, xp, xpNeed, weapons, cds } = p;
+  return { version:2, stage:Math.min(data.stage, CFG.stageCount), cycle, seed, pickWeapon, cardDraws,
+    rareDraws:count(data.rareDraws) ? data.rareDraws : 0, rerolls:count(data.rerolls) ? data.rerolls : REROLL_START,
+    time, runT, kills, score, pendingLevels, revivesUsed, doubled:data.doubled === true,
+    diff:typeof data.diff === 'string' && Object.hasOwn(DIFF, data.diff) ? data.diff : 'normal', mods, upgradesTaken,
+    lastPicks:data.lastPicks.filter(id => cardIds.has(id)), player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus:weapon(p.focus) ? p.focus : pickWeapon } };
+}
 function readCheckpoint(){
-  if(!checkpointEnabled()) return null;
+  return checkpointEnabled() && saveOwnerActive(saveContext) ? saveContext?.record?.profile?.campaign.checkpoint || null : null;
+}
+function openSaveContext(key, session){
+  const context = { session, store:null, record:null, error:null, sync:null, state:null };
   try{
-    const data = JSON.parse(localStorage.getItem(CHECKPOINT_KEY));
-    const positive = value => Number.isFinite(value) && value >= 0;
-    if(!data || data.version !== 1 || !Number.isInteger(data.stage) || data.stage < 2 || data.stage > 999 ||
-      typeof data.seed !== 'string' || !Object.hasOwn(WDEF, data.pickWeapon) || !Number.isInteger(data.cardDraws) || data.cardDraws < 0 || data.cardDraws > 100000 ||
-      !data.player || !positive(data.player.hp) || !positive(data.player.maxHp) || data.player.hp <= 0 || data.player.hp > data.player.maxHp ||
-      !data.player.weapons || !Object.entries(data.player.weapons).every(([id, level]) => Object.hasOwn(WDEF,id) && Number.isInteger(level) && level > 0 && level <= MAX_LV) ||
-      !Object.keys(data.player.weapons).length || !data.player.br || !['small','big','full','dao','final'].every(key => data.player.br[key] && typeof data.player.br[key] === 'object') ||
-      !['level','xp','xpNeed'].every(key => positive(data.player[key])) || data.player.level < 1 || data.player.xpNeed <= 0 ||
-      !['time','runT','kills','score','pendingLevels','revivesUsed'].every(key => positive(data[key])) ||
-      !data.mods?.schools || !data.upgradesTaken || !Array.isArray(data.lastPicks)) return null;
-    const numericMap = value => value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every(Number.isFinite);
-    const { schools, ...mods } = data.mods;
-    if(!numericMap(mods) || !Object.keys(checkpointModDefaults).every(key => key === 'schools' || Number.isFinite(mods[key])) ||
-      !Object.entries(schools).every(([id, mod]) => Object.hasOwn(WDEF,id) && mod && positive(mod.dmg) && positive(mod.cd)) ||
-      !numericMap(data.player.cds) || !numericMap(data.upgradesTaken) || !data.lastPicks.every(id => typeof id === 'string')) return null;
-    delete data.stageCarry;
-    /* v0.68：老存档打到 20 关以后的，夹回第 20 关而不是判废 */
-    if(data.stage > CFG.stageCount) data.stage = CFG.stageCount;
-    if(!Number.isSafeInteger(data.rareDraws) || data.rareDraws < 0) data.rareDraws = 0;
-    if(!Number.isInteger(data.cycle) || data.cycle < 1) data.cycle = 1;
-    if(!Number.isSafeInteger(data.rerolls) || data.rerolls < 0) data.rerolls = REROLL_START;
-    return data;
+    context.store = XTZSSave.createStore({ storage:window.localStorage, key, validateCheckpoint });
+    context.record = context.store.load();
+    if(context.record && session && context.record.owner !== session.accountId){
+      context.record = null;
+      throw new Error('Account save ownership mismatch');
+    }
+    if(!session && !context.record){
+      const parseLegacy = name => {
+        const raw = window.localStorage.getItem(name);
+        if(typeof raw !== 'string' || raw.length > 65536) return null;
+        try{ return JSON.parse(raw); }catch(err){ return null; }
+      };
+      const legacy = parseLegacy(CHECKPOINT_KEY);
+      if(legacy?.version > 1) throw Object.assign(new Error('Unsupported legacy version'), { code:'NEWER_SAVE' });
+      const diff = window.localStorage.getItem('xtzs-diff');
+      const checkpoint = legacy?.version === 1 ? validateCheckpoint({ ...legacy, diff }) : null;
+      const legacyCleared = parseLegacy(META_KEY)?.cleared;
+      const cleared = Number.isSafeInteger(legacyCleared) && legacyCleared > 0 ? legacyCleared : 0;
+      if(checkpoint || cleared){
+        const profile = XTZSSave.makeProfile({ checkpoint, cleared });
+        context.record = { profile, base:null, dirty:false };
+        context.store.commit(context.record);
+      }
+    }
+  }catch(err){ context.error = err; }
+  return context;
+}
+let tapIdentity = null;
+let identityRefreshing = false;
+function cloudSession(){
+  if(!embeddedH5 || cloudSaveRelease?.read !== true || !/^[a-z0-9-]{1,32}$/.test(cloudSaveRelease.environment || '') || !window.tap) return null;
+  try{
+    const { accountId, sessionId } = (tapIdentity || cloudSaveRelease).getVerifiedSession() || {};
+    const valid = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,96}$/.test(value);
+    return valid(accountId) && valid(sessionId) ? { accountId, sessionId } : null;
   }catch(err){ return null; }
 }
+function saveOwnerActive(context){
+  if(!context?.session) return true;
+  const current = cloudSession();
+  return current?.accountId === context.session.accountId && current.sessionId === context.session.sessionId;
+}
+function saveMenuSafe(){
+  return G.state === 'menu' && !document.hidden && (!activeOverlay || activeOverlay.id === 'startOv') &&
+    !document.getElementById('startOv').classList.contains('hidden');
+}
+function refreshCloudContext(){
+  if(!checkpointEnabled() || !saveMenuSafe()) return;
+  const session = cloudSession();
+  if(saveContext && saveOwnerActive(saveContext) && (session === null) === (saveContext.session === null)) return;
+  if(saveContext?.uploadTimer != null) clearTimeout(saveContext.uploadTimer);
+  saveContext?.sync?.dispose();
+  if(!session){
+    saveContext = openSaveContext(PROFILE_KEY, null);
+    refreshSaveMenu();
+    return;
+  }
+  const context = openSaveContext(`${PROFILE_KEY}:${cloudSaveRelease.environment}:${session.accountId}`, session);
+  saveContext = context;
+  const active = () => saveContext === context && saveOwnerActive(context);
+  const adapter = XTZSTapArchive.createAdapter(window.tap, { isActive:active });
+  if(adapter && context.store && !context.error && cloudSaveRelease.read === true){
+    context.sync = XTZSSaveSync.createSync({ adapter, store:context.store, owner:session.accountId,
+      getOwner:() => active() ? session.accountId : null, codec:XTZSSave, validateCheckpoint,
+      canApply:saveMenuSafe, allowRead:true, allowWrite:cloudSaveRelease.write === true,
+      onChange(state){
+        if(!active()) return;
+        context.state = state;
+        try{ context.record = context.store.load(); }catch(err){ context.error = err; }
+        if(saveMenuSafe()) refreshSaveMenu();
+      } });
+  }
+  refreshSaveMenu();
+}
+function runSync(context, manual = false){
+  context?.sync?.sync({ manual })?.catch(() => {});
+}
+function checkCloudAtMenu(){
+  if(!saveMenuSafe()) return;
+  refreshCloudContext();
+  refreshSaveMenu();
+  runSync(saveContext);
+}
+async function connectCloudIdentity(){
+  if(!tapIdentity || identityRefreshing || !saveMenuSafe()) return;
+  identityRefreshing = true;
+  refreshSaveMenu();
+  const session = await tapIdentity.refresh();
+  identityRefreshing = false;
+  if(!saveMenuSafe()) return;
+  checkCloudAtMenu();
+  if(!session) banner('无法确认 TapTap 账号 · 可继续使用本机存档');
+}
+let saveConfirmation = null;
+function confirmSaveAction(title, text, action, focusId){
+  const previous = activeOverlay?.id || 'startOv';
+  saveConfirmation = { action, previous, focusId };
+  document.getElementById('saveConfirmTitle').textContent = title;
+  document.getElementById('saveConfirmText').textContent = text;
+  showOverlay('saveConfirmOv', 'btnSaveCancel');
+}
+function finishSaveConfirmation(accepted){
+  if(!saveConfirmation) return;
+  const { action, previous, focusId } = saveConfirmation;
+  saveConfirmation = null;
+  showOverlay(previous, focusId);
+  if(accepted) action();
+  else checkCloudAtMenu();
+}
+function confirmNewCampaign(action, focusId){
+  if(G.state === 'menu') checkCloudAtMenu();
+  const context = saveContext;
+  if(!readCheckpoint()){ action(); return; }
+  confirmSaveAction('确认开始新一局', '当前战役检查点将被清除，通关解锁保留。', () => {
+    if(saveContext === context && saveOwnerActive(context)) action();
+    else checkCloudAtMenu();
+  }, focusId);
+}
+function importDeviceSave(){
+  if(!saveMenuSafe()) return;
+  refreshCloudContext();
+  const context = saveContext;
+  if(!context?.sync || context.record || cloudSaveRelease.write !== true) return;
+  const profile = openSaveContext(PROFILE_KEY, null).record?.profile;
+  if(!profile){ banner('没有可复制的本机进度'); return; }
+  confirmSaveAction('复制本机进度', '将本机进度复制给当前 TapTap 账号。若云端已有不同进度，需要选择保留哪一份。', () => {
+    if(saveContext !== context || !saveOwnerActive(context)) return;
+    try{
+      if(context.store.load()) return;
+      const record = { profile:XTZSSave.makeProfile({ checkpoint:profile.campaign.checkpoint,
+        cleared:profile.meta.cleared, status:profile.campaign.status, runId:profile.campaign.runId }),
+        base:null, dirty:true, owner:context.session.accountId };
+      context.store.commit(record);
+      context.record = record;
+      context.sync.changed();
+      refreshSaveMenu();
+    }catch(err){ banner('本机进度未复制 · 原档保留'); }
+  }, 'btnImportSave');
+}
+function chooseCloudSave(choice){
+  if(!saveMenuSafe()) return;
+  refreshCloudContext();
+  const context = saveContext;
+  if(context?.state?.status !== 'conflict' || (choice === 'local' && cloudSaveRelease.write !== true)) return;
+  const state = context.state;
+  const label = choice === 'local' ? '本机' : '云端';
+  confirmSaveAction(`保留${label}战役`, '未选的有效存档将在本机保留备份。', () => {
+    if(saveContext === context && saveOwnerActive(context) && context.state === state){
+      context.sync.resolve(choice)?.catch(() => {});
+    }else checkCloudAtMenu();
+  }, choice === 'local' ? 'btnKeepLocal' : 'btnKeepCloud');
+}
+function flushSavedProgress(context = saveContext){
+  if(!context?.sync) return;
+  if(context.uploadTimer != null) clearTimeout(context.uploadTimer);
+  context.uploadTimer = null;
+  if(saveOwnerActive(context)) context.sync.changed();
+}
+function persistProgress(status, checkpoint = null, cleared = 0){
+  if(!checkpointEnabled()) return;
+  const context = saveContext;
+  const ownerActive = saveOwnerActive(context);
+  if(!context?.store || context.error || (campaignOwner ? campaignOwner !== context : !ownerActive)){
+    if(status !== 'reset') banner('本机未保存 · 本局可继续');
+    return;
+  }
+  try{
+    const previous = context.record;
+    const normalized = checkpoint && validateCheckpoint(checkpoint);
+    if(checkpoint && !normalized) throw new Error('Invalid checkpoint');
+    campaignRunId ||= XTZSSave.newId();
+    campaignOwner = context;
+    const profile = XTZSSave.makeProfile({ previous:previous?.profile, checkpoint:normalized,
+      cleared:Math.max(previous?.profile.meta.cleared || 0, cleared), status, runId:campaignRunId });
+    const next = { ...previous, profile, base:previous?.base ?? null, dirty:!!context.session };
+    if(context.session) next.owner = context.session.accountId;
+    context.store.commit(next);
+    context.record = next;
+    if(context.sync && status === 'checkpoint' && G.state === 'clear'){
+      if(context.uploadTimer != null) clearTimeout(context.uploadTimer);
+      context.uploadTimer = setTimeout(() => flushSavedProgress(context), 5000);
+    }else flushSavedProgress(context);
+  }catch(err){ banner('本机未保存 · 本局可继续'); }
+}
+function newCampaign(){
+  if(!checkpointEnabled()) return;
+  campaignOwner = saveContext;
+  campaignRunId = XTZSSave.newId();
+  if(saveContext?.record?.profile.campaign.status === 'checkpoint') persistProgress('reset');
+}
+function describeSave(profile){
+  if(!profile) return '无存档';
+  const p = profile.campaign.checkpoint;
+  const techniques = p && Object.entries(p.player.weapons).map(([id, level]) => `${WDEF[id].name} ${level}层`).join(' / ');
+  const progress = p ? `${p.cycle} 周目 · 第 ${p.stage} 关 · 等级 ${p.player.level} · ${techniques} · ${Math.floor(p.score)} 分 · ${Math.floor(p.runT / 60)} 分钟`
+    : profile.campaign.status === 'completed' ? '本局已通关' : '无可续战役';
+  return `${progress} · 记录时间（仅供参考）：${new Date(profile.savedAt).toLocaleString()}`;
+}
+function refreshSaveMenu(){
+  const context = saveContext;
+  const active = saveOwnerActive(context);
+  const state = active ? context?.state : null;
+  const inTrial = !checkpointEnabled();
+  document.getElementById('btnContinueRun').hidden = !readCheckpoint();
+  renumberMenu();
+  syncEndlessLock();
+  const conflict = state?.status === 'conflict';
+  const cloud = !!context?.sync && active && !inTrial;
+  const messages = { syncing:'正在检查或同步云存档…', synced:'云端已确认 · 仅恢复最近关卡检查点',
+    pending:'已保存到本机 · 等待云同步', retrying:'云同步暂未完成 · 将重试',
+    cooldown:'已保存到本机 · 等待上传间隔', deferred:'云端有更新 · 返回主菜单后恢复',
+    error:'云同步失败 · 不覆盖本机进度', 'newer-cloud':'云档来自较新版本 · 请更新游戏',
+    'unreadable-cloud':'云档无法安全读取 · 不会覆盖', duplicates:'发现重复云档 · 已停止自动同步',
+    'read-only':'云端只读 · 本机进度未上传', stale:'云档已变化 · 请重新检查', empty:'暂无云存档' };
+  const text = !active ? 'TapTap 账号已变化 · 回到主页后切换存档' : context?.error
+    ? (context.error.code === 'NEWER_SAVE' ? '存档来自较新版本 · 请更新游戏' : '本机存档不可用 · 原档未覆盖')
+    : conflict ? `存档冲突｜本机：${describeSave(state.local)}｜云端：${describeSave(state.remote)}`
+    : cloud ? (messages[state?.status] || '云存档只同步最近关卡检查点')
+    : tapIdentity ? (identityRefreshing ? '正在确认 TapTap 账号…' : '设备本机存档 · 可连接 TapTap 账号')
+    : embeddedH5 && window.tap ? '设备本机存档 · 云同步暂未启用' : '';
+  document.getElementById('saveMenu').hidden = inTrial || !text;
+  const status = document.getElementById('saveStatus');
+  if(status.textContent !== text) status.textContent = text;
+  document.getElementById('btnCloudConnect').hidden = !tapIdentity || !!cloudSession() || identityRefreshing;
+  document.getElementById('btnCloudSync').hidden = !cloud;
+  document.getElementById('btnImportSave').hidden = !cloud || !!context?.record || cloudSaveRelease.write !== true;
+  document.getElementById('saveConflict').hidden = !cloud || !conflict;
+  document.getElementById('btnKeepLocal').hidden = cloudSaveRelease?.write !== true;
+  document.getElementById('btnKeepCloud').hidden = !state?.remote;
+}
 function saveCheckpoint(stage){
-  if(stage > CFG.stageCount || !checkpointEnabled()) return;
+  if(stage > CFG.stageCount || !checkpointEnabled() || G.prologue) return;
   const { seed, pickWeapon, cardDraws, rareDraws, rerolls, time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks } = G;
   const { hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } = G.player;
-  try{
-    localStorage.setItem(CHECKPOINT_KEY, JSON.stringify({ version:1, stage, cycle: G.cycle || 1, seed, pickWeapon:pickWeapon || 'sword', cardDraws, rareDraws, rerolls,
-      time, runT, kills, score, pendingLevels, revivesUsed, doubled, mods, upgradesTaken, lastPicks,
-      player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } }));
-  }catch(err){ banner('浏览器无法保存进度 · 本局可继续'); }
-}
-function clearCheckpoint(){
-  if(!checkpointEnabled()) return;
-  try{ localStorage.removeItem(CHECKPOINT_KEY); }catch(err){}
+  persistProgress('checkpoint', { version:2, stage, cycle:G.cycle || 1, seed, pickWeapon:pickWeapon || 'sword', cardDraws, rareDraws, rerolls,
+    time, runT, kills, score, pendingLevels, revivesUsed, doubled, diff:G.diff || 'normal', mods, upgradesTaken, lastPicks,
+    player:{ hp, maxHp, level, xp, xpNeed, weapons, cds, br, focus } });
 }
 function resumeCheckpoint(){
-  if(G.state !== 'menu') return;
+  if(!saveMenuSafe()) return;
   const saved = readCheckpoint();
-  if(!saved){ document.getElementById('btnContinueRun').hidden = true; return;  renumberMenu(); return; }
-  const { player, version, ...run } = saved;
+  if(!saved){ refreshSaveMenu(); return; }
+  const { player, version, ...run } = JSON.parse(JSON.stringify(saved));
+  campaignRunId = saveContext.record.profile.campaign.runId;
+  campaignOwner = saveContext;
   Object.assign(G, run);
   G.lifestealWin = null;
   initCardRandom();
@@ -3044,7 +4258,8 @@ addEventListener('keydown', function(e){
     }
   }
   if(e.key === 'Escape' && !e.repeat){
-    if(G.state === 'playing') pauseRun();
+    if(saveConfirmation) finishSaveConfirmation(false);
+    else if(G.state === 'playing') pauseRun();
     else if(G.state === 'manualPause') resumeRun();
   }
   if(e.repeat && e.target.tagName === 'BUTTON' && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
@@ -3065,17 +4280,16 @@ cv.addEventListener('pointerdown', function(e){
   if(G.state === 'story'){ storyAdvance(); return; }
   if(G.state !== 'playing' || joy.on) return;
   joy.on = true; joy.id = e.pointerId;
-  joy.cx = e.clientX; joy.cy = e.clientY;
-  /* 竖屏旋转模式下把屏幕坐标换算回舞台坐标，摇杆才会画在手指下面 */
-  joy.ox = rotMode ? e.clientY : e.clientX;
-  joy.oy = rotMode ? (vh - e.clientX) : e.clientY;
+  const point = stagePoint(e.clientX, e.clientY);
+  joy.ox = point.x;
+  joy.oy = point.y;
   joy.dx = 0; joy.dy = 0;
   try{ cv.setPointerCapture(e.pointerId); }catch(err){}
 });
 cv.addEventListener('pointermove', function(e){
   if(!joy.on || e.pointerId !== joy.id) return;
-  let dx = e.clientX - joy.cx, dy = e.clientY - joy.cy;
-  if(rotMode){ const t = dx; dx = dy; dy = -t; }   // 舞台转了 90°，位移同步转
+  const point = stagePoint(e.clientX, e.clientY);
+  let dx = point.x - joy.ox, dy = point.y - joy.oy;
   const d = Math.hypot(dx, dy), max = CFG.joyMax;
   if(d > max){ dx = dx / d * max; dy = dy / d * max; }
   joy.dx = dx / max; joy.dy = dy / max;
@@ -6340,8 +7554,8 @@ function drawComboBadge(){
   const fade = Math.min(1, G.comboT / 0.7);
   const tier = G.combo >= 50 ? 3 : G.combo >= 25 ? 2 : G.combo >= 10 ? 1 : 0;
   const col = ['#E8C46A', '#FFD98A', '#FFB15A', '#FF7A5E'][tier];
-  const R = 22 + Math.min(6, G.combo * 0.09);
-  const cx = 22 + R, cy = vh * 0.23 + R + 4;
+  const R = (22 + Math.min(6, G.combo * 0.09)) * Math.min(1, HUD.s);
+  const cx = HUD.comboX, cy = HUD.comboTop + R + 8;
   ctx.save();
   ctx.globalAlpha = fade;
   ctx.textBaseline = 'middle';
@@ -6405,7 +7619,9 @@ function drawStatBar(){
   const small = vw < 520;
   const c = Math.min(1, HUD.s || 1);
   const fs = (small ? 10 : 11) * c, padX = (small ? 6 : 11) * c, gap = (small ? 8 : 16) * c, h = (small ? 12 : 14) * c;
-  const maxW = vw - (small ? 28 : 60);
+  const { l, r, b } = HUD.insets;
+  const safeWidth = vw - l - r;
+  const maxW = Math.max(40, safeWidth - 156);
   ctx.save();
   ctx.font = '500 ' + fs + 'px "AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif';
   ctx.textBaseline = 'middle';
@@ -6425,11 +7641,10 @@ function drawStatBar(){
   if(rows.length > 2){ rows.length = 2; }
 
   const rowH = h + 4, blockH = rows.length * rowH + 5;
-  /* v0.52：进度条上移后底部空出来了，状态栏回到底边常驻；竖屏仍抬到暂停键上方 */
-  const baseY = small ? vh - 150 : vh - 10;
+  const baseY = vh - b - 10;
   const topY = baseY - blockH + 8 + h / 2;
-  const boxW = Math.max(Math.max(...rows.map(r => r.w)) + 14, Math.min(vw * 0.34, 560));
-  const x0 = (vw - boxW) / 2;
+  const boxW = Math.max(Math.max(...rows.map(r => r.w)) + 14, Math.min(safeWidth * 0.34, 560));
+  const x0 = l + Math.max(0, (safeWidth - boxW) / 2);
   /* 底板 */
   STAT_TOP = baseY - blockH + 3;
   ctx.fillStyle = 'rgba(7,11,15,.58)';
@@ -6538,10 +7753,14 @@ function drawSkillBar(){
   if(!p.weapons) return;
   const small = vw < 520;
   const c = Math.min(1, HUD.s || 1);
-  const S = (small ? 36 : 50) * c, GAP = (small ? 12 : 18) * c;
+  const { l, r, b } = HUD.insets;
+  const safeWidth = vw - l - r;
+  const gapUnits = small ? 12 : 18, sizeUnits = small ? 36 : 50;
+  const fit = Math.min(c, Math.max(40, safeWidth - 132) / (sizeUnits * 5 + gapUnits * 4));
+  const S = sizeUnits * fit, GAP = gapUnits * fit;
   const totalW = S * 5 + GAP * 4;
-  const x0 = (vw - totalW) / 2;
-  const bottomY = (STAT_TOP || (vh - 46)) - 14;
+  const x0 = l + (safeWidth - totalW) / 2;
+  const bottomY = (STAT_TOP || (vh - b - 46)) - 14;
   const topY = bottomY - S;
   ctx.save();
   for(let i = 0; i < 5; i++){
@@ -6618,22 +7837,27 @@ function drawDpsPanel(){
   }
   if(!rows.length) return;
   const maxV = Math.max(1, G.dps.peak || 1);
-  /* v0.45：扁屏或窄屏都收一档，保证五门全开时也不会顶到 50% 处的升级钮 */
+  const { right, top, bottom, width:BW } = HUD.dps;
   const narrow = vw < 520 || vh < 560;
-  const BW = narrow ? 108 : 150, BH = narrow ? 12 : 15, GAP = narrow ? 4 : 8;
-  const x0 = vw - 18 - BW, y0 = vh * 0.23;
+  const GAP = narrow ? 3 : 6;
+  const y0 = top + 18, x0 = right - BW;
+  const BH = Math.min(narrow ? 14 : 17, Math.floor((bottom - y0 - (rows.length - 1) * GAP) / rows.length));
+  if(BH < 11){
+    if(bottom - top < 14) return;
+    ctx.save();
+    ctx.font = '700 11px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#F6E3A8';
+    ctx.fillText('DPS ' + Math.round(rows.reduce((total, row) => total + row.v, 0)) + '/s', right, top, BW);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.textBaseline = 'middle';
-  /* 标题贴条右端，合计贴数值列 */
-  ctx.font = '400 11px "AR PL UKai CN","Kaiti SC",serif';
+  const total = rows.reduce((sum, row) => sum + row.v, 0);
+  ctx.font = '400 11px sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillStyle = 'rgba(196,170,110,.75)';
-  ctx.fillText('功 法 D P S', x0 + BW, y0 - 14);
-  let total = 0;
-  for(const r of rows) total += r.v;
-  ctx.font = '400 11px Georgia,"Noto Serif CJK SC",serif';
   ctx.fillStyle = 'rgba(232,196,106,.85)';
-  ctx.fillText('合计 ' + Math.round(total) + '/s', x0 - 14, y0 - 14);
+  ctx.fillText('DPS ' + Math.round(total) + '/s', right, top + 7, BW);
   for(let i = 0; i < rows.length; i++){
     const r = rows[i], y = y0 + i * (BH + GAP);
     const ratio = Math.min(1, r.v / maxV);
@@ -6664,17 +7888,16 @@ function drawDpsPanel(){
     ctx.textAlign = 'left';
     const nm = (WDEF[r.k] && WDEF[r.k].name) || r.k;
     ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
-    ctx.strokeText(nm, x0 + (narrow ? 6 : 8), y + BH / 2 + 0.5);
+    const labelY = y + BH / 2 + 0.5, labelWidth = BW * .48 - 8;
+    ctx.strokeText(nm, x0 + 6, labelY, labelWidth);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(nm, x0 + 8, y + BH / 2 + 0.5);
-    /* 数值在条左侧，右对齐成一列 */
+    ctx.fillText(nm, x0 + 6, labelY, labelWidth);
     ctx.font = '400 ' + (narrow ? 11 : 13) + 'px Georgia,"Noto Serif CJK SC",serif';
     ctx.textAlign = 'right';
     const txt = Math.round(r.v).toLocaleString() + '/s';
     ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
-    ctx.strokeText(txt, x0 - 14, y + BH / 2 + 0.5);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(txt, x0 - 14, y + BH / 2 + 0.5);
+    ctx.strokeText(txt, right - 6, labelY, labelWidth);
+    ctx.fillText(txt, right - 6, labelY, labelWidth);
   }
   ctx.restore();
 }
@@ -7438,7 +8661,7 @@ function pickPath(key){
   if(G.state !== 'pick') return;
   prologueMode = false;
   G.pickWeapon = key;
-  clearCheckpoint();
+  newCampaign();
   startRun(pageOptions.get('seed'));
 }
 
@@ -7487,6 +8710,7 @@ function nextStage(){
   if(G.stage >= CFG.stageCount){ win(); return; }
   G.stage++;
   startStage();
+  if(saveContext?.uploadTimer != null) flushSavedProgress();
 }
 
 function combatReportText(){
@@ -7897,7 +9121,6 @@ function die(source){
 }
 
 function win(){
-  clearCheckpoint();
   G.state = 'win';
   Bgm.play('ending');
   const cyc = Math.max(1, G.cycle || 1);
@@ -7924,23 +9147,14 @@ function enterNextCycle(){
   G.revivesUsed = 0; G.doubled = false;
   hideOverlay('winOv');
   startStage();
+  saveCheckpoint(1);
 }
 
-/* v0.70：本地元进度——通关周目数，用来解锁无尽试炼 */
-const META_KEY = 'xtzs-meta-v1';
-let META_CACHE = null;
 function readMeta(){
-  if(META_CACHE) return META_CACHE;
-  try{ const m = JSON.parse(localStorage.getItem(META_KEY)); META_CACHE = m && typeof m === 'object' ? m : {}; }
-  catch(err){ META_CACHE = {}; }
-  return META_CACHE;
+  return saveOwnerActive(saveContext) ? saveContext?.record?.profile?.meta || {} : {};
 }
 function markCleared(cycle){
-  const m = readMeta();
-  try{
-    m.cleared = Math.max(m.cleared || 0, cycle);
-    localStorage.setItem(META_KEY, JSON.stringify(m));
-  }catch(err){}
+  persistProgress('completed', null, cycle);
   syncEndlessLock();
 }
 function endlessUnlocked(){
@@ -7980,43 +9194,53 @@ function safeInsets(){
 
 function layoutHud(){
   if(!hudEl('hudRoot')) return;
-  let s = Math.min(vw / 1280, vh / 720);
-  s = Math.max(0.7, Math.min(1.25, s));
+  const native = safeInsets();
+  // CSS safe-area does not include the TapTap host menu.
+  if(embeddedH5 && window.tap) native.t += 48;
+  const ins = rotMode === 1 ? { l:native.t, r:native.b, t:native.r, b:native.l } :
+    rotMode === -1 ? { l:native.b, r:native.t, t:native.l, b:native.r } : native;
+  ins.l = Math.min(ins.l, vw / 4); ins.r = Math.min(ins.r, vw / 4);
+  ins.t = Math.min(ins.t, vh / 4); ins.b = Math.min(ins.b, vh / 4);
+  HUD.insets = ins;
+  const width = vw - ins.l - ins.r, height = vh - ins.t - ins.b;
+  const s = Math.min(1.25, width / 390, height / 245, Math.max(.76, Math.min(width / 1280, height / 720)));
   HUD.s = s;
-  // 刘海/圆角屏：整体让进安全区（转屏时不处理）
-  const nativeInsets = safeInsets();
-  const ins = rotMode ? { l:nativeInsets.t, r:nativeInsets.b, t:nativeInsets.r, b:nativeInsets.l } : nativeInsets;
-  const stageStyle = document.getElementById('stage').style;
-  if(stageStyle.setProperty){
-    stageStyle.setProperty('--safe-right', ins.r + 'px');
-    stageStyle.setProperty('--safe-bottom', ins.b + 'px');
+  const st = document.getElementById('stage');
+  for(const [side, inset] of Object.entries({left:ins.l,right:ins.r,top:ins.t,bottom:ins.b})){
+    st.style.setProperty?.('--safe-' + side, inset + 'px');
   }
+  st.classList.toggle('compact', height <= 520);
+  st.classList.toggle('taptap-host', !!(embeddedH5 && window.tap));
   hudEl('hudRoot').setAttribute('transform', 'translate(' + ins.l + ',' + ins.t + ') scale(' + s + ')');
-  const W = (vw - ins.l - ins.r) / s, H = (vh - ins.t - ins.b) / s;
+  const V = width / s;
+  const topMargin = V < 760 ? 12 : 24;
+  const hpScale = V < 760 ? 1 : 1.12;
+  hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},10) scale(${hpScale})`);
+  const scoreX = V - topMargin - 160;
+  hudEl('scoreG').setAttribute('transform', `translate(${scoreX},10)`);
+  hudEl('clockG').setAttribute('transform', `translate(${scoreX},72)`);
 
-  // 左上铭板：窄屏（竖屏）缩一档，避免与右上积分板挤在一起
-  const hpScale = W >= 600 ? 1.12 : 1.4;
-  hudEl('hpPlate').setAttribute('transform', 'translate(26,16) scale(' + hpScale + ')');
-
-  // 积分面板钉右上
-  const scoreX = W - 24 - 160;
-  hudEl('scoreG').setAttribute('transform', 'translate(' + scoreX + ',18)');
-  hudEl('clockG').setAttribute('transform', 'translate(' + scoreX + ',109)');
-
-  /* v0.51 顶部整合：横屏把长老血条 / 进度条集中到屏幕上方，
-     状态栏 canvas 紧跟在其下方；竖屏空间不够，仍走底部老排布 */
-  const wideTop = vw >= 520;
-  const bs = wideTop ? 1 : 0.7;
+  const lane = V - 2 * (topMargin + 194);
+  const stacked = lane < 280;
+  const barWidth = Math.min(500, stacked ? V - 2 * topMargin : lane);
+  const bs = barWidth / 500;
   HUD.bossScale = bs;
   HUD.bossW = 500;
-  hudEl('bossWrap').setAttribute('transform', 'translate(' + ((W - 500 * bs) / 2) + ',' + (wideTop ? 42 : 172) + ') scale(' + bs + ')');
-  hudEl('bossName').setAttribute('x', 250);
-  hudEl('bossCast').setAttribute('x', 250);
+  hudEl('bossWrap').setAttribute('transform', `translate(${(V - barWidth) / 2},${stacked ? 155 : 42}) scale(${bs})`);
 
-  // 关卡进度：横屏挪到顶部（血条同一带），竖屏留底部
-  const pw = Math.max(200, Math.min(400, W * 0.46));
+  // SVG and canvas HUD share the same top-edge reservations, in stage CSS pixels.
+  const sharedTop = stacked ? 155 + 68 * bs : 0;
+  HUD.comboX = ins.l + (topMargin + 70 * hpScale) * s;
+  HUD.comboTop = ins.t + Math.max(10 + 114 * hpScale, sharedTop) * s + 10;
+  HUD.dps = {
+    right:ins.l + (V - topMargin) * s,
+    top:ins.t + Math.max(76, sharedTop) * s + 10,
+    bottom:vh - ins.b - (rotMode ? (vh - ins.t - ins.b <= 520 ? 118 : 125) : 76) - Math.min(82, Math.max(50, vh * .096)) - 4,
+    width:Math.min(150, 160 * s),
+  };
+  const pw = Math.min(400, barWidth);
   HUD.distW = pw;
-  hudEl('distG').setAttribute('transform', 'translate(' + ((W - pw) / 2) + ',' + (wideTop ? 52 : H - 36) + ')');
+  hudEl('distG').setAttribute('transform', `translate(${(V - pw) / 2},${stacked ? 153 : 52})`);
   hudEl('distTrack').setAttribute('width', pw);
   hudEl('distLabel').setAttribute('x', pw / 2);
 
@@ -8206,49 +9430,67 @@ function shadeHex(hex, k){
 }
 
 /* ================= 渲染 ================= */
-let rotMode = false;               // 竖着拿手机时：整个舞台转 90°，按横屏渲染
-let rotUser = false;               // 默认不转（手机横过来浏览器自己就是横屏）；右下角 ⟳ 手动切换
+let rotMode = 0;
+let portraitDirection = 1;
+let stageLeft = 0, stageTop = 0;
+function viewportRect(){
+  const visual = window.visualViewport;
+  const useVisual = visual?.width > 0 && visual.height > 0 && Math.abs((visual.scale || 1) - 1) < .01;
+  return { width:Math.floor(useVisual ? Math.min(window.innerWidth, visual.width) : window.innerWidth),
+    height:Math.floor(useVisual ? Math.min(window.innerHeight, visual.height) : window.innerHeight),
+    left:useVisual ? visual.offsetLeft || 0 : 0, top:useVisual ? visual.offsetTop || 0 : 0 };
+}
+function stagePoint(clientX, clientY){
+  const rect = cv.getBoundingClientRect?.() || { left:stageLeft, top:stageTop, right:stageLeft + vh, bottom:stageTop + vw };
+  if(rotMode === 1) return { x:clientY - rect.top, y:rect.right - clientX };
+  if(rotMode === -1) return { x:rect.bottom - clientY, y:clientX - rect.left };
+  return { x:clientX - rect.left, y:clientY - rect.top };
+}
 function resize(){
+  const rect = viewportRect();
+  if(!(rect.width > 0 && rect.height > 0)) return;
   const st = document.getElementById('stage');
-  rotMode = window.innerHeight > window.innerWidth * 1.02; /* v0.94.2：只有横屏一套，竖持时舞台整体转 90°，始终按横屏呈现 */
-  if(st && st.classList){
-    if(rotMode){
-      st.classList.add('rot');
-      st.style.width = window.innerHeight + 'px';
-      st.style.height = window.innerWidth + 'px';
-    } else {
-      st.classList.remove('rot');
-      st.style.width = '100%';
-      st.style.height = '100%';
-    }
+  const rotation = rect.height > rect.width * 1.02 ? portraitDirection : 0;
+  const width = rotation ? rect.height : rect.width, height = rotation ? rect.width : rect.height;
+  const geometryChanged = width !== vw || height !== vh || rotation !== rotMode || rect.left !== stageLeft || rect.top !== stageTop;
+  if(geometryChanged && joy.on) endJoy();
+  rotMode = rotation;
+  vw = width; vh = height;
+  stageLeft = rect.left; stageTop = rect.top;
+  st.classList.toggle('rot', rotation === 1);
+  st.classList.toggle('rot-ccw', rotation === -1);
+  st.style.left = stageLeft + 'px'; st.style.top = stageTop + 'px';
+  st.style.width = vw + 'px'; st.style.height = vh + 'px';
+  document.getElementById('rotFlip').style.display = rotation ? '' : 'none';
+  st.classList.toggle('landscape', !rotation);
+  dpr = Math.min(window.devicePixelRatio || 1, lowGraphics ? 1 : 2, Math.sqrt(8294400 / (vw * vh)));
+  const nw = Math.max(1, Math.floor(vw * dpr)), nh = Math.max(1, Math.floor(vh * dpr));
+  for(const [canvas, context] of [[cv,ctx],[joyCv,joyCtx]]){
+    if(canvas.width !== nw) canvas.width = nw;
+    if(canvas.height !== nh) canvas.height = nh;
+    canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
+    context.setTransform(nw / vw, 0, 0, nh / vh, 0, 0);
   }
-  dpr = Math.min(window.devicePixelRatio || 1, lowGraphics ? 1 : 2);
-  vw = rotMode ? window.innerHeight : window.innerWidth;
-  vh = rotMode ? window.innerWidth : window.innerHeight;
-  const nw = Math.floor(vw * dpr), nh = Math.floor(vh * dpr);
-  if(cv.width === nw && cv.height === nh && joyCv.width === nw && joyCv.height === nh){ layoutHud(); return; }
-  cv.width = nw; cv.height = nh;
-  cv.style.width = vw + 'px'; cv.style.height = vh + 'px';
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  joyCv.width = Math.floor(vw * dpr); joyCv.height = Math.floor(vh * dpr);
-  joyCv.style.width = vw + 'px'; joyCv.style.height = vh + 'px';
-  joyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if(st && st.classList && st.classList.toggle) st.classList.toggle('compact', vh <= 520);
-  scale = Math.max(vh / 820, vw / 1040);
-  if(scale < 0.5) scale = 0.5;
+  // Match the original 16:9 view; extra width expands the world rather than zooming in.
+  scale = Math.min(vh / 585, vw / 880);
+  if(geometryChanged && G.player){
+    G.cam.x = clampCam(G.player.x - vw / scale * CAM_FRAC, W - vw / scale, 0);
+    G.cam.y = clampCam(G.player.y - vh / (2 * scale), H - vh / scale, 0);
+  }
   layoutHud();
 }
-let rzTimer = 0;
-addEventListener('resize', function(){ clearTimeout(rzTimer); rzTimer = setTimeout(resize, 130); });
-addEventListener('orientationchange', function(){ clearTimeout(rzTimer); rzTimer = setTimeout(resize, 160); });
+let rzTimer;
+function queueResize(){ clearTimeout(rzTimer); rzTimer = setTimeout(resize, 40); }
+addEventListener('resize', queueResize);
+addEventListener('orientationchange', queueResize);
+window.visualViewport?.addEventListener?.('resize', queueResize);
+window.visualViewport?.addEventListener?.('scroll', queueResize);
 
-/* 有些内置浏览器转屏既不派发 resize 也不派发 orientationchange，兜底轮询 */
-let lastW = 0, lastH = 0;
+let lastViewport = '';
 setInterval(function(){
-  if(window.innerWidth !== lastW || window.innerHeight !== lastH){
-    lastW = window.innerWidth; lastH = window.innerHeight;
-    resize();
-  }
+  const r = viewportRect();
+  const next = [r.width,r.height,r.left,r.top,window.devicePixelRatio].join(',');
+  if(next !== lastViewport){ lastViewport = next; resize(); }
 }, 800);
 
 /* 全屏只是顺手试试，拿不到也完全不影响玩 */
@@ -10462,11 +11704,8 @@ function backToMainMenu(){
   runMode = 'campaign';
   G.swordTrial = null;
   try{ Bgm.play('main_menu'); }catch(e){}
-  const bc = document.getElementById('btnContinueRun');
-  if(bc){ try{ bc.hidden = !readCheckpoint(); }catch(e){} }
-  if(typeof renumberMenu === 'function') renumberMenu();
-  if(typeof syncEndlessLock === 'function') syncEndlessLock();
   showOverlay('startOv', 'btnSwordTrial');
+  checkCloudAtMenu();
 }
 document.getElementById('btnPauseHome').addEventListener('click', backToMainMenu);
 function openMenuSettings(){
@@ -10517,10 +11756,10 @@ document.getElementById('volSfx').addEventListener('input', function(){
 });
 syncVolUI();
 document.getElementById('btnResume').addEventListener('click', resumeRun);
-document.getElementById('btnPauseRestart').addEventListener('click', openPathPick);
+document.getElementById('btnPauseRestart').addEventListener('click', () => confirmNewCampaign(openPathPick, 'btnPauseRestart'));
 function rotateStage(){
   resetInput();
-  rotUser = !rotMode;
+  portraitDirection *= -1;
   resize();
 }
 function syncGraphicsButton(){
@@ -10543,11 +11782,22 @@ function chooseStartMode(mode){
   openPathPick();
 }
 document.getElementById('btnStart').addEventListener('click', function(){
-  /* v0.67：战役开场先走序章——剑修大成屠千军，再被六长老废去武功 */
-  if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
-  /* v0.93：先选难度，再进序章 */
-  openDiffPick();
+  confirmNewCampaign(() => {
+    if('ontouchstart' in window || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)) goFullscreen();
+    openDiffPick();
+  }, 'btnStart');
 });
+document.getElementById('btnSaveConfirm').addEventListener('click', () => finishSaveConfirmation(true));
+document.getElementById('btnSaveCancel').addEventListener('click', () => finishSaveConfirmation(false));
+document.getElementById('btnCloudConnect').addEventListener('click', connectCloudIdentity);
+document.getElementById('btnCloudSync').addEventListener('click', () => {
+  if(!saveMenuSafe()) return;
+  refreshCloudContext();
+  runSync(saveContext, true);
+});
+document.getElementById('btnImportSave').addEventListener('click', importDeviceSave);
+document.getElementById('btnKeepLocal').addEventListener('click', () => chooseCloudSave('local'));
+document.getElementById('btnKeepCloud').addEventListener('click', () => chooseCloudSave('cloud'));
 const swordTrialButton = document.getElementById('btnSwordTrial');
 swordTrialButton.hidden = preview3dRequested;
 swordTrialButton.addEventListener('click', function(){
@@ -10587,7 +11837,7 @@ document.getElementById('btnMotion').addEventListener('click', function(){
   reducedMotion = !reducedMotion;
   updateMotionButton();
 });
-document.getElementById('btnAgain').addEventListener('click', function(){ openPathPick(); });
+document.getElementById('btnAgain').addEventListener('click', () => confirmNewCampaign(openPathPick, 'btnAgain'));
 document.getElementById('btnResultHome').addEventListener('click', function(){
   if(G.state !== 'dead' || !G.endless) return;
   runMode = 'campaign';
@@ -10595,9 +11845,8 @@ document.getElementById('btnResultHome').addEventListener('click', function(){
   G.endless = null;
   Bgm.play('main_menu');
   G.swordTrial = null;
-  document.getElementById('btnContinueRun').hidden = !readCheckpoint(); if(window.renumberMenu) renumberMenu();
-  syncEndlessLock();
   showOverlay('startOv','btnSwordTrial');
+  checkCloudAtMenu();
 });
 document.getElementById('btnWinAgain').addEventListener('click', function(){ openPathPick(); });
 document.getElementById('btnNextStage').addEventListener('click', function(){ if(G.state === 'clear') nextStage(); });
@@ -10660,12 +11909,17 @@ document.getElementById('btnDouble').addEventListener('click', function(){
 document.addEventListener('visibilitychange', function(){
   last = null;
   simulationClock.reset();
-  if(document.hidden) resetInput();
+  if(document.hidden){
+    resetInput();
+    if(tapIdentity) tapIdentity.invalidate();
+    else if(saveContext?.uploadTimer != null) flushSavedProgress();
+  }
   if(document.hidden && G.state === 'playing') G.state = 'paused';
   else if(!document.hidden && G.state === 'paused'){
     G.state = 'playing';
     pauseRun();
   }
+  if(!document.hidden && G.state === 'menu') checkCloudAtMenu();
 });
 
 /* ================= 启动 ================= */
@@ -10756,7 +12010,10 @@ if(!embeddedH5) window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun,
   isWallTile:isWallTile, joy:joy, openLevelUp:openLevelUp, maybeOpenLevelUp:maybeOpenLevelUp, syncHud:syncHud, layoutHud:layoutHud, getFrameProfile:getFrameProfile, getPreview3DStats:function(){ return preview3d && preview3d.stats(); }, getStageReport:function(){ return G.stageReport ? { ...G.stageReport, damageBySchool:{ ...G.stageReport.damageBySchool } } : null; }, advanceSimulation:advanceSimulation, diffK:diffK, buildPool:buildPool, PATHS:PATHS,
   cycleK:cycleK, cycleDmgK:cycleDmgK, cycleXpK:cycleXpK, enterNextCycle:enterNextCycle, markCleared:markCleared, endlessUnlocked:endlessUnlocked, bossTotalHp:bossTotalHp };
 /* DEV_PANEL_INSERT */
-document.getElementById('btnContinueRun').hidden = !readCheckpoint(); if(window.renumberMenu) renumberMenu();
+if(embeddedH5 && cloudSaveRelease?.read === true && cloudSaveRelease.identityUrl && typeof window.tap?.login === 'function'){
+  try{ tapIdentity = XTZSTapIdentity.create({ tap:window.tap, endpoint:cloudSaveRelease.identityUrl }); }catch(err){}
+}
+checkCloudAtMenu();
 if(preview3dRequested){
   const status = document.getElementById('preview3dStatus');
   status.hidden = false;

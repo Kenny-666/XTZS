@@ -522,9 +522,14 @@ if((base.match(motionCore) || []).length !== 1) throw new Error('Invalid actor m
 const rig = normalize(fs.readFileSync('./hero-rig.js', 'utf8').trimEnd());
 const rigCore = /\/\* HERO_RIG_START \*\/[\s\S]*?\/\* HERO_RIG_END \*\//g;
 if((base.match(rigCore) || []).length !== 1) throw new Error('Invalid hero rig markers');
+const saveCore = /\/\* SAVE_SYSTEM_START \*\/[\s\S]*?\/\* SAVE_SYSTEM_END \*\//g;
+if((base.match(saveCore) || []).length !== 1) throw new Error('Invalid save system markers');
+const saves = ['save-system.js', 'taptap-cloud-save.js', 'save-sync.js', 'taptap-identity-client.js']
+  .map(file => normalize(fs.readFileSync(file, 'utf8').trimEnd())).join(eol);
 const withRules = base.replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol))
   .replace(motionCore, () => ['/* ACTOR_MOTION_START */', motion, '/* ACTOR_MOTION_END */'].join(eol))
-  .replace(rigCore, () => ['/* HERO_RIG_START */', rig, '/* HERO_RIG_END */'].join(eol));
+  .replace(rigCore, () => ['/* HERO_RIG_START */', rig, '/* HERO_RIG_END */'].join(eol))
+  .replace(saveCore, () => ['/* SAVE_SYSTEM_START */', saves, '/* SAVE_SYSTEM_END */'].join(eol));
 let out = replaceOnce(withRules, '<title>仙途追杀</title>', '<title>仙途追杀 · 调试版</title>');
 out = replaceOnce(out, '/* DEV_PANEL_INSERT */', normalize(dev));
 if(process.argv.includes('--check')){

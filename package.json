@@ -2,6 +2,7 @@
   "name": "xtzs-render-preview",
   "private": true,
   "scripts": {
+    "test": "node --test test/*.test.cjs test/*.test.mjs",
     "build:3d": "esbuild render3d/browser.mjs --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=dist/preview3d.js",
     "build:cocos-shared": "esbuild cocos/shared-entry.mjs --bundle --format=esm --target=es2020 --tsconfig-raw={} --outfile=cocos/assets/scripts/shared.generated.js",
     "test:cocos-shared": "npm run build:cocos-shared && node cocos/verify-shared.mjs"

@@ -65,7 +65,9 @@ function element(className = '') {
   };
 }
 
-function loadGame(seed = 12345, search = '?campaign=1', storage, start = true, { markup, inlineScripts, documentElement = element() } = desktop) {
+function loadGame(seed = 12345, search = '?campaign=1', storage, start = true, {
+  markup, inlineScripts, documentElement = element(), globals = {}, realTimers = false,
+} = desktop) {
   if (!/[?&]talk=/.test(search)) search += (search.includes('?') ? '&' : '?') + 'talk=0';
   /* v0.70：无尽试炼默认放行，锁门用例自己传 locked=1 验证 */
   if (!/[?&]locked=/.test(search)) search += '&unlock=1';
@@ -108,7 +110,10 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true, {
     addEventListener: noop,
     requestAnimationFrame: noop,
     setInterval: noop,
-    setTimeout(fn, ms) { if (!ms) deferred.push(fn); },
+    setTimeout: realTimers ? setTimeout : (fn, ms) => { if (!ms) deferred.push(fn); },
+    clearTimeout: realTimers ? clearTimeout : noop,
+    crypto: globalThis.crypto,
+    ...globals,
   });
   context.window = context;
   for (const script of inlineScripts) script.runInContext(context);
@@ -165,6 +170,60 @@ test('embedded H5 starts normally without fullscreen or debug URL overrides', ()
   assert.equal(game.evalGame('document.head.children.length'), 0);
   game.evalGame('goFullscreen()');
   assert.equal(fullscreenRequests, 0);
+});
+
+test('viewport changes expand widescreen camera, preserve narrow coverage and keep quality independent', () => {
+  const game = loadGame();
+  const measure = () => Array.from(game.evalGame('[vw, vh, scale, cv.width, cv.height]'));
+  game.evalGame('window.innerWidth=640; window.innerHeight=360; window.devicePixelRatio=3; resize()');
+  const reference = measure();
+  game.evalGame('window.innerWidth=800; resize()');
+  const wide = measure();
+  assert.equal(wide[2], reference[2]);
+  assert.ok(wide[0]/wide[2] > reference[0]/reference[2]);
+  game.evalGame('lowGraphics=true; resize()');
+  assert.deepEqual(measure(), [800,360,wide[2],800,360]);
+  game.evalGame('window.innerWidth=480; resize()');
+  const narrow = measure();
+  assert.ok(narrow[0]/narrow[2] >= 880);
+});
+
+test('live combo and DPS stay below the SVG HUD and clear of controls with TapTap insets', () => {
+  const game = loadGame();
+  for (const [width, height] of [[834,384],[1668,768],[480,270],[390,844]]) {
+    assert.equal(game.evalGame(`(() => {
+      window.innerWidth=${width}; window.innerHeight=${height};
+      const insets = safeInsets;
+      safeInsets = () => ({l:12,r:16,t:48,b:9});
+      resize();
+      safeInsets = insets;
+      G.combo=210; G.comboT=1; G.player.weapons={sword:14};
+      const arcs=[], labels=[];
+      const arc=ctx.arc, fill=ctx.fillText;
+      ctx.arc=(x,y,r) => arcs.push([x,y,r]);
+      ctx.fillText=(t,x,y) => labels.push([t,x,y]);
+      try { drawComboBadge(); drawDpsPanel(); }
+      finally { ctx.arc=arc; ctx.fillText=fill; }
+      const safe=HUD.insets, hpScale=(vw-safe.l-safe.r)/HUD.s < 760 ? 1 : 1.12;
+      const hpBottom=safe.t+(10+114*hpScale)*HUD.s;
+      const clockBottom=safe.t+76*HUD.s;
+      const dps=labels.filter(([t]) => t!=='210' && t!=='连斩');
+      return arcs.length > 0 && arcs.every(([x,y,r]) => x-r >= safe.l && y-r > hpBottom) &&
+        dps.every(([,x,y]) => x <= vw-safe.r && y > clockBottom && y < HUD.dps.bottom) &&
+        (${width} < 800 || dps.some(([t]) => t==='飞剑'));
+    })()`), true, `${width}×${height}`);
+  }
+});
+
+test('portrait rotation and visual viewport offsets use the same coordinates for input and layout', () => {
+  const game = loadGame();
+  const point = (x,y) => Array.from(game.evalGame(`Object.values(stagePoint(${x},${y}))`));
+  game.evalGame('window.innerWidth=400; window.innerHeight=840; window.visualViewport={width:380,height:800,offsetLeft:9,offsetTop:12,scale:1}; resize()');
+  assert.deepEqual(Array.from(game.evalGame('[vw,vh,rotMode]')), [800,380,1]);
+  assert.deepEqual(point(369,112), [100,20]);
+  game.evalGame('joy.on=true; joy.dx=1; rotateStage()');
+  assert.deepEqual(Array.from(game.evalGame('[rotMode,joy.on,joy.dx]')), [-1,false,0]);
+  assert.deepEqual(point(29,712), [100,20]);
 });
 
 test('3D preview loads only on request and keeps the run playable if the bundle fails', () => {
@@ -809,18 +868,161 @@ test('reload after claiming a stage reward restores the next stage and the same 
   assert.equal(loadGame(42, '?trial=guided', storage, false).visible('btnContinueRun'), false);
   assert.equal(loadGame(42, '?balance=maskoff', storage, false).visible('btnContinueRun'), false);
 
-  const [key] = cells.keys();
-  const legacy = JSON.parse(cells.get(key));
+  const legacy = JSON.parse(resumed.evalGame('JSON.stringify(readCheckpoint())'));
   assert.equal(Object.hasOwn(legacy, 'stageCarry'), false);
+  legacy.version = 1;
   legacy.stageCarry = 400;
   delete legacy.rareDraws;
-  cells.set(key, JSON.stringify(legacy));
+  const oldKey = 'xtzs-campaign-v1';
+  const oldValue = JSON.stringify(legacy);
+  cells.clear();
+  cells.set(oldKey, oldValue);
   const legacyRun = loadGame(42, '?campaign=1', storage, false);
+  assert.equal(cells.get(oldKey), oldValue);
   legacyRun.click('btnContinueRun');
   assert.equal(legacyRun.G.stage, 2);
   assert.equal(legacyRun.G.stageKills, 0);
   assert.equal(legacyRun.G.rareDraws, 0);
   assert.equal(Object.hasOwn(legacyRun.G, 'stageCarry'), false);
+});
+
+test('new campaign confirmation preserves the checkpoint on cancel and persists a reset on start', () => {
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value) };
+  const first = loadGame(42, '', storage);
+  first.stageClear();
+  const menu = loadGame(42, '', storage, false);
+  menu.click('btnStart');
+  assert.equal(menu.visible('saveConfirmOv'), true);
+  menu.click('btnSaveCancel');
+  assert.equal(menu.visible('btnContinueRun'), true);
+  menu.click('btnStart');
+  menu.click('btnSaveConfirm');
+  menu.evalGame("confirmDiff('normal')");
+  const reopened = loadGame(42, '', storage, false);
+  assert.equal(reopened.visible('btnContinueRun'), false);
+  assert.equal(reopened.evalGame('saveContext.store.load().profile.campaign.status'), 'reset');
+});
+
+test('completion and next cycle start preserve unlocks and the first checkpoint of the new cycle', () => {
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value) };
+  const game = loadGame(42, '', storage);
+  game.evalGame('G.stage = 20; win()');
+  assert.equal(game.evalGame('saveContext.store.load().profile.campaign.status'), 'completed');
+  assert.equal(game.evalGame('saveContext.store.load().profile.meta.cleared'), 1);
+  game.click('btnNextCycle');
+  const resumed = loadGame(42, '?locked=1', storage, false);
+  assert.equal(resumed.evalGame('endlessUnlocked()'), true);
+  resumed.click('btnContinueRun');
+  assert.equal(resumed.G.cycle, 2);
+  assert.equal(resumed.G.stage, 1);
+  assert.equal(resumed.G.diff, 'hard');
+});
+
+test('embedded H5 keeps cloud off without a verified session and restores only the active account when enabled', async () => {
+  const { encode, makeProfile } = require('../save-system.js');
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value) };
+  const first = loadGame(42, '', storage);
+  first.stageClear();
+  const checkpoint = JSON.parse(first.evalGame('JSON.stringify(readCheckpoint())'));
+  const raw = encode(makeProfile({ checkpoint, cleared:1 }));
+  const embedded = makeEmbeddedHtml(html);
+  const release = makeEmbeddedHtml(html, 'window.testRelease');
+  const wait = () => new Promise(resolve => setImmediate(resolve));
+  let session = { accountId:'player-a', sessionId:'session-a' }, lists = 0, writes = 0;
+  const remote = new Map([['player-a', { uuid:'cloud-a', fileId:'v1', raw }]]);
+  const files = new Map();
+  const tap = {
+    env:{ USER_DATA_PATH:'tapfile://usr' },
+    getFileSystemManager:() => ({
+      readFile:p => p.success({ data:files.get(p.filePath) }),
+      writeFile:p => { files.set(p.filePath, p.data); p.success(); },
+      unlink:p => { files.delete(p.filePath); p.success(); },
+    }),
+    getCloudSaveManager:() => ({
+      getArchiveList(p){
+        lists++;
+        const entry = remote.get(session.accountId);
+        p.success({ saves:entry ? [{name:'xtzs_profile_v2',uuid:entry.uuid,fileId:entry.fileId}] : [] });
+      },
+      getArchiveData(p){
+        files.set(p.targetFilePath, remote.get(session.accountId).raw);
+        p.success({ filePath:p.targetFilePath });
+      },
+      createArchive(p){
+        writes++;
+        remote.set(session.accountId, { uuid:'cloud-b', fileId:'v1', raw:files.get(p.archiveFilePath) });
+        p.success();
+      },
+      updateArchive:() => assert.fail('This test only creates a new account archive'),
+    }),
+  };
+  const testRelease = { environment:'mock', read:true, write:true, getVerifiedSession:() => session };
+  const realTimers = true;
+  const globals = { tap, testRelease };
+  const disabled = loadGame(42, '', storage, false, { ...compileHtml(embedded), globals, realTimers });
+  assert.equal(disabled.visible('btnCloudSync'), false);
+  assert.equal(lists, 0);
+  const game = loadGame(42, '', storage, false, { ...compileHtml(release), globals, realTimers });
+  await wait();
+  assert.equal(game.visible('btnContinueRun'), true);
+  assert.equal(game.evalGame('endlessUnlocked()'), true);
+  assert.ok(cells.has('xtzs-profile-v2:mock:player-a:head'));
+  session = { accountId:'player-b', sessionId:'session-b' };
+  game.setHidden(false);
+  await wait();
+  assert.equal(game.visible('btnContinueRun'), false);
+  assert.equal(game.evalGame('endlessUnlocked()'), false);
+  assert.equal(writes, 0, 'device data must not auto-upload to a new account');
+  game.click('btnImportSave');
+  game.click('btnSaveConfirm');
+  await wait();
+  assert.equal(writes, 1);
+  assert.equal(game.evalGame('saveContext.sync.getState().status'), 'synced');
+  const otherDevice = new Map();
+  const otherStorage = { getItem:key => otherDevice.get(key), setItem:(key,value) => otherDevice.set(key,value) };
+  const restored = loadGame(42, '', otherStorage, false, { ...compileHtml(release), globals, realTimers });
+  await wait();
+  restored.click('btnContinueRun');
+  assert.equal(restored.evalGame('G.stage'), 2);
+  assert.equal(restored.evalGame('G.player.weapons["sword"]'), checkpoint.player.weapons.sword);
+});
+
+test('TapTap login connects the read-only save profile and backgrounding invalidates it', async () => {
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value) };
+  const endpoint = 'https://test.invalid/taptap/session';
+  const source = makeEmbeddedHtml(html, JSON.stringify({ identityUrl:endpoint, environment:'mock', read:true, write:false }));
+  let lists = 0;
+  const failWrite = () => assert.fail('read-only setup must not upload');
+  const tap = {
+    login:p => p.success({ code:'test-code' }),
+    env:{ USER_DATA_PATH:'tapfile://usr' },
+    getFileSystemManager:() => ({ readFile(){}, writeFile:failWrite }),
+    getCloudSaveManager:() => ({ getArchiveList:p => { lists++; p.success({ saves:[] }); },
+      getArchiveData(){}, createArchive:failWrite, updateArchive:failWrite }),
+  };
+  const fetch = async (url, options) => {
+    assert.equal(url, endpoint);
+    assert.deepEqual(JSON.parse(options.body), { code:'test-code' });
+    return { ok:true, json:async () => ({ accountId:'test-player', sessionId:'test-instance', expiresAt:Date.now()+60000 }) };
+  };
+  const game = loadGame(42, '', storage, false, { ...compileHtml(source), realTimers:true,
+    globals:{ tap, fetch, URL, AbortController } });
+  assert.equal(game.visible('btnCloudConnect'), true);
+  assert.equal(lists, 0);
+  game.click('btnCloudConnect');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(lists, 1);
+  assert.equal(game.visible('btnCloudSync'), true);
+  assert.equal(game.visible('btnImportSave'), false);
+  game.setHidden(true);
+  game.setHidden(false);
+  assert.equal(game.visible('btnCloudConnect'), true);
+  assert.equal(game.visible('btnCloudSync'), false);
+  assert.equal(lists, 1);
 });
 
 test('unavailable or corrupted checkpoint storage does not block a run', () => {
@@ -1415,6 +1617,7 @@ test('Start opens the 20-stage campaign and uses its existing checkpoints', () =
   for (const search of ['', '?trial=sword']) {
     const game = loadGame(42,search,storage,false);
     game.click('btnStart');
+    if (game.visible('saveConfirmOv')) game.click('btnSaveConfirm');
     /* v0.93：点开始先弹难度；测试跳过难度与序章，直接走战役开局 */
     game.evalGame("hideOverlay('diffOv'); hideOverlay('startOv'); startPrologue();");
     game.evalGame('openPathPick()');
