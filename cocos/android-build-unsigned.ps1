@@ -99,26 +99,8 @@ if ($LASTEXITCODE -or !($badging -match "^package: name='$([regex]::Escape($Appl
 }
 & (Join-Path $tools 'zipalign.exe') -c -P 16 4 $apk
 if ($LASTEXITCODE) { throw 'APK ZIP alignment failed.' }
-$readElf = Join-Path $ndkPath 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-readelf.exe'
-$archive = [IO.Compression.ZipFile]::OpenRead($apk)
-$tempLib = New-TemporaryFile
-try {
-    $libs = @($archive.Entries | Where-Object FullName -Match '^lib/arm64-v8a/[^/]+\.so$')
-    if (!$libs.Count) { throw 'The APK contains no ARM64 native libraries.' }
-    foreach ($lib in $libs) {
-        [IO.Compression.ZipFileExtensions]::ExtractToFile($lib, $tempLib.FullName, $true)
-        $loads = & $readElf -lW $tempLib.FullName | Select-String '^\s+LOAD\s.*\b(0x[0-9a-f]+)\s*$'
-        if ($LASTEXITCODE -or !$loads) { throw "Could not inspect ELF segments: $($lib.FullName)" }
-        foreach ($load in $loads) {
-            if ([Convert]::ToInt64($load.Matches[0].Groups[1].Value, 16) -lt 16384) {
-                throw "ELF load segment is not 16 KiB aligned: $($lib.FullName)"
-            }
-        }
-    }
-} finally {
-    $archive.Dispose()
-    Remove-Item -LiteralPath $tempLib.FullName
-}
+. (Join-Path $project 'android-check-elf.ps1')
+Assert-AndroidElfAlignment -Apk $apk -NdkRoot $ndkPath
 $PSNativeCommandUseErrorActionPreference = $false
 $verify = & (Join-Path $javaPath 'bin\java.exe') -jar (Join-Path $tools 'lib\apksigner.jar') verify $apk 2>&1
 if ($LASTEXITCODE -ne 1 -or ($verify -join "`n") -notmatch 'Missing META-INF/MANIFEST\.MF') {

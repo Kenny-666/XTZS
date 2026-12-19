@@ -84,6 +84,7 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
     performance,
     location: { search },
     document: {
+      documentElement: element(),
       getElementById: get,
       createElement: (tag) => Object.assign(element(), { tagName: tag.toUpperCase() }),
       querySelectorAll(selector) {
