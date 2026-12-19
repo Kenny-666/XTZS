@@ -42,7 +42,8 @@
   /* 出错提示：手机上黑屏时把原因直接打在屏幕上 */
   #errBox{display:none;position:absolute;left:8px;right:8px;bottom:8px;z-index:9999;
     background:rgba(120,20,20,.94);color:#fee;font-size:11px;line-height:1.5;
-    padding:8px 10px;border-radius:8px;border:1px solid #ef4444;word-break:break-all;}
+    padding:8px 10px;border-radius:8px;border:1px solid #ef4444;word-break:break-all;
+    cursor:pointer;}
 
   @media (max-width:400px){
     .hp-box{width:112px;}
@@ -1004,7 +1005,7 @@
       <button class="btn mn-opt" id="btnMotion" type="button" aria-pressed="false">动效 · 完整</button>
     </div>
     <div class="mn-tip">按住拖动走位 · 松手即停 · 飞剑自动斩敌</div>
-    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.95</div>
+    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.95.2</div>
   </div>
   <div class="mn-side">山门外风还在吹</div>
   <button type="button" class="mn-set" id="btnMenuSet" aria-label="设置">
@@ -1019,7 +1020,7 @@
       <div class="set-head">
         <div class="t">设　置</div>
         <div class="e">S E T T I N G S</div>
-      <div class="set-ver">v0.95</div>
+      <div class="set-ver">v0.95.2</div>
         <div class="rule"></div>
       </div>
       <div class="set-g">
@@ -1195,14 +1196,29 @@
 </div>
 
 <script>
-/* 出错就地显示，手机上黑屏时能直接看到原因（放在主脚本之前，解析错误也能捕获） */
+/* 出错就地显示，手机上黑屏时能直接看到原因（放在主脚本之前，解析错误也能捕获）
+   v0.95.2：区分「本文件」与「外部注入脚本」，外部脚本的报错只做 8 秒提示，
+   避免接入 TapTap / 预览容器后，宿主页面的异常长期糊在游戏画面上；点一下即关。 */
 window.onerror = function(m, s, l, c){
   var b = document.getElementById('errBox');
-  if(b){ b.style.display = 'block'; b.textContent = '脚本报错：' + m + ' 行' + l + ':' + c; }
+  if(!b) return;
+  var self = String(location.href).split('#')[0];
+  var src  = s ? String(s).split('#')[0] : '';
+  var inner = !src || src === self || src === 'about:blank';
+  b.style.display = 'block';
+  b.textContent = inner
+    ? '脚本报错：' + m + ' 行' + l + ':' + c
+    : '外部脚本异常：' + m + '（' + String(s).split('/').pop().split('?')[0] + ' 行' + l + '）';
+  if(b._t){ clearTimeout(b._t); b._t = 0; }
+  if(!inner){ b._t = setTimeout(function(){ b.style.display = 'none'; }, 8000); }
 };
 window.addEventListener('unhandledrejection', function(e){
   var b = document.getElementById('errBox');
   if(b){ b.style.display = 'block'; b.textContent = '脚本报错：' + (e.reason && e.reason.message ? e.reason.message : e.reason); }
+});
+document.addEventListener('DOMContentLoaded', function(){
+  var b = document.getElementById('errBox');
+  if(b) b.addEventListener('click', function(){ b.style.display = 'none'; });
 });
 </script>
 <script>
@@ -4544,8 +4560,10 @@ function update(dt){
 
   /* --- 功法 --- */
   for(const id in p.weapons){
+    const wdef = WDEF[id];
+    if(!wdef){ delete p.weapons[id]; continue; }   /* v0.95.2：旧存档/校验点里可能存在已下线的功法键，直接摘掉，别让整帧崩掉 */
     const lv = p.weapons[id];
-    const st = WDEF[id].stats(lv);
+    const st = wdef.stats(lv);
     st.lv = lv;
     /* 罡派：常驻法阵，每帧结算，不走冷却 */
     if(id === 'qi'){ updateQiAura(st, dt); continue; }
@@ -8867,15 +8885,21 @@ function buildProps(bossStage){
   const sec = SECTS[G.sectIdx];
   const rec = sec && PROP_RECIPE[sec.name];
   if(!rec) return;
+  /* v0.95.2：配方字段全部按可选处理——坏数据只少摆几件陈设，不能让开局直接抛异常 */
+  const wallKinds = (rec.wallKinds && rec.wallKinds.length) ? rec.wallKinds : null;
+  const wallProb = (typeof rec.wallProb === 'number') ? rec.wallProb : 0.5;
+  const floorKind = rec.floorKind || null;
+  const floorN = rec.floorN || 0;
+  const bossProp = (rec.boss && rec.boss.length >= 3) ? rec.boss : null;
   const t0 = 4;
   const t1 = COLS - 5;
   const propRandom = GameRules.randomStream(G.seed || 'preview', 'props:' + G.stage);
 
   /* 贴墙陈设 */
-  for(let tx = t0; tx < t1; tx += 3){
+  for(let tx = t0; wallKinds && tx < t1; tx += 3){
     const col = floorByCol[tx];
     if(!col || !col.length) continue;
-    if(propRandom() > rec.wallProb) continue;
+    if(propRandom() > wallProb) continue;
     const cands = [];
     for(let i = 0; i < col.length; i++){
       const y = col[i];
@@ -8886,31 +8910,31 @@ function buildProps(bossStage){
     if(!cands.length) continue;
     const y = cands[Math.floor(propRandom() * cands.length)];
     const r = propRandom();
-    let kind = rec.wallKinds[0][0];
-    for(let i = 0; i < rec.wallKinds.length; i++){
-      if(r <= rec.wallKinds[i][1]){ kind = rec.wallKinds[i][0]; break; }
+    let kind = wallKinds[0][0];
+    for(let i = 0; i < wallKinds.length; i++){
+      if(r <= wallKinds[i][1]){ kind = wallKinds[i][0]; break; }
     }
     props.push({ k: kind, x: (tx + 0.5) * TILE, y: (y + 1) * TILE - 7 });
   }
 
   /* 空地陈设 */
-  const flat = !!PROP_FLAT[rec.floorKind];
-  for(let n = 0; n < rec.floorN; n++){
+  const flat = !!PROP_FLAT[floorKind];
+  for(let n = 0; floorKind && n < floorN; n++){
     const tx = t0 + Math.floor(propRandom() * Math.max(1, t1 - t0));
     const col = floorByCol[tx];
     if(!col || col.length < 3) continue;
     const y = col[1 + Math.floor(propRandom() * (col.length - 2))];
     if(!grid[(y - 1) * COLS + tx] || !grid[(y + 1) * COLS + tx]) continue;
-    props.push({ k: rec.floorKind, x: (tx + 0.5) * TILE,
+    props.push({ k: floorKind, x: (tx + 0.5) * TILE,
                  y: (y + (flat ? 0.5 : 0.6)) * TILE,
                  a: flat ? 0.80 : 0.9, flat: flat ? 1 : 0 });
   }
 
   /* 长老殿前的主位陈设（v0.19：挪到广场上方当法坛背景，不压中央法阵） */
-  if(bossStage){
-    props.push({ k: rec.boss[0], x: G.altarX, y: G.altarY - 340,
-                 h: rec.boss[1], a: rec.boss[2],
-                 flat: PROP_FLAT[rec.boss[0]] ? 1 : 0 });
+  if(bossStage && bossProp){
+    props.push({ k: bossProp[0], x: G.altarX, y: G.altarY - 340,
+                 h: bossProp[1], a: bossProp[2],
+                 flat: PROP_FLAT[bossProp[0]] ? 1 : 0 });
   }
 }
 
@@ -9528,7 +9552,7 @@ function drawHeroCast(p,pose,lift){
   const skill = pose.skill;
   if(!skill) return;
   const progress = pose.castProgress, opacity = (1-progress)*(reducedMotion ? 0.54 : 0.85);
-  const color = WDEF[skill.kind].color;
+  const color = (WDEF[skill.kind] && WDEF[skill.kind].color) || '#9FE8D8';
   ctx.save();
   ctx.translate(p.x,p.y-lift-23);
   ctx.strokeStyle = hexA(color,opacity); ctx.fillStyle = hexA(color,opacity); ctx.lineWidth = 2.1;
