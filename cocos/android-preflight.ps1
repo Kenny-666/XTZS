@@ -68,11 +68,13 @@ if ($JavaHome -and (Test-Path -LiteralPath (Join-Path $JavaHome 'bin/java.exe') 
 
 Test-File "SDK platform android-$CompileApi (-SdkRoot or ANDROID_HOME)" $SdkRoot "platforms/android-$CompileApi/android.jar"
 Test-File "Build Tools $BuildTools (aapt2)" $SdkRoot "build-tools/$BuildTools/aapt2.exe"
-Test-File "Build Tools $BuildTools (apksigner)" $SdkRoot "build-tools/$BuildTools/apksigner.bat"
+Test-File "Build Tools $BuildTools (apksigner)" $SdkRoot "build-tools/$BuildTools/lib/apksigner.jar"
+Test-File "Build Tools $BuildTools (zipalign)" $SdkRoot "build-tools/$BuildTools/zipalign.exe"
 Test-File 'CMake 3.22.1' $SdkRoot 'cmake/3.22.1/bin/cmake.exe'
 Test-File 'CMake 3.22.1 (Ninja)' $SdkRoot 'cmake/3.22.1/bin/ninja.exe'
 Test-File 'Selected Android NDK (-NdkRoot or NDK_ROOT)' $NdkRoot 'source.properties'
 Test-File 'Selected NDK Windows host compiler' $NdkRoot 'toolchains/llvm/prebuilt/windows-x86_64/bin/clang.exe'
+Test-File 'Selected NDK ELF inspector' $NdkRoot 'toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe'
 Test-File 'Platform Tools (adb)' $SdkRoot 'platform-tools/adb.exe'
 
 if ($failed) { exit 1 }
