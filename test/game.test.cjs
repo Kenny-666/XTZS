@@ -222,46 +222,28 @@ test('stageClear only settles while playing and heals once per stage', () => {
   assert.equal(G.player.hp, healed);
 });
 
-test('stage reward can be claimed once, returns to clear, and preserves queued upgrades', () => {
+test('stage clear no longer sells a rewarded upgrade and keeps queued upgrades', () => {
   const game = loadGame();
   const { G } = game;
   game.addXp(G.player.xpNeed + game.xpNeedOf(G.player.level + 1));
   assert.equal(G.pendingLevels, 2);
-  G.player.hp = 1;
   game.stageClear();
-  const healed = G.player.hp;
-
-  game.click('btnStageAd');
-  assert.equal(G.state, 'levelup');
+  assert.equal(G.state, 'clear');
+  assert.equal(game.visible('clearOv'), true);
+  assert.equal(game.evalGame("!!document.getElementById('btnStageAd')"), false, 'v0.95 移除了过关看广告白拿强化');
+  assert.equal(G.pendingLevels, 2, '过关不清空排队升级');
+  game.click('btnNextStage');
+  assert.equal(G.state, 'playing');
   assert.equal(G.pendingLevels, 2);
-  assert.equal(game.visible('levelOv'), true);
-  assert.equal(game.visible('clearOv'), false);
-  const offer = game.cards();
-  game.click('btnStageAd');
-  assert.equal(game.cards(), offer, 'A duplicate click must not replace the offer');
-
+  game.openUpgrade();
+  assert.equal(G.state, 'levelup');
+  assert.equal(G.pendingLevels, 1);
   game.chooseSkill();
   game.flushDeferred();
-  assert.equal(G.state, 'clear');
-  assert.equal(G.pendingLevels, 2);
-  assert.equal(G.player.hp, healed);
-  assert.equal(game.visible('levelOv'), false);
-  assert.equal(game.visible('clearOv'), true);
-  assert.equal(game.visible('btnStageAd'), false);
-  game.click('btnStageAd');
-  assert.equal(G.state, 'clear');
-  assert.equal(G.pendingLevels, 2);
-
-  game.click('btnNextStage');
-  assert.equal(G.stage, 2);
+  assert.equal(G.pendingLevels, 1, '选一张只消耗一次排队');
+  game.click('btnSaveUpgrades');
   assert.equal(G.state, 'playing');
-  G.player.hp = 1;
-  game.stageClear();
-  assert.equal(G.player.hp, healed);
-  assert.equal(game.visible('btnStageAd'), true);
-  game.click('btnStageAd');
-  assert.equal(G.state, 'levelup');
-  assert.equal(G.pendingLevels, 2);
+  assert.equal(G.pendingLevels, 1, '保留次数后排队不清零');
 });
 
 test('next on the final stage wins without advancing the stage counter', () => {
@@ -308,17 +290,19 @@ test('the same seeded run produces the same XP upgrade offer', () => {
 });
 
 
-test('breakthrough selected as a stage reward returns to clear without adding XP upgrades', () => {
+test('breakthrough card appears once a weapon reaches level five and costs no queued upgrade', () => {
   const game = loadGame();
-  game.G.player.weapons.sword = 5;
-  game.stageClear();
-  game.click('btnStageAd');
+  const { G } = game;
+  G.player.weapons.sword = 5;
+  G.pendingLevels = 0;
+  G.state = 'playing';
+  game.openUpgrade();
   const index = game.cards().findIndex(card => card.kind === 'break');
-  assert.notEqual(index, -1);
+  assert.notEqual(index, -1, '五层功法应弹出突破卡');
   game.pickCard(index);
-  assert.ok(game.G.player.br.small.sword);
-  assert.equal(game.G.pendingLevels, 0);
-  assert.equal(game.G.state, 'clear');
+  assert.ok(G.player.br.small.sword);
+  assert.equal(G.pendingLevels, 0);
+  assert.equal(G.state, 'playing');
 });
 
 test('pause freezes stage time and director, and resuming advances both', () => {
@@ -471,10 +455,8 @@ test('guided first-stage sample reaches the altar and awards only once using fix
   assert.equal(g.state, 'clear');
   assert.equal(g.bossSpawned, true);
   assert.equal(g.exitOn, true);
-  game.click('btnStageAd');
-  game.pickCard(0);
+  assert.equal(game.evalGame("!!document.getElementById('btnStageAd')"), false, 'v0.95 移除了过关看广告白拿强化');
   assert.equal(g.state, 'clear');
-  assert.equal(game.visible('btnStageAd'), false);
 });
 
 test('seeded opening campaign settles through stage six and advances to the mixed encounter', () => {
@@ -529,22 +511,19 @@ test('seeded opening campaign settles through stage six and advances to the mixe
     tick(30);
     assert.equal(G.state, 'clear', `${label}: staying at the open altar settles`);
     assert.equal(game.visible('clearOv'), true, label);
-    assert.equal(game.visible('btnStageAd'), true, label);
+    assert.equal(game.evalGame("!!document.getElementById('btnStageAd')"), false, `${label}: v0.95 过关不再提供广告强化`);
 
     const pendingBeforeReward = G.pendingLevels;
-    game.click('btnStageAd');
-    assert.equal(G.state, 'levelup', label);
-    assert.equal(game.visible('levelOv'), true, label);
-    const retryCard = game.chooseSkill();
-    game.flushDeferred();
-    assert.equal(G.state, 'clear', label);
-    assert.equal(game.visible('clearOv'), true, label);
-    assert.equal(game.visible('levelOv'), false, label);
-    assert.equal(game.visible('btnStageAd'), false, label);
-    game.click('btnStageAd');
-    retryCard();
-    assert.equal(G.state, 'clear', `${label}: reward cannot be claimed twice`);
-    assert.equal(G.pendingLevels, pendingBeforeReward, `${label}: reward preserves queued upgrades`);
+    if(pendingBeforeReward > 0){
+      game.openUpgrade();
+      assert.equal(G.state, 'levelup', label);
+      assert.equal(game.visible('levelOv'), true, label);
+      game.chooseSkill();
+      game.flushDeferred();
+      assert.equal(G.state, 'clear', label);
+      assert.equal(game.visible('clearOv'), true, label);
+      assert.equal(G.pendingLevels, pendingBeforeReward - 1, `${label}: 升级只消耗一次排队`);
+    }
 
     game.click('btnNextStage');
     assert.equal(game.visible('winOv'), false, label);
@@ -722,6 +701,7 @@ test('returning from a hidden tab requires confirmation before battle advances',
 test('reviving clears the director exposure window only once per run', () => {
   const game = loadGame();
   const { G } = game;
+  game.evalGame('window.__devAdSkip = true');
   G.dir.target = 100;
   G.dir.dps = 80;
   G.dir.secs.push(80);
@@ -782,8 +762,6 @@ test('reload after claiming a stage reward restores the next stage and the same 
   Object.assign(game.G.dir, { dps:120, target:180, budget:250, freeze:4 });
   game.G.player.regenAcc = 0.9;
   game.stageClear();
-  game.click('btnStageAd');
-  game.chooseSkill();
   game.click('btnNextStage');
   const resumed = loadGame(42, '?campaign=1', storage, false);
   assert.equal(resumed.visible('btnContinueRun'), true);
@@ -1441,6 +1419,7 @@ test('endless trial death and retry do not access an existing campaign checkpoin
   campaign.click('btnNextStage');
   const game = loadGame(42,'?seed=42',storage,false);
   const accessAtMenu = [reads,writes];
+  const checkpointAtMenu = cells.get('xtzs-campaign-v1');
   assert.equal(game.visible('btnContinueRun'),true);
   assert.equal(game.visible('btnSwordTrial'),true);
   game.click('btnSwordTrial');
@@ -1453,19 +1432,31 @@ test('endless trial death and retry do not access an existing campaign checkpoin
   assert.equal(game.G.swordTrial.nodes.length,2);
   game.evalGame("die('追兵')");
   assert.match(game.evalGame("document.getElementById('resTag').textContent"), /无尽试炼.*第 1 波/);
+  /* v0.95：无尽第 15 波前可用一次广告复活 */
+  assert.equal(game.visible('btnRevive'),true);
+  game.evalGame('window.__devAdSkip = true');
+  game.click('btnRevive');
+  assert.equal(game.G.state,'playing');
+  assert.equal(game.G.endless.revives,1);
+  game.evalGame("die('追兵')");
   assert.equal(game.visible('btnRevive'),false);
   game.click('btnRevive');
   assert.equal(game.G.state,'dead');
   game.click('btnAgain');
   start();
-  assert.deepEqual({ ...game.G.endless },{ wave:1,elders:0,nextElder:180 });
+  assert.equal(game.G.endless.wave,1);
+  assert.equal(game.G.endless.elders,0);
+  assert.equal(game.G.endless.nextElder,174);
   game.evalGame('die()');
-  assert.deepEqual([reads,writes],accessAtMenu);
+  /* v0.95：无尽死亡只写最高纪录（meta），战役检查点内容必须原样不动 */
+  assert.equal(cells.get('xtzs-campaign-v1'), checkpointAtMenu, '无尽死亡不得改写战役检查点');
+  assert.ok(reads >= accessAtMenu[0]);
+  const writesAfterDeath = writes;   /* 无尽死亡允许写一次 meta 最高纪录 */
   game.click('btnResultHome');
   game.click('btnContinueRun');
   assert.equal(game.G.stage,2);
   assert.equal(game.G.endless,null);
-  assert.equal(writes,accessAtMenu[1]);
+  assert.equal(writes,writesAfterDeath);
   assert.equal(loadGame(42,'?renderer=3d',undefined,false).visible('btnSwordTrial'),false);
 });
 
@@ -1499,7 +1490,7 @@ test('endless waves keep spawning during and after recurring elders without rese
   tickAt(240);
   assert.equal(G.endless.wave,5);
   assert.equal(G.boss,null);
-  G.stageTime = 300;
+  G.stageTime = 355;
   game.evalGame(`
     G.endless.wave = 6;
     const gap = stageEnemyCap() - G.zombies.length;
