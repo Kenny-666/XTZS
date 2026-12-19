@@ -256,13 +256,21 @@
   #stage.compact .start-col .btns{gap:8px;margin-top:12px;}
   #stage.compact .st-copy{margin-top:8px;font-size:9px;}
   /* v0.94.2：修为突破选卡整体收紧，短屏自动两行排布、不溢出 */
-  #levelOv .cards{flex-wrap:wrap;gap:12px;margin-top:14px;max-width:640px;margin-left:auto;margin-right:auto;}
+  #levelOv .cards{flex-wrap:wrap;gap:12px;margin-top:14px;max-width:700px;margin-left:auto;margin-right:auto;}
   #levelOv .cards .card{width:156px;height:246px;padding:14px 10px 28px;}
   #levelOv .cards .badge{width:62px;height:62px;flex:0 0 62px;}
   #levelOv .cards .badge svg{width:38px;height:38px;}
   #levelOv .cards .c-name{font-size:15px;margin-top:8px;}
   #levelOv .cards .c-lv{font-size:10px;}
   #levelOv .cards .c-desc{font-size:10.5px;line-height:1.5;margin-top:6px;}
+  /* v0.95：轮末传承卡不带符印，压扁高度避免大段留白 */
+  #legacyOv .cards .card{width:172px;height:auto;min-height:176px;justify-content:center;gap:0;}
+  #legacyOv .cards{margin-top:16px;}
+  /* v0.95：四张卡一排（720 以下按比例收窄，5 张以上才换行） */
+  @media (max-width:1280px){
+    #levelOv .cards{max-width:min(700px,94vw);gap:10px;}
+    #levelOv .cards .card{width:calc((min(700px,94vw) - 30px) / 4);min-width:132px;height:236px;}
+  }
   #levelOv .h2{font-size:26px;letter-spacing:6px;}
   #levelOv .p-sub{font-size:11px;margin-top:6px;}
   #levelOv .p-btns{margin-top:12px;}
@@ -995,7 +1003,7 @@
       <button class="btn mn-opt" id="btnMotion" type="button" aria-pressed="false">动效 · 完整</button>
     </div>
     <div class="mn-tip">按住拖动走位 · 松手即停 · 飞剑自动斩敌</div>
-    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.94.2</div>
+    <div class="mn-foot"><span id="stageCountIntro"></span> · v0.95</div>
   </div>
   <div class="mn-side">山门外风还在吹</div>
   <button type="button" class="mn-set" id="btnMenuSet" aria-label="设置">
@@ -1010,7 +1018,7 @@
       <div class="set-head">
         <div class="t">设　置</div>
         <div class="e">S E T T I N G S</div>
-      <div class="set-ver">v0.94.2</div>
+      <div class="set-ver">v0.95</div>
         <div class="rule"></div>
       </div>
       <div class="set-g">
@@ -1050,6 +1058,7 @@
     <div class="cards" id="cards"></div>
     <div class="p-btns" id="rerollRow" hidden>
       <button type="button" class="btn ghost" id="btnReroll">刷新卡组 · 剩 2</button>
+      <button type="button" class="btn ghost" id="btnAdRefresh">看广告 · 刷新 +2</button>
     </div>
     <div class="p-btns" id="batchControls" hidden>
       <button type="button" class="btn ghost" id="btnBatchUpgrade" aria-pressed="false">连续选择</button>
@@ -1097,8 +1106,43 @@
         <span id="nextStageLabel">继续前行</span>
         <span class="ar"><svg width="9" height="13" viewBox="0 0 10 14"><path d="M2 2 L8 7 L2 12" stroke="#08110F" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg></span>
       </button>
-      <button class="btn secondary" id="btnStageAd">休整强化</button>
-      <div class="note">每关可领取一次强化</div>
+    </div>
+  </div>
+</div>
+
+<!-- v0.95：激励视频占位浮层（接入 SDK 后把 3 秒倒计时换成回调） -->
+<div id="adOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="观看广告">
+  <div class="panel">
+    <div class="p-tag">激励视频</div>
+    <div class="h2 sm" id="adTitle">观看广告</div>
+    <div class="p-sub" id="adTip">广告播放中 · 3 秒</div>
+    <div class="p-btns">
+      <button class="btn primary" id="btnAdClaim" disabled>领取</button>
+    </div>
+    <div class="note">接入 TapTap 广告 SDK 后，此处替换为激励视频回调</div>
+  </div>
+</div>
+
+<div id="legacyOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="轮末传承">
+  <div class="panel">
+    <div class="p-tag">轮末传承</div>
+    <div class="h2">一轮既尽 · 择一传承</div>
+    <div class="p-sub" id="legacySub">十八波已过 · 传承永久生效</div>
+    <div class="cards" id="legacyCards"></div>
+    <div class="p-btns">
+      <button class="btn primary" id="btnLegacyAd">看广告 · 双份传承</button>
+    </div>
+  </div>
+</div>
+
+<div id="supplyOv" class="overlay hidden" role="dialog" aria-modal="true" aria-label="长老伏诛">
+  <div class="panel">
+    <div class="p-tag">长老伏诛</div>
+    <div class="h2 sm">趁隙休整</div>
+    <div class="p-sub" id="supplySub">看广告：卡组刷新 +2 · 回 25% 气血</div>
+    <div class="p-btns">
+      <button class="btn primary" id="btnSupplyAd">看广告 · 领取补给</button>
+      <button class="btn ghost" id="btnSupplySkip">继续厮杀</button>
     </div>
   </div>
 </div>
@@ -1142,7 +1186,7 @@
     </div>
     <div class="p-btns">
       <button class="btn primary" id="btnNextCycle">入二周目</button>
-      <button class="btn ghost" id="btnWinAgain">再来一世</button>
+      <div class="note">二周目继承等级、功法与修为，只压敌人</div>
     </div>
   </div>
 </div>
@@ -1743,8 +1787,10 @@ const trialMode = pageOptions.get('trial');
 let runMode = trialMode === 'sword' ? 'sword' : 'campaign';
 const isSwordTrial = () => runMode !== 'campaign';
 const ENDLESS_WAVE_SECONDS = 60;
-const ENDLESS_FIRST_ELDER = 180;
-const ENDLESS_ELDER_INTERVAL = 120;
+const ENDLESS_FIRST_ELDER = 174;          /* v0.95：第 3 波末（174 秒）首位长老 */
+const ENDLESS_ELDER_INTERVAL = 180;        /* v0.95：之后每 3 波一位 */
+const ENDLESS_SECT_WAVES = 3;              /* v0.95：每 3 波换一门派 */
+const ENDLESS_ROUND_WAVES = 18;            /* v0.95：18 波走完六派，算一轮 */
 const animatedActors = pageOptions.get('motion') !== 'classic';
 const heroMotion = ActorMotion.createHeroTracker();
 const actorTracker = ActorMotion.createTracker();
@@ -2695,8 +2741,8 @@ const STAGE_SECTS = [
   [0,1,2,3,4,5]
 ];
 /* 每级所需经验：主线纯小兵经验打到 20 关约 30 级；30 级不是硬上限，往后继续平缓递增 */
-const MAIN_XP = [16,41,96,164,247,329,411,493,
-  ...(() => { const out = []; for(let i = 0; i < 56; i++) out.push(Math.round(700 * Math.pow(1.23, i))); return out; })()];
+const MAIN_XP = [40,90,160,250,360,490,640,810,1000,4600,4730,4860,4990,5120,5250,5380,5510,5640,5770,6900,7080,7260,7440,7620,7800,7980,8160,8340,8520,11000,11280,11560,11840,12120,12400,12680,12960,13240,13520,13600,13670,13740,13810,13880,13950,14020,14090,14160,14230,14300,14370,14440,14510,14580,14650,14720,14790,14860,14930,15100,15180,15260,15340,15420];
+  /* v0.95：境界台阶表——炼气 1-9 极便宜，筑基 3,800 起跨境界跳档；困难 45 / 中等 51 / 简单 60 级落在第 20 关长老前 */
 /* 每关长老「每人」血量：按实测单体 DPS 反推，目标 16~26 秒 */
 const MAIN_BOSS_HP = [1200,6750,8100,10800,13500,14850,18900,20250,20250,24300,27000,
   29700,32400,36450,39150,43200,47250,51300,51300,35100];   /* v0.92：全员 ×1.35 */
@@ -2882,6 +2928,7 @@ function startStage(){
   G.qiAura = null; G.qiHit = 0; G.qiSnd = 0;
   G.bossSpawned = false; G.exitOn = false; G.exitStay = 0;
   G.stageSettled = false; G.stageRewardTaken = false; levelSource = null; batchUpgrades = false; parkedOffer = null; pendingCards = [];
+  G.adRefreshStage = 0;
   G.bossLevelMark = G.player.level;
   resetInput();
 
@@ -2891,7 +2938,8 @@ function startStage(){
   p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0; p.poisonT = 0;
   G.lastPX = p.x;
   heroMotion.reset(p);
-  G.endless = runMode === 'endless' ? { wave:1, elders:0, nextElder:ENDLESS_FIRST_ELDER } : null;
+  G.endless = runMode === 'endless' ? { wave:1, elders:0, nextElder:ENDLESS_FIRST_ELDER, revives:0, supply:0, lastStone:0, legacyRound:0, legacyDone:0 } : null;
+  if(G.endless) syncEndlessSect();
   G.swordTrial = isSwordTrial() && st === 1 ? GameRules.createSwordTrial(CFG,grid,p) : null;
   if(G.swordTrial){
     const partner = { sword:'frost', frost:'sword', talisman:'thunder', thunder:'talisman' }[focusKey()];
@@ -2944,10 +2992,46 @@ function hideOverlay(id){
   }
 }
 function hideAllOverlays(){
-  ['startOv','pathOv','levelOv','clearOv','resultOv','winOv','pauseOv'].forEach(function(id){
+  ['startOv','pathOv','levelOv','clearOv','resultOv','winOv','pauseOv','adOv','legacyOv','supplyOv'].forEach(function(id){
     hideOverlay(id);
   });
   document.getElementById('bossWrap').style.display = 'none';
+}
+
+/* ================= v0.95 激励视频 ================= */
+/* playAd(标题, 回调)：占位实现——3 秒倒计时后解锁“领取”，接 SDK 时把计时器换成 onRewarded */
+let adTimer = null, adCallback = null;
+function playAd(title, cb){
+  /* 调试/自动化：window.__devAdSkip = true 时跳过 3 秒倒计时直接发放奖励 */
+  if(window.__devAdSkip === true){ if(cb) cb(); return; }
+  adCallback = cb || null;
+  document.getElementById('adTitle').textContent = title || '观看广告';
+  const tip = document.getElementById('adTip');
+  const btn = document.getElementById('btnAdClaim');
+  btn.disabled = true;
+  let left = 3;
+  tip.textContent = '广告播放中 · ' + left + ' 秒';
+  showOverlay('adOv', null);
+  if(adTimer) clearInterval(adTimer);
+  adTimer = setInterval(function(){
+    left--;
+    if(left > 0){ tip.textContent = '广告播放中 · ' + left + ' 秒'; return; }
+    if(adTimer){ clearInterval(adTimer); adTimer = null; }
+    tip.textContent = '广告播放完毕 · 奖励已就绪';
+    btn.disabled = false;
+  }, 1000);
+}
+function closeAd(result){
+  if(adTimer){ clearInterval(adTimer); adTimer = null; }
+  hideOverlay('adOv');
+  document.getElementById('btnPause').hidden = G.state !== 'playing';
+  const cb = adCallback;
+  adCallback = null;
+  if(result && cb) cb();
+}
+/* 本关广告刷新额度：每关 1 次 */
+function adRefreshLeft(){
+  return G.adRefreshStage === (G.stage || 1) ? 0 : 1;
 }
 
 /* v0.70：二周目循环倍率。每轮回一次，怪更厚、更疼、给的经验更多，功法点数继续叠 */
@@ -2967,7 +3051,13 @@ function bossTotalHp(){
   }
   /* v0.34：第 45 关封顶——实测满级功法打 45 关刚好，再厚就成木桩 */
   const st = Math.min(CFG.bossHpEndStage, G.stage || 1);
-  if(G.endless) return 3000 * (1 + G.endless.elders * 0.65);
+  if(G.endless){
+    /* v0.95：第 n 位长老取主线第 n 关长老血量 ×1.15；第 21 位起锚定主线第 20 关并每位 ×1.08 */
+    const n = (G.endless.elders || 0) + 1;
+    const k = Math.min(20, n);
+    const list = (G.sectList && G.sectList.length) ? G.sectList : [G.sect];
+    return MAIN_BOSS_HP[k - 1] * 1.15 * Math.pow(1.08, Math.max(0, n - 20)) * list.length;
+  }
   const base = firstStageTrial() ? 3000 : CFG.bossBaseHp;
   if(st <= 6) return base * Math.pow(CFG.bossHpMul, st - 1) * bossTier(st);
   const lateMultiplier = lateHpTrial ? 1.08 : CFG.bossHpEndMul;
@@ -4136,7 +4226,8 @@ function makeZ(type, x, y, opts){
   const dk = diffK();
   const lvK = 1 + 0.12 * Math.max(0, ((G.player && G.player.level) || 1) - 1);
   const earlyK = (G.stage || 1) === 1 ? 0.78 : (G.stage || 1) === 2 ? 0.85 : 1;
-  let hpMul = (1 + prog * 0.22) * stageHpK() * ((G.stage || 1) > 1 ? 1.12 : 1);   /* v0.92：第二关起小兵加厚 12%，第一关保持新手友好 */
+  let hpMul = (1 + prog * 0.22) * stageHpK() * ((G.stage || 1) > 1 ? 1.12 : 1);
+  if(G.endless) hpMul *= endlessRoundK();   /* v0.92：第二关起小兵加厚 12%，第一关保持新手友好 */
   /* v0.70：二周目起逐轮加压 */
   hpMul *= cycleK();
   const cdk = cycleDmgK(), cxk = cycleXpK();
@@ -4146,7 +4237,7 @@ function makeZ(type, x, y, opts){
   if(G.prologue){
     if(G.bossSpawned){
       const el = G.stageTime - (G.stageReport && G.stageReport.bossSpawn != null ? G.stageReport.bossSpawn : G.stageTime);
-      forced = el >= 30;
+      forced = el >= 35;
       hpMul *= forced ? 20 : 13;
     } else {
       hpMul *= 0.42;
@@ -4158,12 +4249,14 @@ function makeZ(type, x, y, opts){
     id: G.zid++, type:type, x:x, y:y, r:d.r,
     hp: d.hp * hpMul, maxHp: d.hp * hpMul,
     spd: d.spd * (1 + prog * CFG.spdProgBoost) * (1 + 0.04 * ((G.stage || 1) - 1)) * (0.94 + runRandom() * 0.12) * (G.prologue && G.bossSpawned ? 1.15 : 1),
-    dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)) * (G.prologue && G.bossSpawned ? 2.6 : 1) * cdk, xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1) * cxk,
+    dmg: d.dmg * (G.endless ? 1 + (G.endless.wave - 1) * 0.10 : 1 + 0.20 * ((G.stage || 1) - 1)) * (G.prologue && G.bossSpawned ? 2.6 : 1) * (G.endless ? endlessRoundK() : 1) * cdk, xp: d.xp * 0.85 * CFG.xpMul * (dk > 1.3 ? 1 + (dk - 1.3) * 0.6 : 1) * cxk,
     color: col, dark: s.dark,
     atkCd: 0, shootCd: 1 + runRandom(), slow: 0, burn: 0, burnDmg: 0, hitT: 0,
     idle: !!opts.idle, forced: !!forced, dead: false, born: 0, wob: runRandom() * Math.PI * 2,
     chkX: x, chkY: y, chkT: 0, stuckT: 0, slide: 0, slideT: 0, minD: 9999
   };
+  /* v0.95：长老降临 35 秒后的强制压场兵固定 3000 血（多周目再乘轮次系数） */
+  if(forced){ z.hp = z.maxHp = 3000 * cycleK(); }
   G.zombies.push(z);
   return z;
 }
@@ -4859,12 +4952,72 @@ function update(dt){
   syncHud(dt);
 }
 
+/* v0.95：无尽门派按 3 波轮换，长老随段门派走；每 18 波一轮，整体 +15% */
+function endlessRound(){
+  return G.endless ? Math.floor((G.endless.wave - 1) / ENDLESS_ROUND_WAVES) + 1 : 1;
+}
+function endlessRoundK(){ return Math.pow(1.15, endlessRound() - 1); }
+function syncEndlessSect(){
+  if(!G.endless) return G.sect;
+  const idx = Math.floor((G.endless.wave - 1) / ENDLESS_SECT_WAVES) % SECTS.length;
+  G.sect = SECTS[idx];
+  G.sectList = [SECTS[idx]];
+  return G.sect;
+}
+const LEGACY_PICKS = [
+  { id:'dmg',  name:'杀伐', desc:'所有伤害 +12%', apply:function(){ G.mods.dmg *= 1.12; } },
+  { id:'move', name:'疾行', desc:'身法 +15%',     apply:function(){ G.mods.move *= 1.15; } },
+  { id:'hp',   name:'厚土', desc:'气血上限 +20%', apply:function(){ const p = G.player; p.maxHp = Math.round(p.maxHp * 1.2); healPlayer(p.maxHp * 0.25); } }
+];
+let legacyPicksLeft = 1;
+function renderLegacyCards(){
+  const box = document.getElementById('legacyCards');
+  if(!box) return;
+  box.innerHTML = '';
+  LEGACY_PICKS.forEach(function(pick){
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'card';
+    el.innerHTML = '<div class="c-name">' + pick.name + '</div><div class="c-desc">' + pick.desc + '</div>' +
+      '<div class="c-foot">传承</div>';
+    el.addEventListener('click', function(){
+      pick.apply();
+      legacyPicksLeft--;
+      banner('传承 · ' + pick.name);
+      if(legacyPicksLeft <= 0){ hideOverlay('legacyOv'); document.getElementById('btnPause').hidden = G.state !== 'playing'; }
+      else { document.getElementById('legacySub').textContent = '再择一项传承 · 还剩 ' + legacyPicksLeft + ' 次'; }
+    });
+    box.appendChild(el);
+  });
+}
+function openLegacy(){
+  legacyPicksLeft = 1;
+  renderLegacyCards();
+  document.getElementById('legacySub').textContent = '第 ' + G.endless.wave + ' 波走完一轮 · 传承永久生效';
+  document.getElementById('btnLegacyAd').hidden = false;
+  showOverlay('legacyOv', null);
+}
+function openSupply(){
+  if(!G.endless || (G.endless.supply || 0) >= 6) return;
+  document.getElementById('supplySub').textContent =
+    '看广告：卡组刷新 +2 · 回 25% 气血（本局还剩 ' + (6 - (G.endless.supply || 0)) + ' 次）';
+  showOverlay('supplyOv', 'btnSupplyAd');
+}
 function updateEndless(){
   const endless = G.endless;
   const wave = 1 + Math.floor(G.stageTime / ENDLESS_WAVE_SECONDS);
   if(wave !== endless.wave){
     endless.wave = wave;
-    banner('无尽第 ' + wave + ' 波 · 追兵攻势增强');
+    const sect = syncEndlessSect();
+    /* v0.95：灵石慢车道——每 100 只换 1 次刷新，给不看广告的玩家留路 */
+    if(G.kills - (endless.lastStone || 0) >= 100){
+      const gain = Math.floor((G.kills - (endless.lastStone || 0)) / 100);
+      endless.lastStone = (endless.lastStone || 0) + gain * 100;
+      G.rerolls = (G.rerolls || 0) + gain;
+      banner('灵石凝形 · 刷新 +' + gain);
+    } else {
+      banner('无尽第 ' + wave + ' 波 · ' + sect.name + ' 追兵' + (wave % ENDLESS_ROUND_WAVES === 0 ? ' · 一轮将尽' : ''));
+    }
   }
   if(G.boss || G.stageTime < endless.nextElder) return;
   G.bossSpawned = true;
@@ -5490,6 +5643,12 @@ function killBoss(z){
     G.gateOn = false;
     banner('长老伏诛 · 追兵不退 · 卡组刷新 +1');
     maybeOpenLevelUp();
+    if(G.endless.wave % ENDLESS_ROUND_WAVES === 0 && G.endless.legacyDone !== G.endless.wave){
+      G.endless.legacyDone = G.endless.wave;
+      openLegacy();
+    } else {
+      openSupply();
+    }
     return;
   }
   /* 众长老尽灭，余下小兵一并溃散，让玩家安心走去法阵 */
@@ -7170,6 +7329,12 @@ function syncReroll(){
   const left = Math.max(0, G.rerolls || 0);
   btn.textContent = '刷新卡组 · 剩 ' + left;
   btn.classList.toggle('locked', left <= 0);
+  const adBtn = document.getElementById('btnAdRefresh');
+  if(adBtn){
+    const quota = adRefreshLeft() > 0;
+    adBtn.hidden = !quota;
+    adBtn.disabled = !quota;
+  }
 }
 function openLevelUp(source){
   levelSource = source || 'battle';
@@ -7479,7 +7644,6 @@ function stageClear(){
   document.getElementById('clrBossTime').textContent = report?.bossActivated != null && report.bossDefeated != null
     ? '长老战 ' + Math.round(report.bossDefeated - report.bossActivated) + ' 秒 · 本关承伤 ' + Math.round(report.damageTaken) : '';
   document.getElementById('clrCombatReport').textContent = combatReportText();
-  document.getElementById('btnStageAd').hidden = G.stageRewardTaken || !!G.swordTrial;
   saveCheckpoint(G.stage + 1);
   showOverlay('clearOv', 'btnNextStage');
 }
@@ -7890,11 +8054,34 @@ function die(source){
   document.getElementById('resScore').textContent = G.score;
   document.getElementById('resKill').textContent = G.kills;
   document.getElementById('resTime').textContent = Math.floor(G.time) + 's';
-  document.getElementById('btnRevive').style.display = endless || G.revivesUsed ? 'none' : '';
+  const canRevive = endless
+    ? (endless.revives || 0) < (endless.wave >= 15 ? 2 : 1)
+    : !G.revivesUsed;
+  document.getElementById('btnRevive').style.display = canRevive ? '' : 'none';
+  const reviveBtn = document.getElementById('btnRevive');
+  const reviveTxt = endless ? ' 看广告 · 原地续命' : ' 看广告 · 续命一次';
+  if(reviveBtn){
+    if(reviveBtn.lastChild && reviveBtn.lastChild.nodeType === 3) reviveBtn.lastChild.textContent = reviveTxt;
+    else reviveBtn.textContent = reviveTxt.trim();
+  }
   document.getElementById('btnDouble').style.display = endless || G.doubled ? 'none' : '';
-  document.getElementById('resReviveNote').hidden = !!endless;
-  document.getElementById('resDoubleNote').hidden = !!endless;
+  document.getElementById('resReviveNote').hidden = !canRevive;
+  document.getElementById('resReviveNote').textContent = endless
+    ? '激励视频 · 回满气血并清场（第 15 波起可续 2 次）'
+    : '激励视频 · 回满气血 · 清空周围追兵';
+  document.getElementById('resDoubleNote').hidden = endless || G.doubled;
   document.getElementById('btnResultHome').hidden = !endless;
+  if(endless){
+    try{
+      const m = readMeta();
+      const best = m.endlessBest || { wave:0, score:0, elders:0, sect:'' };
+      if(endless.wave > best.wave || (endless.wave === best.wave && G.score > best.score)){
+        m.endlessBest = { wave:endless.wave, score:G.score, elders:endless.elders, sect:G.sect.name };
+        localStorage.setItem(META_KEY, JSON.stringify(m));
+        META_CACHE = m;
+      }
+    }catch(err){}
+  }
   showOverlay('resultOv', 'btnAgain');
 }
 
@@ -7954,7 +8141,9 @@ function syncEndlessLock(){
   const ok = endlessUnlocked();
   const note = btn.querySelector('.trial-note');
   btn.classList.toggle('locked', !ok);
-  if(note) note.textContent = ok ? '无尽生存 · 不影响战役存档' : '通关一周目后开启';
+  const best = readMeta().endlessBest;
+  if(note) note.textContent = !ok ? '通关一周目后开启'
+    : (best && best.wave ? '无尽 · 纪录 第 ' + best.wave + ' 波 · ' + (best.sect || '') : '无尽生存 · 不影响战役存档');
 }
 
 /* ================= HUD（SVG 组件层） ================= */
@@ -8130,7 +8319,7 @@ function syncHud(dt){
   const hint = t && (G.endless || !G.bossSpawned) ? ' · ' + (t.chosen ? t.chosen.name + '已激活' : '前方两处阵眼（可选）') : '';
   const distTxt = G.exitOn ? (Math.hypot(dx, dy) < 72 ? '法阵内 · 稍候即可过关' : arrow + ' 法阵已开 · 沿通道撤离')
     : bossAlive ? (leadBoss.idle ? arrow + ' 前往中央迎战长老' : (leadBoss.sect || s).boss.hint)
-    : G.endless ? '下一波 ' + Math.ceil(ENDLESS_WAVE_SECONDS - G.stageTime % ENDLESS_WAVE_SECONDS) + ' 秒 · 长老 ' + G.endless.elders + ' 位' + hint
+    : G.endless ? ((G.sect && G.sect.name || '无尽') + ' · 下一波 ' + Math.ceil(ENDLESS_WAVE_SECONDS - G.stageTime % ENDLESS_WAVE_SECONDS) + ' 秒 · 长老 ' + G.endless.elders + ' 位 · 第 ' + G.endless.wave + ' 波' + hint)
     : goal.quota === null ? '守关剩余 ' + Math.max(0, Math.ceil(goal.seconds - G.stageTime)) + ' 秒' + hint
     : '还差 ' + Math.max(0, goal.quota - (G.stageKills || 0)) + ' 只 · ' + (G.prologue ? '六门长老将至' : '长老将至');
   if(distTxt !== HUD_STATE.distTxt){ HUD_STATE.distTxt = distTxt; hudEl('distLabel').textContent = distTxt; }
@@ -8264,6 +8453,7 @@ function lockLandscape(){
 }
 function goFullscreen(){
   const el = document.documentElement;
+  if(!el) return;   /* v0.95：测试沙箱无 documentElement 时静默跳过 */
   const rq = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
   if(!rq) return;
   try{
@@ -10407,7 +10597,7 @@ document.getElementById('btnPause').addEventListener('click', pauseRun);
 
 /* ================= v0.93：难度（只影响修为获取） ================= */
 const DIFF = {
-  easy:   { name:'简单', glyph:'壹', xp:1.5,  en:'EASY',   line:'修为来得快，先摸清招式' },
+  easy:   { name:'简单', glyph:'壹', xp:1.64, en:'EASY',   line:'修为来得快，先摸清招式' },
   normal: { name:'中等', glyph:'贰', xp:1.25, en:'NORMAL', line:'不多不少，本味' },
   hard:   { name:'困难', glyph:'叁', xp:1.0,  en:'HARD',   line:'一分修为一分命' }
 };
@@ -10600,10 +10790,42 @@ document.getElementById('btnResultHome').addEventListener('click', function(){
   syncEndlessLock();
   showOverlay('startOv','btnSwordTrial');
 });
-document.getElementById('btnWinAgain').addEventListener('click', function(){ openPathPick(); });
 document.getElementById('btnNextStage').addEventListener('click', function(){ if(G.state === 'clear') nextStage(); });
-document.getElementById('btnStageAd').addEventListener('click', openStageReward);
 document.getElementById('btnReroll').addEventListener('click', rerollCards);
+document.getElementById('btnLegacyAd').addEventListener('click', function(){
+  playAd('双份传承', function(){
+    legacyPicksLeft = 2;
+    openLegacy();
+    document.getElementById('legacySub').textContent = '再择两项传承 · 还剩 2 次';
+    banner('广告奖励 · 传承双份');
+  });
+});
+document.getElementById('btnSupplyAd').addEventListener('click', function(){
+  playAd('领取补给', function(){
+    if(!G.endless) return;
+    G.endless.supply = (G.endless.supply || 0) + 1;
+    G.rerolls = (G.rerolls || 0) + 2;
+    healPlayer(G.player.maxHp * 0.25);
+    banner('补给到手 · 刷新 +2 · 气血回复');
+  });
+});
+document.getElementById('btnSupplySkip').addEventListener('click', function(){
+  hideOverlay('supplyOv');
+  document.getElementById('btnPause').hidden = G.state !== 'playing';
+});
+document.getElementById('btnAdClaim').addEventListener('click', function(){ if(!this.disabled) closeAd(true); });
+document.getElementById('btnAdRefresh').addEventListener('click', function(){
+  if(G.state !== 'levelup' || levelSource === 'breakOnly' || !adRefreshLeft()) return;
+  playAd('刷新卡组 +2', function(){
+    G.rerolls = (G.rerolls || 0) + 2;
+    G.adRefreshStage = G.stage || 1;
+    renderCards();
+    showOverlay('levelOv', 'btnReroll');
+    syncReroll();
+    syncBatchControls();
+    banner('广告奖励 · 刷新次数 +2');
+  });
+});
 document.getElementById('btnBatchUpgrade').addEventListener('click', function(){
   if(G.state !== 'levelup' || levelSource !== 'battle') return;
   batchUpgrades = !batchUpgrades;
@@ -10623,15 +10845,19 @@ document.getElementById('btnSaveUpgrades').addEventListener('click', function(){
   pendingCards = [];
   finishLevelUp(true, false);
 });
-function openStageReward(){
-  if(G.state !== 'clear' || !G.stageSettled || G.stageRewardTaken || G.swordTrial) return;
-  G.stageRewardTaken = true;
-  document.getElementById('btnStageAd').hidden = true;
-  openLevelUp('stageReward');
+function reviveAllowed(){
+  if(G.state !== 'dead') return false;
+  if(G.endless) return (G.endless.revives || 0) < (G.endless.wave >= 15 ? 2 : 1);
+  return !G.revivesUsed;
 }
 document.getElementById('btnRevive').addEventListener('click', function(){
-  if(G.state !== 'dead' || G.endless || G.revivesUsed) return;
-  G.revivesUsed = 1;
+  if(!reviveAllowed()) return;
+  playAd(G.endless ? '原地续命' : '续命一次', doRevive);
+});
+function doRevive(){
+  if(G.state !== 'dead') return;
+  if(G.endless){ G.endless.revives = (G.endless.revives || 0) + 1; }
+  else { G.revivesUsed = 1; }
   const p = G.player;
   healPlayer(p.maxHp);
   p.inv = 2.2;
@@ -10650,7 +10876,7 @@ document.getElementById('btnRevive').addEventListener('click', function(){
   syncUpBtn();
   cv.focus({ preventScroll:true });
   banner('一缕残魂 · 重整旗鼓');
-});
+}
 document.getElementById('btnDouble').addEventListener('click', function(){
   if(G.state !== 'dead' || G.endless || G.doubled) return;
   G.doubled = true; G.score *= 2;
