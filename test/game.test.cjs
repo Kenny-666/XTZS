@@ -5,14 +5,20 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { makeEmbeddedHtml } = require('../build-h5.cjs');
 
 const filename = join(__dirname, '..', '仙途追杀.html');
 const html = readFileSync(filename, 'utf8');
-const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
-assert.ok(scripts.length, 'Expected inline scripts in the game HTML');
-const markup = html.slice(0, scripts[0].index);
-const inlineScripts = scripts.filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs)).map((script) =>
-  new vm.Script(script[2], { filename, lineOffset: html.slice(0, script.index).split('\n').length - 1 }));
+function compileHtml(source) {
+  const scripts = [...source.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)];
+  assert.ok(scripts.length, 'Expected inline scripts in the game HTML');
+  return {
+    markup: source.slice(0, scripts[0].index),
+    inlineScripts: scripts.filter(([, attrs]) => !/\bsrc\s*=/i.test(attrs)).map(script =>
+      new vm.Script(script[2], { filename, lineOffset: source.slice(0, script.index).split('\n').length - 1 })),
+  };
+}
+const desktop = compileHtml(html);
 
 const noop = () => {};
 
@@ -59,7 +65,7 @@ function element(className = '') {
   };
 }
 
-function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
+function loadGame(seed = 12345, search = '?campaign=1', storage, start = true, { markup, inlineScripts, documentElement = element() } = desktop) {
   if (!/[?&]talk=/.test(search)) search += (search.includes('?') ? '&' : '?') + 'talk=0';
   /* v0.70：无尽试炼默认放行，锁门用例自己传 locked=1 验证 */
   if (!/[?&]locked=/.test(search)) search += '&unlock=1';
@@ -84,7 +90,7 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
     performance,
     location: { search },
     document: {
-      documentElement: element(),
+      documentElement,
       getElementById: get,
       createElement: (tag) => Object.assign(element(), { tagName: tag.toUpperCase() }),
       querySelectorAll(selector) {
@@ -142,6 +148,24 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true) {
     },
   };
 }
+
+test('embedded H5 starts normally without fullscreen or debug URL overrides', () => {
+  let fullscreenRequests = 0;
+  const documentElement = { requestFullscreen() { fullscreenRequests++; } };
+  const embedded = makeEmbeddedHtml(html);
+  assert.doesNotMatch(embedded, /<link\b[^>]*preview3d\.js/i);
+  const game = loadGame(42, '?auto=1&stage=20&god=1&unlock=1&renderer=3d&fps=1&talk=0', undefined, false,
+    { ...compileHtml(embedded), documentElement });
+  assert.equal(game.evalGame('G.state'), 'menu');
+  assert.equal(game.evalGame('typeof window.__dev'), 'undefined');
+  assert.equal(game.evalGame('typeof window.__god'), 'undefined');
+  assert.equal(game.evalGame('endlessUnlocked()'), false);
+  assert.equal(game.evalGame('FPS.on'), false);
+  assert.equal(game.evalGame('STAGE_TALK_ON'), true);
+  assert.equal(game.evalGame('document.head.children.length'), 0);
+  game.evalGame('goFullscreen()');
+  assert.equal(fullscreenRequests, 0);
+});
 
 test('3D preview loads only on request and keeps the run playable if the bundle fails', () => {
   const classic = loadGame(42);

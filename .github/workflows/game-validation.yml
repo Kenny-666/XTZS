@@ -24,6 +24,9 @@ jobs:
           npm run test:cocos-shared
       - name: Verify generated offline HTML
         run: node _mkdev.js --check
+      - name: Build and check TapTap H5 ZIP
+        shell: pwsh
+        run: ./build-taptap-h5.ps1
       - name: Run regressions and Cocos sample campaign
         run: node --test
       - name: Play the 2D Sword Sect trial

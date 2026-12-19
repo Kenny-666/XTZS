@@ -1738,7 +1738,8 @@ const DIR = {
 const TILE = CFG.TILE, COLS = CFG.COLS, ROWS = CFG.ROWS;
 const W = COLS * TILE, H = ROWS * TILE;
 const MAX_LV = CFG.weaponMax;
-const pageOptions = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const embeddedH5 = false; // EMBEDDED_H5_BUILD
+const pageOptions = new URLSearchParams(embeddedH5 || typeof location === 'undefined' ? '' : location.search);
 const trialMode = pageOptions.get('trial');
 let runMode = trialMode === 'sword' ? 'sword' : 'campaign';
 const isSwordTrial = () => runMode !== 'campaign';
@@ -1777,7 +1778,7 @@ document.getElementById('stageCountIntro').textContent = '主线共 ' + CFG.stag
 /* 修为名：等级 1-25 */
 /* 修为名（v0.12：40 级，六段） */
 /* ?talk=0 关闭关底对话演出（自动测试与快速验收用） */
-const STAGE_TALK_ON = !/(?:^|[?&])talk=0(?:&|=|$)/.test((typeof location !== 'undefined' && location.search) || '');
+const STAGE_TALK_ON = pageOptions.get('talk') !== '0';
 const CULT = (function(){
   const out = [];
   const L = '一二三四五';
@@ -1997,9 +1998,8 @@ const AudioSys = (function(){
       if(!r.ok) throw new Error('sprite');
       return r.arrayBuffer();
     });
-    bootP = src.then(function(ab){
-      return new Promise(function(res, rej){ a.decodeAudioData(ab, res, rej); });
-    }).then(function(buf){ sprite = buf; booted = true; }).catch(function(){ failed = true; });
+    bootP = src.then(function(ab){ return a.decodeAudioData(ab); })
+      .then(function(buf){ sprite = buf; booted = true; }).catch(function(){ failed = true; });
     return bootP;
   }
   function pick(base){
@@ -2034,9 +2034,7 @@ const AudioSys = (function(){
       if(!r.ok) throw new Error('bgm ' + key);
       return r.arrayBuffer();
     });
-    return src.then(function(ab){
-      return new Promise(function(res, rej){ a.decodeAudioData(ab, res, rej); });
-    }).then(function(buf){
+    return src.then(function(ab){ return a.decodeAudioData(ab); }).then(function(buf){
       cache.set(key, buf);
       if(cache.size > 5){ const first = cache.keys().next().value; if(first !== key) cache.delete(first); }
       return buf;
@@ -8263,6 +8261,7 @@ function lockLandscape(){
   }catch(e){}
 }
 function goFullscreen(){
+  if(embeddedH5) return;
   const el = document.documentElement;
   const rq = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
   if(!rq) return;
@@ -10353,7 +10352,7 @@ function getFrameProfile(){
   }
   return { samples:frameProfile.length, frameMs:stats('frameMs'), updateMs:stats('updateMs'), drawSubmitMs:stats('drawMs'), enemies:stats('enemies'), bullets:stats('bullets') };
 }
-try{ FPS.on = /(^|[?&])fps=1/.test(location.search); }catch(e){}
+FPS.on = pageOptions.get('fps') === '1';
 function fpsTick(raw){
   if(!FPS.on) return;
   FPS.acc += raw; FPS.n++;
@@ -10682,8 +10681,7 @@ requestAnimationFrame(loop);
 
 /* 调试参数：?auto=1 直接开打，&stage=N 跳到第 N 关（只用于截图/自测） */
 (function(){
-  if(typeof URLSearchParams === 'undefined' || typeof location === 'undefined') return;
-  const q = new URLSearchParams(location.search);
+  const q = pageOptions;
   if(q.get('dir')) window.__dirShow = true;
   if(!q.get('auto')) return;
   if(q.get('path')){ openPathPick(); return; }
@@ -10746,7 +10744,7 @@ requestAnimationFrame(loop);
 })();
 
 /* 供无头测试脚本使用 */
-window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextStage,
+if(!embeddedH5) window.__dev = { G:G, CFG:CFG, update:update, startRun:startRun, nextStage:nextStage,
   startStage:startStage, pickCard:function(i){ var c = pendingCards[i]; if(c) pickCard(c); },
   cards:function(){ return pendingCards; }, CULT:CULT, SECTS:SECTS, cultName:cultName,
   openUpgrade:openUpgradeFromButton, syncLvBtn:syncUpBtn, aliveCount:aliveCount, sealStage:sealStage,

@@ -1,15 +1,25 @@
 # 《仙途追杀》TapTap 小游戏上线计划
 
-**当前目标：在 TapTap 内直接玩的小游戏，不是安卓下载安装版。** 现有 APK 仅作为历史产物，不用于本次送审。优先保留玩法较完整的 Canvas 2D 网页版；如果平台要求专用小游戏运行时，再比较 Cocos 适配与拆分原生 Canvas 逻辑的成本。Cocos Creator 3.8 的公开发布平台列表未列出 TapTap，这不代表后台没有专用插件或接入方式。
+**目标：中国大陆 TapTap 内直接玩的 H5 小游戏，不需要 APK。** [官方 H5 适配指南](https://developer.taptap.cn/minigameapidoc/dev/engine/h5-adaptation/)支持 H5 发布。按 [TapTap CLI 的 H5 参考](https://cdn.jsdelivr.net/npm/@taptap/cli@2026.12.17/skills/taptap-package-management/references/h5-directory-upload.md)，输入目录根部包含 `index.html`；预打包 ZIP 则须恰好一层游戏目录，例如 `xtzs/index.html`。首发使用当前 Canvas 2D 内容：序章、20 关主线、完成首轮后解锁无尽试炼。63 关 Cocos 战役不是这个包的内容，不用于商店宣传。
 
 | 阶段 | 工作与验收 |
 | --- | --- |
-| 1. 确认接入 | 从 TapTap 开发者后台取得小游戏创建入口、接入文档或示例包。核对支持 H5 URL、H5 ZIP 还是专用小游戏包，并确认包体限制、HTTPS/域名、SDK、登录、防沉迷和审核要求。未确认前不假定与微信接口兼容。 |
-| 2. 适配并产出候选 | 如接受 H5，用正式 Canvas 2D 版制作移动端候选，在宿主内验证显示、触控、音频和浏览器权限；不依赖系统全屏。如果是专用运行时，按官方模板接入 Canvas、输入、生命周期、资源与存档 API，再构建小游戏包。 |
-| 3. TapTap 内验收 | 用实际测试入口在 Android 和 iOS 验证首启、横竖屏和安全区、首次触控解锁音效、前后台恢复、战役存读档、无尽试炼持续运行。以最终候选包或固定部署版本复测。 |
-| 4. 提审上线 | 核对发行主体、适用合规要求、素材授权与隐私披露；准备简介、图标、截图。由发行负责人通过小游戏入口提审，审核通过后验证玩家可以从 TapTap 直接打开游戏。 |
+| 1. 确定路线 | 采用官方 H5 ZIP，不使用安卓 APK、微信模板或仅提交网址。开发者在[后台创建小游戏](https://developer.taptap.cn/minigameapidoc/quick-start/guide/creation-improvement/)并核对账号可见的 H5 接入、SDK 和备案要求。 |
+| 2. 构建候选 | 运行 `pwsh -NoProfile -File .\build-taptap-h5.ps1`，生成 `dist/xtzs-taptap-h5.zip`；脚本检查 ZIP 目录与文件哈希，包含 22 首配乐及音效精灵。候选不请求浏览器全屏，不读取调试参数或加载 3D；普通网页和调试版保留原路径。通过离线产物检查、玩法回归与 H5 自测。 |
+| 3. 开发包上传 | 按[官方上传与自测指南](https://developer.taptap.cn/minigameapidoc/dev/engine/cli-guide/package-upload/)上传 H5 开发包，等待处理并生成自测二维码。记录 ZIP SHA-256 与后台版本；不上传密钥或借用其他主体。 |
+| 4. TapTap 真机验收 | 用 Android、iOS 的 TapTap 客户端分别验收首启、横竖屏与安全区、触控、音效、切后台恢复、同一账号/宿主中的存档继续、主线末关解锁无尽和无尽持续运行。若后台审核要求平台 API，按实际要求接入后重打同一套测试。 |
+| 5. 合规与上线 | 核对发行主体和[小游戏前置备案](https://developer.taptap.cn/minigameapidoc/quick-start/guide/pre-filing/)，审计素材授权和真实数据行为，准备图标、实机截图、简介与隐私材料。按[版本提审流程](https://developer.taptap.cn/minigameapidoc/quick-start/guide/game-publish/version/)送审，审核通过后确认在 TapTap 内可直接进入游戏。 |
 
-当前阻塞：未取得 TapTap 小游戏入口及其接入规范。普通安卓应用的 APK 文档不能作为小游戏规范。
+本地候选不等同于 TapTap 客户端实测或可正式上线。后台的项目权限、应用标识、备案及审核必须由发行方确认。H5 宿主注入 `window.tap`，本地包不引入第三方 SDK 或自建登录服务；官方通用创建指南要求接入 TapTap 登录，尚未确认纯单机 H5 是否豁免。若后台要求登录，按官方 `tap.login` / 服务端 `code2Session` 流程实现，应用密钥只放服务端，不能嵌入 ZIP。
+
+开发包预检（登录的是开发者 CLI，不是游戏内玩家；用真实后台 ID 替换占位值）：
+
+```powershell
+taptap-cli auth login
+taptap-cli upload-h5-package .\dist\h5-qa --dev-id DEV_ID --app-id APP_ID --screen-orientation 0 --dry-run
+```
+
+预检通过且有上传权限后，去掉 `--dry-run`，按交互确认实际上传。`0` 指横屏。不要把 APK 上传到小游戏条目。
 
 ## 历史方案：Android APK（本次不采用）
 
