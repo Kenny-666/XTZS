@@ -104,6 +104,7 @@
   .btn.ghost{background:transparent;color:#8FA3A9;box-shadow:inset 0 0 0 2px #2C3A40;
     font-weight:600;justify-content:center;}
   .note{font-size:10px;letter-spacing:1px;color:#6E8288;margin-top:-3px;}
+  #adOv .note.pause{margin-top:14px;font-size:11px;letter-spacing:.5px;color:#E4C27A;}
   .p-btns{display:flex;flex-direction:column;gap:12px;width:340px;max-width:100%;margin:20px auto 0;}
   .stats{display:flex;justify-content:center;gap:40px;margin:22px 0 2px;}
   .stat b{display:block;font-size:28px;font-weight:900;color:#E8C46A;font-variant-numeric:tabular-nums;}
@@ -1119,6 +1120,7 @@
     <div class="p-btns">
       <button class="btn primary" id="btnAdClaim" disabled>领取</button>
     </div>
+    <div class="note pause" id="adPauseNote" hidden>战局已暂停 · 领取后继续</div>
     <div class="note">接入 TapTap 广告 SDK 后，此处替换为激励视频回调</div>
   </div>
 </div>
@@ -3009,6 +3011,8 @@ function playAd(title, cb){
   btn.disabled = true;
   let left = 3;
   tip.textContent = '广告播放中 · ' + left + ' 秒';
+  const pauseNote = document.getElementById('adPauseNote');
+  if(pauseNote) pauseNote.hidden = G.state !== 'playing';
   showOverlay('adOv', null);
   if(adTimer) clearInterval(adTimer);
   adTimer = setInterval(function(){
@@ -4446,6 +4450,8 @@ function update(dt){
   if(G.castShow && G.castShow.ttl > 0){ G.castShow.ttl -= dt; if(G.castShow.ttl <= 0){ G.castShow = null; if(typeof HUD_STATE !== 'undefined') HUD_STATE.castTxt = null; } }
   updateFx(dt);
   if(G.state !== 'playing') return;
+  /* v0.95：广告 / 补给 / 传承等战斗内浮层弹出时冻结战局（不冻 UI 动画，只冻战场） */
+  if(activeOverlay) return;
   dirTick(dt);
   bossWatch(dt);
   dpsTick(dt);

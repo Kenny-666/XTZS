@@ -1483,6 +1483,13 @@ test('endless waves keep spawning during and after recurring elders without rese
   game.killBoss(first);
   assert.equal(G.endless.elders,1);
   assert.deepEqual(G.zombies,survivors);
+  /* v0.95：长老伏诛会弹补给面板，面板期间战局冻结，跳过后面板关闭再继续推波 */
+  assert.equal(game.visible('supplyOv'),true);
+  const frozen = G.stageTime;
+  game.update(0.5);
+  assert.equal(G.stageTime,frozen,'补给面板打开时不得推进战局');
+  game.click('btnSupplySkip');
+  assert.equal(game.visible('supplyOv'),false);
   assert.equal(G.exitOn,false);
   G.spawnT = 0;
   game.evalGame('updateSpawning(0.02)');
