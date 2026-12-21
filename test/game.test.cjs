@@ -338,15 +338,16 @@ test('live combo and DPS stay below the SVG HUD and clear of controls with TapTa
   }
 });
 
-test('portrait rotation and visual viewport offsets use the same coordinates for input and layout', () => {
+test('v0.96 portrait keeps the stage upright and visual viewport offsets stay shared', () => {
   const game = loadGame();
   const point = (x,y) => Array.from(game.evalGame(`Object.values(stagePoint(${x},${y}))`));
   game.evalGame('window.innerWidth=400; window.innerHeight=840; window.visualViewport={width:380,height:800,offsetLeft:9,offsetTop:12,scale:1}; resize()');
-  assert.deepEqual(Array.from(game.evalGame('[vw,vh,rotMode]')), [800,380,1]);
-  assert.deepEqual(point(369,112), [100,20]);
-  game.evalGame('joy.on=true; joy.dx=1; rotateStage()');
-  assert.deepEqual(Array.from(game.evalGame('[rotMode,joy.on,joy.dx]')), [-1,false,0]);
-  assert.deepEqual(point(29,712), [100,20]);
+  /* 竖屏不再整体旋转 90°，画面按真实竖屏排布 */
+  assert.deepEqual(Array.from(game.evalGame('[vw,vh,rotMode]')), [380,800,0]);
+  assert.deepEqual(point(109,112), [100,100]);
+  assert.equal(game.evalGame("document.getElementById('stage').classList.contains('rot')"), false);
+  /* 竖屏 HUD 缩放走屏宽分支，不再被横屏公式压到 0.76 下限 */
+  assert.ok(game.evalGame('HUD.portrait === true && HUD.s >= 0.7 && HUD.s <= 1.12'));
 });
 
 test('3D preview loads only on request and keeps the run playable if the bundle fails', () => {
