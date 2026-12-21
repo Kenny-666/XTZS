@@ -1,4 +1,10 @@
 const GameRules = (() => {
+  const TRIAL_MAP = Object.freeze({ TILE:44, COLS:80, ROWS:62 });
+
+  function trialEntrance({ TILE, ROWS } = TRIAL_MAP){
+    return { x:6 * TILE + 20, y:(ROWS >> 1) * TILE };
+  }
+
   function randomStream(seed, name) {
     let state = 2166136261;
     for (const char of `${seed}:${name}`) {
@@ -321,7 +327,7 @@ const GameRules = (() => {
     return Array.from({ length:total }, (_, i) => i);
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats, stageSectIdxs };
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, TRIAL_MAP, trialEntrance, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats, stageSectIdxs };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;

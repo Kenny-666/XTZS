@@ -52,7 +52,7 @@ function element(className = '') {
         for (const [, tag, role] of value.matchAll(/<(\w+)\b[^>]*?\bdata-role="([\w-]+)"[^>]*>/g)) {
           children.push(Object.assign(element(), { tagName:tag.toUpperCase(), role }));
         }
-        children.push(Object.assign(element(), { tagName:'CANVAS' }));
+        if (/<canvas\b/i.test(value)) children.push(Object.assign(element(), { tagName:'CANVAS' }));
       }
     },
     appendChild(child) { children.push(child); },
@@ -170,7 +170,7 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
     let listener, onShow, completeStartup, time = 1, writes = 0, logins = 0;
     const frames = new Map(), events = new Map();
     let nextFrame = 0;
-    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v1', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
+    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v3', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
     const battle = {
       registerListener(value) { listener = value; },
       unregisterListener() { listener = null; },
@@ -201,11 +201,15 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
         getLaunchOptionsSync:() => id === 'guest' ? { query:{ roomId:'cold-room' } } : {} },
       performance:{ now:() => time },
       setTimeout:(fn, delay) => delay === 650 ? (completeStartup = fn, undefined) : setTimeout(fn, delay),
-      addEventListener:(type, callback) => events.set(type, callback),
+      addEventListener:(type, callback) => {
+        if (!events.has(type)) events.set(type, []);
+        events.get(type).push(callback);
+      },
+      removeEventListener:(type, callback) => events.set(type, (events.get(type) || []).filter(fn => fn !== callback)),
       requestAnimationFrame:fn => { frames.set(++nextFrame, fn); return nextFrame; },
       cancelAnimationFrame:id => frames.delete(id),
     } });
-    // The solo renderer already has independent coverage; retain only the co-op animation loop.
+    // Rendering is covered separately; run both the original and networking animation loops.
     game.evalGame('draw = () => {}');
     const baseline = writes;
     const ui = expression => game.evalGame(`document.getElementById('stage').children.at(-1).${expression}`);
@@ -218,7 +222,9 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
     };
     return { game, ui, control, flush, step, completeStartup:() => completeStartup(), countLogins:() => logins, show:options => onShow(options),
       unchanged:() => assert.equal(writes, baseline), key(type, key) {
-      events.get(type)({ key, preventDefault:noop, stopImmediatePropagation:noop });
+      let stopped = false;
+      const event = { key, preventDefault:noop, stopImmediatePropagation:() => { stopped = true; } };
+      for (const callback of events.get(type)) { callback(event); if (stopped) break; }
     } };
   };
   const host = makeClient('host'), guest = makeClient('guest');
@@ -250,23 +256,51 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
   guest.step(); host.step();
   assert.equal(host.control('start', 'hidden'), false);
   host.control('start');
-  host.step(); guest.step();
-  assert.equal(guest.control('match', 'hidden'), false);
-  guest.key('keydown', 'd');
-  for (let i = 0; i < 20; i++) { host.step(); guest.step(); await guest.flush(); }
-  guest.key('keyup', 'd');
-  assert.match(host.control('status', 'textContent'), /第 1\/4 波/);
-  assert.equal(host.control('status', 'textContent'), guest.control('status', 'textContent'));
-  assert.ok(inputs.some(input => input.x === 1), JSON.stringify(inputs));
-  assert.ok(snapshots.at(-1).players[1].x > snapshots[0].players[1].x, JSON.stringify(snapshots.map(s => [s.tick,s.players[1].x])));
-  assert.equal(snapshots.at(-1).players[0].x, snapshots[0].players[0].x);
-  for (const player of [host, guest]) player.key('keydown', ' ');
-  for (let i = 0; i < 3700 && !/试炼成功|止步第 \d+ 波/.test(guest.control('status', 'textContent')); i++) {
+  for (let i = 0; i < 240 && guest.control('match', 'hidden'); i++) {
     host.step(); guest.step(); await guest.flush();
   }
-  assert.ok(inputs.some(input => input.attack));
-  assert.match(guest.control('status', 'textContent'), /试炼成功|止步第 \d+ 波/);
-  assert.equal(host.control('status', 'textContent'), guest.control('status', 'textContent'));
+  assert.equal(guest.control('match', 'hidden'), false, 'guest enters the original trial only after a complete initial state');
+  const initial = host.game.evalGame('trialCoopBridge.snapshot()');
+  assert.equal(host.ui("querySelector('canvas')"), null, 'no separate multiplayer battlefield');
+  guest.key('keydown', 'd');
+  for (let i = 0; i < 45; i++) { host.step(); guest.step(); await guest.flush(); }
+  guest.key('keyup', 'd');
+  assert.match(host.control('status', 'textContent'), /玄剑宗试炼/);
+  assert.ok(inputs.some(data => data.input.x === 1));
+  const moved = host.game.evalGame('trialCoopBridge.snapshot()');
+  const actor = (data, slot) => data.players[slot].player || data.players[slot];
+  assert.ok(actor(moved, 1).x > actor(initial, 1).x);
+  assert.equal(actor(moved, 0).x, actor(initial, 0).x);
+  assert.ok(snapshots.every(packet => Buffer.byteLength(JSON.stringify(packet)) < 2048));
+
+  host.game.evalGame('{ const restore = coopEnter(1); G.pendingLevels = 1; restore(); }');
+  for (let i = 0; i < 240 && guest.game.evalGame('trialCoopBridge.status().pendingLevels') !== 1; i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.equal(guest.game.evalGame('trialCoopBridge.status().pendingLevels'), 1);
+  guest.game.click('upBtn');
+  for (let i = 0; i < 240 && !guest.game.evalGame('trialCoopBridge.offer()'); i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  const offer = guest.game.evalGame('trialCoopBridge.offer()');
+  assert.ok(offer && offer.cards.length > 0, 'host issues the guest its own original upgrade offer');
+  const choice = offer.cards.findIndex(card => card.kind === 'up' || card.kind === 'new');
+  assert.ok(choice >= 0);
+  const card = offer.cards[choice], level = actor(host.game.evalGame('trialCoopBridge.snapshot()'), 1).weapons[card.ref] || 0;
+  guest.game.click('cards', choice);
+  for (let i = 0; i < 240 && guest.game.evalGame('trialCoopBridge.offer()'); i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.equal(guest.game.evalGame('trialCoopBridge.offer()'), null);
+  assert.equal(actor(host.game.evalGame('trialCoopBridge.snapshot()'), 1).weapons[card.ref], level + 1);
+
+  // Exercise the original boss death and altar rule, not a replacement wave counter.
+  host.game.evalGame('spawnBoss(); killBoss(G.boss); G.player.x = G.altarX; G.player.y = G.altarY;');
+  for (let i = 0; i < 480 && !/试炼成功/.test(guest.control('status', 'textContent')); i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.match(host.control('status', 'textContent'), /试炼成功/);
+  assert.match(guest.control('status', 'textContent'), /试炼成功/);
   guest.control('exit');
   await guest.flush();
   host.control('exit');
@@ -277,6 +311,54 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
     assert.equal(player.countLogins(), 1);
     assert.equal(player.game.evalGame('G.state'), 'menu');
   }
+  // Reopen both clients, then leave mid-match. The remaining host must be
+  // able to create a fresh room without a second login or a campaign write.
+  host.game.click('btnCoop'); guest.game.click('btnCoop');
+  host.control('create'); await host.flush();
+  guest.control('invite', `value = 'r'`); guest.control('invite', `fire('input')`);
+  guest.control('join'); await guest.flush();
+  guest.step(); host.step(); host.control('start');
+  for (let i = 0; i < 240 && !guest.game.evalGame('trialCoopBridge.isActive()'); i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.equal(guest.game.evalGame('trialCoopBridge.isActive()'), true);
+  assert.equal(host.game.evalGame('trialCoopBridge.isActive()'), true);
+  guest.control('exit'); await guest.flush(); await host.flush();
+  assert.equal(host.game.evalGame('trialCoopBridge.isActive()'), false);
+  host.control('create'); await host.flush();
+  assert.equal(host.control('occupancy', 'textContent'), '1/2 人');
+  host.control('exit'); await host.flush();
+  assert.equal(rooms.size, 0);
+  for(const player of [host, guest]) { player.unchanged(); assert.equal(player.countLogins(), 1); }
+});
+
+test('first campaign pickup and upgrade show once without pausing play', () => {
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value), removeItem:key => cells.delete(key) };
+  const game = loadGame(42, '?campaign=1', storage);
+  assert.equal(game.visible('firstRunHint'), false);
+  game.evalGame('G.prologue = false; G.gems.push({x:G.player.x,y:G.player.y,v:G.player.xpNeed + 1});');
+  game.evalGame('update(1/30);');
+  assert.equal(game.G.state, 'playing');
+  assert.equal(game.visible('firstRunHint'), true);
+  assert.match(game.evalGame("document.getElementById('firstRunHint').textContent"), /拾取灵晶/);
+  game.evalGame('G.time += 4.1; syncHud();');
+  assert.match(game.evalGame("document.getElementById('firstRunHint').textContent"), /强化已就绪/);
+  assert.ok(game.G.pendingLevels > 0);
+  game.click('upBtn');
+  assert.equal(game.visible('firstRunHint'), false);
+  game.chooseSkill();
+  const again = loadGame(42, '?campaign=1', storage);
+  again.evalGame('addXp(G.player.xpNeed + 1, true);');
+  assert.equal(again.visible('firstRunHint'), false);
+});
+
+test('campaign defeat highlights stage, main arts and retry', () => {
+  const game = loadGame();
+  game.evalGame("G.prologue = false; G.stage = 3; G.player.weapons.sword = 4; die('玄剑宗长老');");
+  assert.equal(game.visible('resultOv'), true);
+  assert.equal(game.visible('btnAgain'), true);
+  assert.match(game.evalGame("document.getElementById('resSub').textContent"), /止步第 3 关.*主修.*4 层/);
 });
 
 test('embedded H5 starts normally without fullscreen or debug URL overrides', () => {
@@ -313,15 +395,19 @@ test('viewport changes expand widescreen camera, preserve narrow coverage and ke
   assert.ok(narrow[0]/narrow[2] >= 880);
 });
 
-test('live combo and DPS stay below the SVG HUD and clear of controls with TapTap insets', () => {
+test('combo sits alongside HP while staying clear of the objective and score', () => {
   const game = loadGame();
-  for (const [width, height] of [[834,384],[1668,768],[480,270],[390,844]]) {
+  for (const [width, height] of [[792,364],[834,384],[1668,768],[480,270],[390,844],[320,568]]) {
     assert.equal(game.evalGame(`(() => {
       window.innerWidth=${width}; window.innerHeight=${height};
-      const insets = safeInsets;
+      const insets = safeInsets, attrs = {};
+      const elements = ['hpPlate','distG','distTrack','scoreG'];
+      const setters = elements.map(id => hudEl(id).setAttribute);
+      elements.forEach(id => { hudEl(id).setAttribute = (key,value) => { attrs[id + '.' + key] = value; }; });
       safeInsets = () => ({l:12,r:16,t:48,b:9});
       resize();
       safeInsets = insets;
+      elements.forEach((id,i) => { hudEl(id).setAttribute = setters[i]; });
       G.combo=210; G.comboT=1; G.player.weapons={sword:14};
       const arcs=[], labels=[];
       const arc=ctx.arc, fill=ctx.fillText;
@@ -329,11 +415,18 @@ test('live combo and DPS stay below the SVG HUD and clear of controls with TapTa
       ctx.fillText=(t,x,y) => labels.push([t,x,y]);
       try { drawComboBadge(); drawDpsPanel(); }
       finally { ctx.arc=arc; ctx.fillText=fill; }
-      const safe=HUD.insets, hpScale=(vw-safe.l-safe.r)/HUD.s < 760 ? 1 : 1.12;
-      const hpBottom=safe.t+(10+114*hpScale)*HUD.s;
-      const clockBottom=safe.t+76*HUD.s;
+      const parse = key => attrs[key].match(/-?[\\d.]+/g).map(Number);
+      const safe=HUD.insets, [hx,hy,hpScale]=parse('hpPlate.transform');
+      const [goalX,goalY,goalScale]=parse('distG.transform');
+      const goalRight=goalX+Number(attrs['distTrack.width'])*goalScale;
+      const [scoreX,scoreY]=parse('scoreG.transform');
+      const hpRight=safe.l+(hx+170*hpScale)*HUD.s;
+      const hpCenter=safe.t+(hy+48*hpScale)*HUD.s;
+      const clockBottom=safe.t+(scoreY+64)*HUD.s;
       const dps=labels.filter(([t]) => t!=='210' && t!=='连斩');
-      return arcs.length > 0 && arcs.every(([x,y,r]) => x-r >= safe.l && y-r > hpBottom) &&
+      return arcs.length > 0 && arcs.every(([x,y,r]) =>
+        x-r > hpRight && x+r < safe.l+scoreX*HUD.s && Math.abs(y-hpCenter)<.1 &&
+        (x+r < goalX || x-r > goalRight || y-r > goalY+8*goalScale || y+r < goalY-24*goalScale)) &&
         dps.every(([,x,y]) => x <= vw-safe.r && y > clockBottom && y < HUD.dps.bottom) &&
         (${width} < 800 || dps.some(([t]) => t==='飞剑'));
     })()`), true, `${width}×${height}`);
@@ -2235,4 +2328,140 @@ test('v0.71 each elder kill grants one reroll and elder fights thin out the mobs
 
   G.bossSpawned = true;
   assert.equal(game.evalGame('stageEnemyCap()'), 30);
+});
+
+
+test('original trial co-op bridge preserves the solo map, spawn and independent paths, and ticks the world once', () => {
+  const solo = loadGame(42, '?trial=sword', undefined, false);
+  solo.evalGame('startRun(42)');
+  const game = loadGame(42, '', undefined, false);
+  game.evalGame('draw=()=>{}');
+  assert.equal(game.evalGame("trialCoopBridge.start({seed:42,self:0,host:true,paths:['sword','talisman']})"), true);
+  const snapshot = () => JSON.parse(game.evalGame('JSON.stringify(trialCoopBridge.snapshot())'));
+  const initial = snapshot();
+  assert.deepEqual(initial.map.grid, JSON.parse(solo.evalGame('JSON.stringify(Array.from(grid))')));
+  assert.equal(initial.players[0].player.x, solo.G.player.x);
+  assert.equal(initial.players[1].player.y, solo.G.player.y);
+  assert.deepEqual(initial.players[0].player.weapons, {sword:1,frost:1});
+  assert.deepEqual(initial.players[1].player.weapons, {talisman:1,thunder:1});
+  game.evalGame('G.zombies=[];G.hazards=[];G.spawnT=100;trialCoopBridge.step(1/60,[{x:1,y:0},{x:0,y:1}]);');
+  const next = snapshot();
+  assert.ok(next.players[0].player.x > initial.players[0].player.x);
+  assert.ok(next.players[1].player.y > initial.players[1].player.y);
+  assert.ok(Math.abs(next.world.time - 1 / 60) < 1e-9);
+  assert.ok(Math.abs(next.world.stageTime - 1 / 60) < 1e-9);
+  game.evalGame('last=0;loop(1000/60)');
+  assert.equal(snapshot().world.time, next.world.time, 'the ordinary render loop must not double tick co-op');
+});
+
+test('original trial co-op card authority keeps offers isolated and rejects stale choices while the world waits', () => {
+  const game = loadGame(7, '', undefined, false);
+  game.evalGame("trialCoopBridge.start({seed:7,self:0,host:true,paths:['sword','thunder']}); coopPlayers.forEach(actor=>actor.fields.pendingLevels=1); G.pendingLevels=1;");
+  assert.equal(game.evalGame("trialCoopBridge.command(0,{kind:'upgrade'})"), true);
+  assert.equal(game.evalGame("trialCoopBridge.command(1,{kind:'upgrade'})"), true);
+  const offers = JSON.parse(game.evalGame('JSON.stringify(trialCoopBridge.snapshot().players.map(p=>p.offer))'));
+  assert.notEqual(offers[0].offerId, offers[1].offerId);
+  const oldTime = game.G.time;
+  game.evalGame('trialCoopBridge.step(1,[{x:1},{y:1}])');
+  assert.equal(game.G.time, oldTime);
+  const card = offers[1].cards.find(card => card.kind === 'up' && card.ref === 'thunder') || offers[1].cards.find(card=>card.kind==='up');
+  assert.ok(card);
+  const before = JSON.parse(game.evalGame('JSON.stringify(trialCoopBridge.snapshot().players.map(p=>p.player.weapons))'));
+  const choose = `trialCoopBridge.command(1,${JSON.stringify({kind:'choose',offerId:offers[1].offerId,id:card.id})})`;
+  assert.equal(game.evalGame(choose), true);
+  assert.equal(game.evalGame(choose), false);
+  const after = JSON.parse(game.evalGame('JSON.stringify(trialCoopBridge.snapshot().players.map(p=>p.player.weapons))'));
+  assert.deepEqual(after[0], before[0]);
+  assert.equal(after[1][card.ref], before[1][card.ref] + 1);
+  assert.equal(game.G.state, 'levelup', 'the other player still has an offer');
+  assert.equal(game.evalGame(`trialCoopBridge.command(0,${JSON.stringify({kind:'choose',offerId:offers[0].offerId,id:offers[0].cards[0].id})})`), true);
+  assert.equal(game.G.state, 'playing');
+});
+
+test('original trial co-op snapshot applies remote combat and offers without executing guest spells or saves', () => {
+  let writes = 0;
+  const storage = { getItem:() => null, setItem:() => writes++, removeItem:() => writes++ };
+  const host = loadGame(18, '', storage, false);
+  const guest = loadGame(18, '', storage, false, { ...desktop, globals:{
+    Path2D:class { constructor() { return new Proxy({}, { get:() => noop }); } },
+  } });
+  host.evalGame("trialCoopBridge.start({seed:18,self:0,host:true,paths:['sword','qi']})");
+  guest.evalGame("trialCoopBridge.start({seed:18,self:1,host:false,paths:['sword','qi']});ctx.measureText=()=>({width:1});let bridgeDraws=0;const originalCoopDraw=draw;draw=()=>{bridgeDraws++;originalCoopDraw()}");
+  const baseline = writes;
+  host.evalGame('G.zombies=[];G.hazards=[];G.spawnT=100;trialCoopBridge.step(1/60,[{x:1},{y:1}]);const guestUpgradeContext=coopEnter(1);G.pendingLevels=1;guestUpgradeContext();trialCoopBridge.command(1,{kind:"upgrade"})');
+  let state = JSON.parse(host.evalGame('JSON.stringify(trialCoopBridge.snapshot())'));
+  assert.equal(guest.evalGame(`trialCoopBridge.apply(${JSON.stringify(state)})`), true);
+  assert.equal(guest.G.time, host.G.time);
+  assert.equal(guest.evalGame('bridgeDraws'), 1, 'applying state uses the original draw entry point');
+  assert.equal(guest.G.player.y, state.players[1].player.y);
+  assert.equal(guest.evalGame('trialCoopBridge.step(1,[])'), false);
+  assert.equal(guest.evalGame('trialCoopBridge.apply({version:1})'), false);
+  guest.evalGame('let sentCoopCommand=null;trialCoopBridge.setCommandSender(command=>sentCoopCommand=command);pickCard(pendingCards[0])');
+  const command = JSON.parse(guest.evalGame('JSON.stringify(sentCoopCommand)'));
+  assert.equal(command.kind, 'choose');
+  assert.equal(command.slot, 1);
+  assert.equal(command.offerId, state.players[1].offer.offerId);
+  assert.equal(guest.evalGame('trialCoopBridge.offer().offerId'), command.offerId, 'guest never applies a local card');
+  assert.equal(host.evalGame(`trialCoopBridge.command(1,${JSON.stringify(command)})`), true);
+  state = JSON.parse(host.evalGame('JSON.stringify(trialCoopBridge.snapshot())'));
+  assert.equal(guest.evalGame(`trialCoopBridge.apply(${JSON.stringify(state)})`), true);
+  assert.equal(guest.evalGame('trialCoopBridge.offer()'), null);
+  guest.evalGame('saveCheckpoint(2);trialCoopBridge.stop()'); host.evalGame('saveCheckpoint(2);trialCoopBridge.stop()');
+  assert.equal(writes, baseline);
+  assert.equal(guest.G.state, 'menu');
+});
+
+test('original trial co-op targets the nearest survivor, hits both players and shares one original channel and exit', () => {
+  const game = loadGame(27, '', undefined, false);
+  game.evalGame("trialCoopBridge.start({seed:27,self:0,host:true});G.hazards=[];G.zombies=[];G.spawnT=100;coopPlayers[0].player.inv=0;coopPlayers[1].player.inv=0;G.warns=[{x:G.player.x,y:G.player.y,r:80,t:0,delay:0,dmg:5,color:'#fff'}];trialCoopBridge.step(1/60,[])");
+  assert.ok(game.evalGame('coopPlayers.every(actor=>actor.player.hp<actor.player.maxHp)'));
+  game.evalGame("coopPlayers[0].player.hp=0;die('first');");
+  assert.equal(game.G.state, 'playing');
+  assert.equal(game.evalGame('coopNearest(coopPlayers[0].player)'), 1);
+  game.evalGame('const trialNode=G.swordTrial.nodes[0];coopPlayers.forEach(actor=>{actor.player.hp=actor.player.maxHp;actor.player.x=trialNode.x;actor.player.y=trialNode.y});trialCoopBridge.step(1/60,[])');
+  assert.ok(game.evalGame('G.swordTrial.nodes[0].progress <= 1/60 + 1e-9'));
+  game.evalGame('G.exitOn=true;G.bossSpawned=true;G.boss=null;G.zombies=[];coopPlayers[0].player.hp=0;coopPlayers[1].player.x=G.altarX;coopPlayers[1].player.y=G.altarY;for(let i=0;i<60;i++)trialCoopBridge.step(1/60,[])');
+  assert.equal(game.G.state, 'clear');
+  assert.equal(game.evalGame('trialCoopBridge.snapshot().state'), 'clear');
+});
+
+test('original trial co-op projectiles resolve using their owner mods rather than the local player', () => {
+  const game = loadGame(81, '', undefined, false);
+  game.evalGame("trialCoopBridge.start({seed:81,self:0,host:true});G.hazards=[];G.zombies=[];G.spawnT=100;coopPlayers[0].mods.dmg=1;coopPlayers[1].mods.dmg=3;coopPlayers.forEach(actor=>{actor.player.weapons={};actor.player.cds={}});const target=makeZ('walker',G.player.x+80,G.player.y,{});target.hp=target.maxHp=1000;target.idle=false;G.bullets.push({owner:1,x:target.x,y:target.y,px:target.x,py:target.y,vx:0,vy:0,life:1,hit:[],r:4,pierce:0,dmg:10,kind:'sword',color:'#fff'});trialCoopBridge.step(1/60,[])");
+  assert.equal(game.evalGame('G.zombies[0].hp'), 970);
+  assert.equal(game.G.mods.dmg, 1);
+});
+
+
+test('original trial co-op sustained zones and burn procs keep the caster context and all-team death is terminal', () => {
+  const game = loadGame(93, '', undefined, false);
+  game.evalGame("trialCoopBridge.start({seed:93,self:0,host:true});G.zombies=[];G.hazards=[];G.spawnT=100;coopPlayers.forEach(actor=>{actor.player.weapons={};actor.player.cds={};actor.player.inv=0});coopPlayers[1].mods.dmg=3;const zoneTarget=makeZ('tank',G.player.x+100,G.player.y,{});zoneTarget.hp=zoneTarget.maxHp=1000;zoneTarget.idle=false;G.zones.push({owner:1,x:zoneTarget.x,y:zoneTarget.y,r:100,t:0,ttl:2,tick:0,dmg:10,kind:'strace'});trialCoopBridge.step(1/60,[])");
+  assert.equal(game.evalGame('G.zombies[0].hp'), 970);
+  game.evalGame("const restoreBurnOwner=coopEnter(1);setBurnDamage(G.zombies[0],12);restoreBurnOwner();setBurnDamage(G.zombies[0],3)");
+  assert.equal(game.evalGame('G.zombies[0].burnOwner'), 1, 'a weaker burn must not steal the stronger caster context');
+  game.evalGame("G.zones=[];G.zombies=[];const contact=makeZ('walker',G.player.x,G.player.y,{});contact.idle=false;contact.atkCd=0;trialCoopBridge.step(1/60,[])");
+  assert.equal(game.evalGame('coopPlayers[0].player.hp'), game.evalGame('coopPlayers[1].player.hp'));
+  assert.ok(game.evalGame('coopPlayers[0].player.hp < coopPlayers[0].player.maxHp'));
+  game.evalGame("coopPlayers[0].player.hp=0;die('first');");
+  assert.equal(game.G.state, 'playing');
+  game.evalGame("coopPlayers[1].player.hp=0;die('second')");
+  assert.equal(game.G.state, 'dead');
+  assert.equal(game.evalGame('trialCoopBridge.snapshot().state'), 'over');
+  game.click('btnRevive');
+  assert.equal(game.G.state, 'dead', 'solo revival cannot mutate a co-op match');
+});
+
+test('original trial co-op pause and reroll are authoritative and original result buttons leave the match', () => {
+  const game = loadGame(15, '', undefined, false);
+  game.evalGame("trialCoopBridge.start({seed:15,self:0,host:true});G.pendingLevels=1;trialCoopBridge.command(0,{kind:'upgrade'});const oldOfferId=trialCoopBridge.offer().offerId");
+  assert.equal(game.evalGame("trialCoopBridge.command(0,{kind:'reroll',offerId:oldOfferId})"), true);
+  assert.equal(game.evalGame("trialCoopBridge.command(0,{kind:'choose',offerId:oldOfferId,index:0})"), false);
+  assert.equal(game.evalGame("trialCoopBridge.command(0,{kind:'choose',offerId:trialCoopBridge.offer().offerId,index:0})"), true);
+  game.evalGame("trialCoopBridge.command(1,{kind:'pause',paused:true});trialCoopBridge.step(1,[])");
+  assert.equal(game.G.time, 0);
+  assert.equal(game.G.state, 'manualPause');
+  game.evalGame("trialCoopBridge.command(1,{kind:'pause',paused:false});G.state='clear'");
+  game.click('btnNextStage');
+  assert.equal(game.evalGame('trialCoopBridge.isActive()'), false);
+  assert.equal(game.G.state, 'menu');
 });

@@ -8,7 +8,7 @@ const path = require('node:path');
 function harness(playerId = 'host') {
   const calls = [];
   let events, time = 0;
-  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v1', players:[{ id:'host' }] };
+  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v3', players:[{ id:'host' }] };
   const battle = {
     registerListener(listener) { calls.push('register'); events = listener; },
     unregisterListener(listener) { assert.equal(listener, events); calls.push('unregister'); },
@@ -63,7 +63,7 @@ test('guest joins by room id; wrong-mode rooms are rejected and released', async
   assert.deepEqual(h.calls[3], ['join', { roomId:'room_1' }]);
   assert.equal(h.room.at(-1).host, false);
   await h.client.close();
-  h.info.type = 'different-mode';
+  h.info.type = 'xtzs-duo-v1';
   await assert.rejects(h.client.open('room_1'), /不是当前版本/);
   assert.deepEqual(h.calls.slice(-3), ['unregister','leave','disconnect']);
 });

@@ -1,194 +1,148 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else if (typeof define === 'function' && define.amd) define([], factory);
   else root.XTZSTapCoopArena = factory();
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = 1;
-  const WIDTH = 960;
-  const HEIGHT = 540;
-  const HZ = 30;
-  const MAX_STEP_TICKS = 8;
-  const MAX_TICKS = 120 * HZ;
-  const PLAYER_HP = 8;
-  const PLAYER_RADIUS = 14;
-  const PLAYER_SPEED = 185 / HZ;
-  const ATTACK_RADIUS = 96;
-  const ATTACK_COOLDOWN = 12;
-  const ATTACK_VISIBLE = 4;
-  const CONTACT_RADIUS = 23;
-  const HIT_COOLDOWN = 18;
-  const WAVE_BREAK = 45;
-  const WAVES = [4, 6, 8, 10];
-  const ENTRY_POINTS = [
-    [24, 270], [936, 270], [480, 24], [480, 516], [200, 24],
-    [760, 516], [760, 24], [200, 516], [24, 100], [936, 440],
-  ];
-  const NEUTRAL = { x: 0, y: 0, attack: false };
-
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const VERSION = 3;
+  const LIMIT = 2 * 1024 * 1024;
+  const PART_SIZE = 1600;
+  const MAX_PARTS = 512;
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const safeKey = key => !['__proto__', 'prototype', 'constructor'].includes(String(key));
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-  const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  const waveHP = wave => wave < 3 ? 2 : 3;
 
   function readInput(raw) {
-    if (!record(raw)) return null;
-    const { x, y, attack } = raw;
-    if (!Number.isFinite(x) || !Number.isFinite(y) || typeof attack !== 'boolean') return null;
-    const dx = clamp(x, -1, 1);
-    const dy = clamp(y, -1, 1);
-    const length = Math.hypot(dx, dy);
-    const scale = length > 1 + Number.EPSILON ? length : 1;
-    return { x: dx / scale || 0, y: dy / scale || 0, attack };
+    if (!record(raw) || !Number.isFinite(raw.x) || !Number.isFinite(raw.y)) return null;
+    const x = Math.max(-1, Math.min(1, raw.x)), y = Math.max(-1, Math.min(1, raw.y));
+    const length = Math.max(1, Math.hypot(x, y));
+    return { x:x / length, y:y / length };
   }
 
-  // Full render state, not a checkpoint for resuming authority. Readers take decoded JSON.
-  function readSnapshot(raw) {
-    if (!record(raw)) return null;
-    const { v, width, height, tick, wave, waves, status, nextWave, players, enemies } = raw;
-    if (v !== VERSION || width !== WIDTH || height !== HEIGHT || waves !== WAVES.length ||
-        !integer(tick, 0, MAX_TICKS) || !integer(wave, 1, waves) || !integer(nextWave, 0, WAVE_BREAK) ||
-        !['playing', 'won', 'lost'].includes(status) || !Array.isArray(players) || players.length !== 2 ||
-        !Array.isArray(enemies) || enemies.length > WAVES[wave - 1]) return null;
-
-    const cleanPlayers = [];
-    for (const player of players) {
-      if (!record(player)) return null;
-      const { x, y, hp, attackTicks } = player;
-      if (!integer(x, PLAYER_RADIUS, WIDTH - PLAYER_RADIUS) || !integer(y, PLAYER_RADIUS, HEIGHT - PLAYER_RADIUS) ||
-          !integer(hp, 0, PLAYER_HP) || !integer(attackTicks, 0, hp > 0 ? ATTACK_VISIBLE : 0)) return null;
-      cleanPlayers.push({ x, y, hp, attackTicks });
+  // ASCII JSON makes the same bounded codec available in browsers and Node, without dependencies.
+  function pack(value) {
+    const text = JSON.stringify(value).replace(/[^\x00-\x7f]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
+    if (text.length > LIMIT) throw new Error('试炼状态过大，无法同步。');
+    const dict = new Map(), codes = [];
+    let next = 128, word = '';
+    for (const char of text) {
+      const joined = word + char;
+      if (joined.length === 1 || dict.has(joined)) word = joined;
+      else {
+        codes.push(word.length === 1 ? word.charCodeAt(0) : dict.get(word));
+        if (next < 65536) dict.set(joined, next++);
+        word = char;
+      }
     }
-    const cleanEnemies = [];
-    let lastId = 0;
-    for (const enemy of enemies) {
-      if (!record(enemy)) return null;
-      const { id, x, y, hp, strikeTick } = enemy;
-      if (!integer(id, lastId + 1, WAVES[wave - 1]) || !integer(x, 0, WIDTH) || !integer(y, 0, HEIGHT) ||
-          !integer(hp, 1, waveHP(wave)) || (strikeTick != null && !integer(strikeTick, 1, tick))) return null;
-      cleanEnemies.push(strikeTick == null ? { id, x, y, hp } : { id, x, y, hp, strikeTick });
-      lastId = id;
+    if (word) codes.push(word.length === 1 ? word.charCodeAt(0) : dict.get(word));
+    let result = '';
+    const bytes = codes.flatMap(code => [code >> 8, code & 255]);
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      result += alphabet[n >> 18] + alphabet[n >> 12 & 63] + (i + 1 < bytes.length ? alphabet[n >> 6 & 63] : '=') + (i + 2 < bytes.length ? alphabet[n & 63] : '=');
     }
-
-    const alive = cleanPlayers.some(player => player.hp > 0);
-    if (status === 'playing') {
-      if (!alive || tick === MAX_TICKS || (nextWave > 0) !== (enemies.length === 0) ||
-          (wave === waves && nextWave > 0)) return null;
-    } else if (nextWave !== 0 || (status === 'won'
-      ? !alive || wave !== waves || enemies.length !== 0
-      : alive && tick !== MAX_TICKS)) return null;
-    return { v, width, height, tick, wave, waves, status, nextWave, players: cleanPlayers, enemies: cleanEnemies };
+    return result;
   }
 
-  function create() {
-    const players = [420, 540].map(x => ({ x, y: HEIGHT / 2, hp: PLAYER_HP, attackTicks: 0, attackWait: 0, hitWait: 0 }));
-    let tick = 0;
-    let wave = 1;
-    let status = 'playing';
-    let nextWave = 0;
-    let remainder = 0;
-    let enemies = spawnWave();
-
-    function spawnWave() {
-      return ENTRY_POINTS.slice(0, WAVES[wave - 1]).map(([x, y], index) => ({ id: index + 1, x, y, hp: waveHP(wave) }));
+  function unpack(text) {
+    if (typeof text !== 'string' || text.length > MAX_PARTS * PART_SIZE || text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
+    const bytes = [];
+    for (let i = 0; i < text.length; i += 4) {
+      const n = (alphabet.indexOf(text[i]) << 18) | (alphabet.indexOf(text[i + 1]) << 12) | (Math.max(0, alphabet.indexOf(text[i + 2])) << 6) | Math.max(0, alphabet.indexOf(text[i + 3]));
+      bytes.push(n >> 16 & 255);
+      if (text[i + 2] !== '=') bytes.push(n >> 8 & 255);
+      if (text[i + 3] !== '=') bytes.push(n & 255);
     }
-
-    function updatePlayers(inputs) {
-      for (let i = 0; i < players.length; i++) {
-        const player = players[i];
-        if (!player.hp) continue;
-        const input = inputs[i];
-        player.x = clamp(player.x + input.x * PLAYER_SPEED, PLAYER_RADIUS, WIDTH - PLAYER_RADIUS);
-        player.y = clamp(player.y + input.y * PLAYER_SPEED, PLAYER_RADIUS, HEIGHT - PLAYER_RADIUS);
-        if (player.attackWait) player.attackWait--;
-        if (player.attackTicks) player.attackTicks--;
-        if (player.hitWait) player.hitWait--;
-      }
-      for (let i = 0; i < players.length; i++) {
-        const player = players[i];
-        if (!player.hp || !inputs[i].attack || player.attackWait) continue;
-        player.attackWait = ATTACK_COOLDOWN;
-        player.attackTicks = ATTACK_VISIBLE;
-        for (const enemy of enemies) {
-          if (enemy.hp > 0 && distance(player, enemy) <= ATTACK_RADIUS) enemy.hp--;
-        }
-      }
-      enemies = enemies.filter(enemy => enemy.hp > 0);
+    if (!bytes.length || bytes.length % 2) return null;
+    const dict = [], output = [];
+    let next = 128, before = '', size = 0;
+    for (let i = 0; i < bytes.length; i += 2) {
+      const code = bytes[i] * 256 + bytes[i + 1];
+      const word = code < 128 ? String.fromCharCode(code) : dict[code] || (code === next && before ? before + before[0] : null);
+      if (!word || (size += word.length) > LIMIT) return null;
+      output.push(word);
+      if (before && next < 65536) dict[next++] = before + word[0];
+      before = word;
     }
-
-    function updateEnemies() {
-      const speed = (49 + wave * 9) / HZ;
-      for (const enemy of enemies) {
-        // In the open arena, seek the nearest living player; ties favor slot zero.
-        let target;
-        let range = Infinity;
-        for (const player of players) {
-          if (!player.hp) continue;
-          const candidate = distance(player, enemy);
-          if (candidate < range) {
-            target = player;
-            range = candidate;
-          }
-        }
-        if (!target) break;
-        if (range > CONTACT_RADIUS) {
-          const travel = Math.min(speed, range - CONTACT_RADIUS) / range;
-          enemy.x += (target.x - enemy.x) * travel;
-          enemy.y += (target.y - enemy.y) * travel;
-        }
-        if (range <= CONTACT_RADIUS + speed && !target.hitWait) {
-          enemy.strikeTick = tick;
-          target.hp--;
-          target.hitWait = HIT_COOLDOWN;
-          if (!target.hp) target.attackTicks = 0;
-        }
-      }
-    }
-
-    function update(inputs) {
-      tick++;
-      updatePlayers(inputs);
-      updateEnemies();
-      if (enemies.length === 0 && wave === WAVES.length) status = 'won';
-      else if (tick === MAX_TICKS || players.every(player => !player.hp)) status = 'lost';
-      if (status !== 'playing') nextWave = 0;
-      else if (enemies.length === 0) {
-        if (nextWave === 0) nextWave = WAVE_BREAK;
-        else if (--nextWave === 0) {
-          wave++;
-          enemies = spawnWave();
-        }
-      }
-    }
-
-    // dt is seconds. Catch-up is capped; the caller supplies current held controls by slot.
-    function step(dt, inputs) {
-      if (status !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
-      const controls = Array.isArray(inputs)
-        ? [readInput(inputs[0]) || NEUTRAL, readInput(inputs[1]) || NEUTRAL]
-        : [NEUTRAL, NEUTRAL];
-      const elapsed = remainder + Math.min(dt, MAX_STEP_TICKS / HZ) * HZ;
-      const ticks = Math.floor(elapsed + 1e-9);
-      remainder = Math.max(0, elapsed - ticks);
-      for (let i = 0; i < ticks && status === 'playing'; i++) update(controls);
-    }
-
-    function snapshot() {
-      const position = ({ x, y }) => ({ x: Math.round(x), y: Math.round(y) });
-      return {
-        v: VERSION, width: WIDTH, height: HEIGHT, tick, wave, waves: WAVES.length, status, nextWave,
-        players: players.map(player => ({ ...position(player), hp: player.hp, attackTicks: player.attackTicks })),
-        enemies: enemies.map(enemy => ({
-          id: enemy.id, ...position(enemy), hp: enemy.hp,
-          ...(enemy.strikeTick ? { strikeTick:enemy.strikeTick } : {}),
-        })),
-      };
-    }
-
-    return { step, snapshot };
+    try { return JSON.parse(output.join('')); } catch { return null; }
   }
 
-  return { create, readInput, readSnapshot };
+  function diff(before, after, path = [], changes = []) {
+    if (before === after) return changes;
+    if (Array.isArray(before) && Array.isArray(after) && before.length === after.length || record(before) && record(after)) {
+      for (const key of Object.keys(after)) {
+        if (!safeKey(key)) throw new Error('Invalid state key');
+        diff(before[key], after[key], [...path, Array.isArray(after) ? +key : key], changes);
+      }
+      for (const key of Object.keys(before)) if (!(key in after)) changes.push([[...path, key]]);
+    } else changes.push([path, after]);
+    return changes;
+  }
+
+  function patch(before, changes) {
+    if (!Array.isArray(changes) || changes.length > 100000) return null;
+    let state = JSON.parse(JSON.stringify(before));
+    for (const change of changes) {
+      if (!Array.isArray(change) || change.length < 1 || change.length > 2 || !Array.isArray(change[0]) || change[0].length > 32 || !change[0].every(key => (typeof key === 'string' || Number.isInteger(key)) && safeKey(key))) return null;
+      const [path, value] = change;
+      if (!path.length) { if (change.length !== 2) return null; state = value; continue; }
+      let node = state;
+      for (const key of path.slice(0, -1)) {
+        if (node == null || typeof node !== 'object' || !Object.hasOwn(node, key)) return null;
+        node = node[key];
+      }
+      if (node == null || typeof node !== 'object') return null;
+      if (change.length === 1) delete node[path.at(-1)];
+      else node[path.at(-1)] = value;
+    }
+    return state;
+  }
+
+  function createSender() {
+    let id = 0, acknowledged = 0, baseline = null, pending = null, part = 0;
+    return {
+      acknowledge(value) {
+        if (pending && value === pending.id) {
+          acknowledged = value; baseline = pending.state; pending = null; part = 0;
+        }
+      },
+      next(state, commandAck = 0) {
+        if (!pending) {
+          const clean = JSON.parse(JSON.stringify(state, (_key, value) =>
+            typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)
+              ? Math.round(value * 1000) / 1000 : value));
+          const text = pack(baseline === null ? { full:clean } : { changes:diff(baseline, clean) });
+          const total = Math.ceil(text.length / PART_SIZE);
+          if (total > MAX_PARTS) throw new Error('试炼状态超过联机容量。');
+          pending = { id:++id, state:clean, text, total };
+        }
+        return { v:VERSION, id:pending.id, base:acknowledged, part, total:pending.total,
+          text:pending.text.slice(part * PART_SIZE, (part + 1) * PART_SIZE), commandAck };
+      },
+      sent() { if (pending) part = (part + 1) % pending.total; },
+    };
+  }
+
+  function createReceiver(apply) {
+    let acknowledged = 0, baseline = null, pending = null;
+    return {
+      get acknowledged() { return acknowledged; },
+      receive(raw) {
+        if (!record(raw) || raw.v !== VERSION || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !Number.isSafeInteger(raw.base) || raw.base < 0 || !Number.isInteger(raw.total) || raw.total < 1 || raw.total > MAX_PARTS || !Number.isInteger(raw.part) || raw.part < 0 || raw.part >= raw.total || typeof raw.text !== 'string' || raw.text.length > PART_SIZE) return false;
+        if (raw.id <= acknowledged) return raw.id === acknowledged;
+        if (raw.base !== acknowledged || pending && raw.id < pending.id) return false;
+        if (!pending || pending.id !== raw.id) pending = { id:raw.id, total:raw.total, parts:new Map() };
+        if (pending.total !== raw.total) return false;
+        pending.parts.set(raw.part, raw.text);
+        if (pending.parts.size !== pending.total) return true;
+        const payload = unpack(Array.from({ length:pending.total }, (_, i) => pending.parts.get(i)).join(''));
+        const state = record(payload) && Object.hasOwn(payload, 'full') && raw.base === 0 ? payload.full : record(payload) && baseline !== null ? patch(baseline, payload.changes) : null;
+        if (!record(state) || apply(state) === false) { pending = null; return false; }
+        baseline = state; acknowledged = raw.id; pending = null;
+        return true;
+      },
+    };
+  }
+
+  return { VERSION, readInput, pack, unpack, diff, patch, createSender, createReceiver };
 });

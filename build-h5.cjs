@@ -5,7 +5,18 @@ const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, 
 const { join } = require('node:path');
 const { gzipSync } = require('node:zlib');
 
+function syncCoopScripts(source) {
+  const start = '/* TAPTAP_COOP_START */';
+  const end = '/* TAPTAP_COOP_END */';
+  if (source.split(start).length !== 2 || source.split(end).length !== 2) throw new Error('Expected one multiplayer script block');
+  const from = source.indexOf(start), to = source.indexOf(end, from);
+  const scripts = ['taptap-multiplayer.js', 'taptap-coop-arena.js', 'taptap-coop-ui.js']
+    .map(file => readFileSync(join(__dirname, file), 'utf8').replace(/^\uFEFF/, '').trim()).join('\n');
+  return source.slice(0, from + start.length) + '\n' + scripts + '\n' + source.slice(to);
+}
+
 function makeEmbeddedHtml(source, verifiedCloudConfig, { coop = false, startupLogin = false } = {}) {
+  source = syncCoopScripts(source);
   const marker = 'const embeddedH5 = false; // EMBEDDED_H5_BUILD';
   if (source.split(marker).length !== 2) throw new Error('Expected one embedded H5 build marker');
   let html = source.replace(marker, 'const embeddedH5 = true; // EMBEDDED_H5_BUILD')
@@ -82,4 +93,4 @@ if (require.main === module) {
   }, null, 2));
 }
 
-module.exports = { makeEmbeddedHtml };
+module.exports = { makeEmbeddedHtml, syncCoopScripts };

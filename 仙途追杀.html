@@ -495,9 +495,10 @@
 #stage #pauseOv{align-items:center;overflow:hidden;}
 #stage #pauseOv .p-set{margin:0;padding:0;max-height:100%;overflow:auto;}
 #pauseOv .set-foot{position:sticky;bottom:0;background:#0a1014;padding-block:4px;z-index:1;}
-#moveHint{position:absolute;z-index:31;left:50%;bottom:calc(26% + var(--safe-bottom,0px));transform:translateX(-50%);
+.battle-hint{position:absolute;z-index:31;left:50%;bottom:calc(26% + var(--safe-bottom,0px));transform:translateX(-50%);
   pointer-events:none;padding:8px 16px;border:1px solid #ab9467;border-radius:4px;background:#11191e;
-  color:#fff1cf;font-size:14px;white-space:nowrap;}
+  color:#fff1cf;font-size:14px;max-inline-size:calc(100% - 42px);text-align:center;}
+.battle-hint[hidden]{display:none;}
 @container (max-width:560px){
   .set-columns{gap:12px;}
   #pauseOv .set-row{grid-template-columns:auto minmax(0,1fr) 24px;gap:6px;letter-spacing:0;}
@@ -806,24 +807,18 @@
     #coopPanel .coop-room-meta p{white-space:nowrap;}
   }
   #coopPanel .coop-status{padding:6px 0 0;color:#d4c49f;font-size:13px;line-height:1.4;overflow-wrap:anywhere;}
+  #coopPanel select{width:100%;min-height:44px;margin-bottom:12px;padding:6px 9px;
+    color:#ecf1f3;background:#10181f;border:1px solid #687983;font:inherit;}
+  #coopPanel select:focus-visible{outline:2px solid #f4d99b;outline-offset:2px;}
   #coopPanel .coop-match{text-align:center;}
-  #coopPanel .coop-match canvas{display:block;width:auto;height:auto;max-width:100%;max-height:max(80px,calc(100cqh - 136px));
-    margin:6px auto;background:#172936;touch-action:none;}
-  #coopPanel [data-role="attack"]{touch-action:none;}
-  #coopPanel .coop-match small{color:var(--coop-muted);}
-  @container (min-width:520px){
-    #coopPanel.coop-live .coop-shell{display:grid;grid-template-columns:auto 1fr;align-items:center;
-      width:min(100%,58rem);gap:8px 12px;}
-    #coopPanel.coop-live .coop-back{margin:0;}
-    #coopPanel.coop-live .coop-status{padding:0;}
-    #coopPanel.coop-live .coop-match{grid-column:1/-1;display:grid;
-      grid-template-columns:minmax(0,1fr) clamp(106px,17cqw,154px);align-items:center;gap:5px 12px;}
-    #coopPanel.coop-live .coop-match canvas{margin:0 auto;width:min(100%,max(142px,calc(
-      (100cqh - max(var(--coop-top),var(--safe-top,0px)) - max(10px,var(--safe-bottom,0px)) - 78px) * 1.77778)));
-      max-height:none;}
-    #coopPanel.coop-live .coop-controls{display:grid;justify-content:stretch;gap:7px;}
-    #coopPanel.coop-live .coop-match small{grid-column:1/-1;}
-  }
+  #coopPanel.coop-live{top:auto;bottom:max(4px,var(--safe-bottom,0px));padding:4px 10px;
+    background:transparent;overflow:visible;pointer-events:none;}
+  #coopPanel.coop-live .coop-shell{display:flex;align-items:center;justify-content:center;
+    flex-wrap:wrap;width:100%;gap:4px 12px;}
+  #coopPanel.coop-live .coop-back{margin:0;min-height:32px;padding:4px 8px;
+    font-size:12px;pointer-events:auto;}
+  #coopPanel.coop-live .coop-status{padding:0;text-shadow:0 1px 3px #000;}
+  #coopPanel.coop-live .coop-health{font-size:12px;text-shadow:0 1px 3px #000;}
   @container (max-width:360px){
     #coopPanel .coop-entry{grid-template-columns:minmax(0,1fr);}
     #coopPanel .coop-room{grid-template-columns:minmax(0,1fr);}
@@ -1191,7 +1186,8 @@
 </div>
 
 <div id="banner"></div>
-<div id="moveHint" role="status" hidden></div>
+<div id="moveHint" class="battle-hint" role="status" hidden></div>
+  <div id="firstRunHint" class="battle-hint" role="status" hidden></div>
 <canvas id="joy"></canvas>
 
 <!-- 竖屏时不再挡住：整个舞台会自己转 90° 铺满，把手机横过来看就是正的 -->
@@ -1406,7 +1402,7 @@
       </button>
       <div class="note" id="resReviveNote">回满气血 · 清空周围追兵</div>
       <button class="btn secondary" id="btnDouble">本局积分翻倍</button>
-      <button class="btn ghost" id="btnAgain">重开一局</button>
+      <button class="btn secondary" id="btnAgain">重新择道 · 再来一局</button>
       <button type="button" class="btn ghost" id="btnResultHome" hidden>返回主页</button>
     </div>
   </div>
@@ -1539,6 +1535,12 @@ const tapStartupGate = (() => {
 
 /* GAME_RULES_START */
 const GameRules = (() => {
+  const TRIAL_MAP = Object.freeze({ TILE:44, COLS:80, ROWS:62 });
+
+  function trialEntrance({ TILE, ROWS } = TRIAL_MAP){
+    return { x:6 * TILE + 20, y:(ROWS >> 1) * TILE };
+  }
+
   function randomStream(seed, name) {
     let state = 2166136261;
     for (const char of `${seed}:${name}`) {
@@ -1861,7 +1863,7 @@ const GameRules = (() => {
     return Array.from({ length:total }, (_, i) => i);
   }
 
-  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats, stageSectIdxs };
+  return { randomStream, drawWeighted, enemyWeights, bossVolley, bossAreas, areaHits, stageGoal, createSimulationClock, TRIAL_MAP, trialEntrance, buildArena, isWallTile, circleHitsWall, moveEntity, createSwordTrial, advanceSwordTrial, trialChannelSeconds:TRIAL_CHANNEL_SECONDS, segDist2, nearestEnemy, swordStats, xpNeedOf, schoolStats, stageSectIdxs };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = GameRules;
@@ -2191,7 +2193,7 @@ if(typeof module !== 'undefined' && module.exports) module.exports = HeroRig;
    数值配置：改这里就能调平衡，和设计文档的「数值总表」一一对应
    ===================================================================== */
 const CFG = {
-  TILE: 44, COLS: 80, ROWS: 62,          /* v0.19.1：平面秘境 3520×2728，横 14 秒 / 纵 11 秒 */
+  ...GameRules.TRIAL_MAP,
   playerR: 13, playerSpeed: 250, playerMaxHp: 200,
   camFrac: 0.50,                 // v0.19：平面地图，玩家居中
   stageCount: 20,                // v0.68：主线 20 关，按同场人数阶梯排；63 关那套序列搬进无尽
@@ -3117,7 +3119,7 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapIdenti
 /* SAVE_SYSTEM_END */
 /* TAPTAP_COOP_START */
 const XTZSTapMultiplayer = (() => {
-  const roomType = 'xtzs-duo-v1';
+  const roomType = 'xtzs-duo-v3';
   const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s/.test(value);
   const fits = text => typeof text === 'string' && text.length <= 2048 && encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length <= 2048;
 
@@ -3250,202 +3252,157 @@ const XTZSTapMultiplayer = (() => {
 if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultiplayer;
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else if (typeof define === 'function' && define.amd) define([], factory);
   else root.XTZSTapCoopArena = factory();
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = 1;
-  const WIDTH = 960;
-  const HEIGHT = 540;
-  const HZ = 30;
-  const MAX_STEP_TICKS = 8;
-  const MAX_TICKS = 120 * HZ;
-  const PLAYER_HP = 8;
-  const PLAYER_RADIUS = 14;
-  const PLAYER_SPEED = 185 / HZ;
-  const ATTACK_RADIUS = 96;
-  const ATTACK_COOLDOWN = 12;
-  const ATTACK_VISIBLE = 4;
-  const CONTACT_RADIUS = 23;
-  const HIT_COOLDOWN = 18;
-  const WAVE_BREAK = 45;
-  const WAVES = [4, 6, 8, 10];
-  const ENTRY_POINTS = [
-    [24, 270], [936, 270], [480, 24], [480, 516], [200, 24],
-    [760, 516], [760, 24], [200, 516], [24, 100], [936, 440],
-  ];
-  const NEUTRAL = { x: 0, y: 0, attack: false };
-
-  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const VERSION = 3;
+  const LIMIT = 2 * 1024 * 1024;
+  const PART_SIZE = 1600;
+  const MAX_PARTS = 512;
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const safeKey = key => !['__proto__', 'prototype', 'constructor'].includes(String(key));
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-  const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  const waveHP = wave => wave < 3 ? 2 : 3;
 
   function readInput(raw) {
-    if (!record(raw)) return null;
-    const { x, y, attack } = raw;
-    if (!Number.isFinite(x) || !Number.isFinite(y) || typeof attack !== 'boolean') return null;
-    const dx = clamp(x, -1, 1);
-    const dy = clamp(y, -1, 1);
-    const length = Math.hypot(dx, dy);
-    const scale = length > 1 + Number.EPSILON ? length : 1;
-    return { x: dx / scale || 0, y: dy / scale || 0, attack };
+    if (!record(raw) || !Number.isFinite(raw.x) || !Number.isFinite(raw.y)) return null;
+    const x = Math.max(-1, Math.min(1, raw.x)), y = Math.max(-1, Math.min(1, raw.y));
+    const length = Math.max(1, Math.hypot(x, y));
+    return { x:x / length, y:y / length };
   }
 
-  // Full render state, not a checkpoint for resuming authority. Readers take decoded JSON.
-  function readSnapshot(raw) {
-    if (!record(raw)) return null;
-    const { v, width, height, tick, wave, waves, status, nextWave, players, enemies } = raw;
-    if (v !== VERSION || width !== WIDTH || height !== HEIGHT || waves !== WAVES.length ||
-        !integer(tick, 0, MAX_TICKS) || !integer(wave, 1, waves) || !integer(nextWave, 0, WAVE_BREAK) ||
-        !['playing', 'won', 'lost'].includes(status) || !Array.isArray(players) || players.length !== 2 ||
-        !Array.isArray(enemies) || enemies.length > WAVES[wave - 1]) return null;
-
-    const cleanPlayers = [];
-    for (const player of players) {
-      if (!record(player)) return null;
-      const { x, y, hp, attackTicks } = player;
-      if (!integer(x, PLAYER_RADIUS, WIDTH - PLAYER_RADIUS) || !integer(y, PLAYER_RADIUS, HEIGHT - PLAYER_RADIUS) ||
-          !integer(hp, 0, PLAYER_HP) || !integer(attackTicks, 0, hp > 0 ? ATTACK_VISIBLE : 0)) return null;
-      cleanPlayers.push({ x, y, hp, attackTicks });
+  // ASCII JSON makes the same bounded codec available in browsers and Node, without dependencies.
+  function pack(value) {
+    const text = JSON.stringify(value).replace(/[^\x00-\x7f]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
+    if (text.length > LIMIT) throw new Error('试炼状态过大，无法同步。');
+    const dict = new Map(), codes = [];
+    let next = 128, word = '';
+    for (const char of text) {
+      const joined = word + char;
+      if (joined.length === 1 || dict.has(joined)) word = joined;
+      else {
+        codes.push(word.length === 1 ? word.charCodeAt(0) : dict.get(word));
+        if (next < 65536) dict.set(joined, next++);
+        word = char;
+      }
     }
-    const cleanEnemies = [];
-    let lastId = 0;
-    for (const enemy of enemies) {
-      if (!record(enemy)) return null;
-      const { id, x, y, hp, strikeTick } = enemy;
-      if (!integer(id, lastId + 1, WAVES[wave - 1]) || !integer(x, 0, WIDTH) || !integer(y, 0, HEIGHT) ||
-          !integer(hp, 1, waveHP(wave)) || (strikeTick != null && !integer(strikeTick, 1, tick))) return null;
-      cleanEnemies.push(strikeTick == null ? { id, x, y, hp } : { id, x, y, hp, strikeTick });
-      lastId = id;
+    if (word) codes.push(word.length === 1 ? word.charCodeAt(0) : dict.get(word));
+    let result = '';
+    const bytes = codes.flatMap(code => [code >> 8, code & 255]);
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+      result += alphabet[n >> 18] + alphabet[n >> 12 & 63] + (i + 1 < bytes.length ? alphabet[n >> 6 & 63] : '=') + (i + 2 < bytes.length ? alphabet[n & 63] : '=');
     }
-
-    const alive = cleanPlayers.some(player => player.hp > 0);
-    if (status === 'playing') {
-      if (!alive || tick === MAX_TICKS || (nextWave > 0) !== (enemies.length === 0) ||
-          (wave === waves && nextWave > 0)) return null;
-    } else if (nextWave !== 0 || (status === 'won'
-      ? !alive || wave !== waves || enemies.length !== 0
-      : alive && tick !== MAX_TICKS)) return null;
-    return { v, width, height, tick, wave, waves, status, nextWave, players: cleanPlayers, enemies: cleanEnemies };
+    return result;
   }
 
-  function create() {
-    const players = [420, 540].map(x => ({ x, y: HEIGHT / 2, hp: PLAYER_HP, attackTicks: 0, attackWait: 0, hitWait: 0 }));
-    let tick = 0;
-    let wave = 1;
-    let status = 'playing';
-    let nextWave = 0;
-    let remainder = 0;
-    let enemies = spawnWave();
-
-    function spawnWave() {
-      return ENTRY_POINTS.slice(0, WAVES[wave - 1]).map(([x, y], index) => ({ id: index + 1, x, y, hp: waveHP(wave) }));
+  function unpack(text) {
+    if (typeof text !== 'string' || text.length > MAX_PARTS * PART_SIZE || text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
+    const bytes = [];
+    for (let i = 0; i < text.length; i += 4) {
+      const n = (alphabet.indexOf(text[i]) << 18) | (alphabet.indexOf(text[i + 1]) << 12) | (Math.max(0, alphabet.indexOf(text[i + 2])) << 6) | Math.max(0, alphabet.indexOf(text[i + 3]));
+      bytes.push(n >> 16 & 255);
+      if (text[i + 2] !== '=') bytes.push(n >> 8 & 255);
+      if (text[i + 3] !== '=') bytes.push(n & 255);
     }
-
-    function updatePlayers(inputs) {
-      for (let i = 0; i < players.length; i++) {
-        const player = players[i];
-        if (!player.hp) continue;
-        const input = inputs[i];
-        player.x = clamp(player.x + input.x * PLAYER_SPEED, PLAYER_RADIUS, WIDTH - PLAYER_RADIUS);
-        player.y = clamp(player.y + input.y * PLAYER_SPEED, PLAYER_RADIUS, HEIGHT - PLAYER_RADIUS);
-        if (player.attackWait) player.attackWait--;
-        if (player.attackTicks) player.attackTicks--;
-        if (player.hitWait) player.hitWait--;
-      }
-      for (let i = 0; i < players.length; i++) {
-        const player = players[i];
-        if (!player.hp || !inputs[i].attack || player.attackWait) continue;
-        player.attackWait = ATTACK_COOLDOWN;
-        player.attackTicks = ATTACK_VISIBLE;
-        for (const enemy of enemies) {
-          if (enemy.hp > 0 && distance(player, enemy) <= ATTACK_RADIUS) enemy.hp--;
-        }
-      }
-      enemies = enemies.filter(enemy => enemy.hp > 0);
+    if (!bytes.length || bytes.length % 2) return null;
+    const dict = [], output = [];
+    let next = 128, before = '', size = 0;
+    for (let i = 0; i < bytes.length; i += 2) {
+      const code = bytes[i] * 256 + bytes[i + 1];
+      const word = code < 128 ? String.fromCharCode(code) : dict[code] || (code === next && before ? before + before[0] : null);
+      if (!word || (size += word.length) > LIMIT) return null;
+      output.push(word);
+      if (before && next < 65536) dict[next++] = before + word[0];
+      before = word;
     }
-
-    function updateEnemies() {
-      const speed = (49 + wave * 9) / HZ;
-      for (const enemy of enemies) {
-        // In the open arena, seek the nearest living player; ties favor slot zero.
-        let target;
-        let range = Infinity;
-        for (const player of players) {
-          if (!player.hp) continue;
-          const candidate = distance(player, enemy);
-          if (candidate < range) {
-            target = player;
-            range = candidate;
-          }
-        }
-        if (!target) break;
-        if (range > CONTACT_RADIUS) {
-          const travel = Math.min(speed, range - CONTACT_RADIUS) / range;
-          enemy.x += (target.x - enemy.x) * travel;
-          enemy.y += (target.y - enemy.y) * travel;
-        }
-        if (range <= CONTACT_RADIUS + speed && !target.hitWait) {
-          enemy.strikeTick = tick;
-          target.hp--;
-          target.hitWait = HIT_COOLDOWN;
-          if (!target.hp) target.attackTicks = 0;
-        }
-      }
-    }
-
-    function update(inputs) {
-      tick++;
-      updatePlayers(inputs);
-      updateEnemies();
-      if (enemies.length === 0 && wave === WAVES.length) status = 'won';
-      else if (tick === MAX_TICKS || players.every(player => !player.hp)) status = 'lost';
-      if (status !== 'playing') nextWave = 0;
-      else if (enemies.length === 0) {
-        if (nextWave === 0) nextWave = WAVE_BREAK;
-        else if (--nextWave === 0) {
-          wave++;
-          enemies = spawnWave();
-        }
-      }
-    }
-
-    // dt is seconds. Catch-up is capped; the caller supplies current held controls by slot.
-    function step(dt, inputs) {
-      if (status !== 'playing' || !Number.isFinite(dt) || dt <= 0) return;
-      const controls = Array.isArray(inputs)
-        ? [readInput(inputs[0]) || NEUTRAL, readInput(inputs[1]) || NEUTRAL]
-        : [NEUTRAL, NEUTRAL];
-      const elapsed = remainder + Math.min(dt, MAX_STEP_TICKS / HZ) * HZ;
-      const ticks = Math.floor(elapsed + 1e-9);
-      remainder = Math.max(0, elapsed - ticks);
-      for (let i = 0; i < ticks && status === 'playing'; i++) update(controls);
-    }
-
-    function snapshot() {
-      const position = ({ x, y }) => ({ x: Math.round(x), y: Math.round(y) });
-      return {
-        v: VERSION, width: WIDTH, height: HEIGHT, tick, wave, waves: WAVES.length, status, nextWave,
-        players: players.map(player => ({ ...position(player), hp: player.hp, attackTicks: player.attackTicks })),
-        enemies: enemies.map(enemy => ({
-          id: enemy.id, ...position(enemy), hp: enemy.hp,
-          ...(enemy.strikeTick ? { strikeTick:enemy.strikeTick } : {}),
-        })),
-      };
-    }
-
-    return { step, snapshot };
+    try { return JSON.parse(output.join('')); } catch { return null; }
   }
 
-  return { create, readInput, readSnapshot };
+  function diff(before, after, path = [], changes = []) {
+    if (before === after) return changes;
+    if (Array.isArray(before) && Array.isArray(after) && before.length === after.length || record(before) && record(after)) {
+      for (const key of Object.keys(after)) {
+        if (!safeKey(key)) throw new Error('Invalid state key');
+        diff(before[key], after[key], [...path, Array.isArray(after) ? +key : key], changes);
+      }
+      for (const key of Object.keys(before)) if (!(key in after)) changes.push([[...path, key]]);
+    } else changes.push([path, after]);
+    return changes;
+  }
+
+  function patch(before, changes) {
+    if (!Array.isArray(changes) || changes.length > 100000) return null;
+    let state = JSON.parse(JSON.stringify(before));
+    for (const change of changes) {
+      if (!Array.isArray(change) || change.length < 1 || change.length > 2 || !Array.isArray(change[0]) || change[0].length > 32 || !change[0].every(key => (typeof key === 'string' || Number.isInteger(key)) && safeKey(key))) return null;
+      const [path, value] = change;
+      if (!path.length) { if (change.length !== 2) return null; state = value; continue; }
+      let node = state;
+      for (const key of path.slice(0, -1)) {
+        if (node == null || typeof node !== 'object' || !Object.hasOwn(node, key)) return null;
+        node = node[key];
+      }
+      if (node == null || typeof node !== 'object') return null;
+      if (change.length === 1) delete node[path.at(-1)];
+      else node[path.at(-1)] = value;
+    }
+    return state;
+  }
+
+  function createSender() {
+    let id = 0, acknowledged = 0, baseline = null, pending = null, part = 0;
+    return {
+      acknowledge(value) {
+        if (pending && value === pending.id) {
+          acknowledged = value; baseline = pending.state; pending = null; part = 0;
+        }
+      },
+      next(state, commandAck = 0) {
+        if (!pending) {
+          const clean = JSON.parse(JSON.stringify(state, (_key, value) =>
+            typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)
+              ? Math.round(value * 1000) / 1000 : value));
+          const text = pack(baseline === null ? { full:clean } : { changes:diff(baseline, clean) });
+          const total = Math.ceil(text.length / PART_SIZE);
+          if (total > MAX_PARTS) throw new Error('试炼状态超过联机容量。');
+          pending = { id:++id, state:clean, text, total };
+        }
+        return { v:VERSION, id:pending.id, base:acknowledged, part, total:pending.total,
+          text:pending.text.slice(part * PART_SIZE, (part + 1) * PART_SIZE), commandAck };
+      },
+      sent() { if (pending) part = (part + 1) % pending.total; },
+    };
+  }
+
+  function createReceiver(apply) {
+    let acknowledged = 0, baseline = null, pending = null;
+    return {
+      get acknowledged() { return acknowledged; },
+      receive(raw) {
+        if (!record(raw) || raw.v !== VERSION || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !Number.isSafeInteger(raw.base) || raw.base < 0 || !Number.isInteger(raw.total) || raw.total < 1 || raw.total > MAX_PARTS || !Number.isInteger(raw.part) || raw.part < 0 || raw.part >= raw.total || typeof raw.text !== 'string' || raw.text.length > PART_SIZE) return false;
+        if (raw.id <= acknowledged) return raw.id === acknowledged;
+        if (raw.base !== acknowledged || pending && raw.id < pending.id) return false;
+        if (!pending || pending.id !== raw.id) pending = { id:raw.id, total:raw.total, parts:new Map() };
+        if (pending.total !== raw.total) return false;
+        pending.parts.set(raw.part, raw.text);
+        if (pending.parts.size !== pending.total) return true;
+        const payload = unpack(Array.from({ length:pending.total }, (_, i) => pending.parts.get(i)).join(''));
+        const state = record(payload) && Object.hasOwn(payload, 'full') && raw.base === 0 ? payload.full : record(payload) && baseline !== null ? patch(baseline, payload.changes) : null;
+        if (!record(state) || apply(state) === false) { pending = null; return false; }
+        baseline = state; acknowledged = raw.id; pending = null;
+        return true;
+      },
+    };
+  }
+
+  return { VERSION, readInput, pack, unpack, diff, patch, createSender, createReceiver };
 });
 const XTZSTapCoopUi = (() => {
-  const neutral = () => ({ x:0, y:0, attack:false });
-  const inviteMode = 'xtzs-duo-v1';
+  const neutral = () => ({ x:0, y:0 });
+  const inviteMode = 'xtzs-duo-v3';
   const validRoomId = value => typeof value === 'string' && value.length > 0 && value.length <= 128 && !/\s|[\x00-\x1f\x7f]/.test(value);
+  const paths = ['sword', 'talisman', 'frost', 'thunder', 'qi'];
 
   function invitationRoom(options) {
     const query = options?.query;
@@ -3457,27 +3414,33 @@ const XTZSTapCoopUi = (() => {
     if (extra?.mode === inviteMode && validRoomId(extra.roomId) && (query.roomId == null || query.roomId === extra.roomId)) return extra.roomId;
     if (query.extra == null && validRoomId(query.roomId)) return query.roomId;
     if (typeof query.sceneParam !== 'string' || query.sceneParam.length > 512) return '';
-    const scene = new URLSearchParams(query.sceneParam);
-    const roomId = scene.get('roomId');
+    const scene = new URLSearchParams(query.sceneParam), roomId = scene.get('roomId');
     return scene.get('mode') === inviteMode && scene.getAll('roomId').length === 1 && validRoomId(roomId) ? roomId : '';
   }
 
-  function mount({ tap, stage, menu, button, stagePoint, getArenaArt, hasStartupLogin, canOpen, onEnter, onExit }) {
+  function mount({ tap, stage, menu, button, bridge, hasStartupLogin, canOpen, onEnter, onExit }) {
     const arena = XTZSTapCoopArena;
     const panel = document.createElement('section');
     panel.hidden = true;
     panel.id = 'coopPanel';
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-label', '双人试炼');
+    panel.setAttribute('aria-label', '双人玄剑宗试炼');
     panel.innerHTML = `
       <div class="coop-shell">
         <button class="coop-btn coop-back" type="button" data-role="exit">返回主页</button>
         <div class="coop-card" data-role="lobby">
-          <header class="coop-head">
-            <h2>双人试炼</h2>
-          </header>
+          <header class="coop-head"><h2>双人试炼</h2></header>
           <div class="coop-card-body">
+            <p class="coop-note">与单人玄剑宗试炼相同的地图、功法和长老挑战。功法自动施放，两人各自成长。</p>
+            <label for="coopPath">起始功法</label>
+            <select id="coopPath" data-role="path" aria-label="起始功法">
+              <option value="sword">御剑术 · 搭配玄冰诀</option>
+              <option value="talisman">火符术 · 搭配雷法</option>
+              <option value="frost">玄冰诀 · 搭配御剑术</option>
+              <option value="thunder">雷法 · 搭配火符术</option>
+              <option value="qi">罡气诀</option>
+            </select>
             <div class="coop-entry" data-role="entry">
               <button class="coop-btn coop-primary" type="button" data-role="create">创建房间</button>
               <button class="coop-btn" type="button" data-role="show-join" aria-expanded="false" aria-controls="coopJoinForm">加入房间</button>
@@ -3489,100 +3452,44 @@ const XTZSTapCoopUi = (() => {
               </div>
             </div>
             <div class="coop-room" data-role="room-line" hidden>
-              <div class="coop-room-code">
-                <label for="coopRoomCode">房间号</label>
-                <div class="coop-field-row">
-                  <input id="coopRoomCode" data-role="room" readonly>
-                  <button class="coop-btn" type="button" data-role="copy">复制房号</button>
-                </div>
+              <div class="coop-room-code"><label for="coopRoomCode">房间号</label>
+                <div class="coop-field-row"><input id="coopRoomCode" data-role="room" readonly>
+                  <button class="coop-btn" type="button" data-role="copy">复制房号</button></div>
               </div>
-              <div class="coop-room-meta">
-                <p data-role="occupancy"></p>
-              </div>
-              <div class="coop-room-actions">
-                <button class="coop-btn coop-primary" type="button" data-role="start" hidden>开始试炼</button>
-              </div>
+              <div class="coop-room-meta"><p data-role="occupancy"></p></div>
+              <div class="coop-room-actions"><button class="coop-btn coop-primary" type="button" data-role="start" hidden>开始试炼</button></div>
             </div>
           </div>
         </div>
         <p class="coop-status" data-role="status" role="status"></p>
-        <div class="coop-match" data-role="match" hidden>
-          <canvas width="960" height="540" aria-label="双人试炼战场"></canvas>
-          <div class="coop-controls">
-            <div class="coop-health" data-role="self-hp"></div>
-            <div class="coop-health" data-role="peer-hp"></div>
-            <button class="coop-btn coop-primary" type="button" data-role="attack">出剑</button>
-          </div>
-          <small data-role="match-hint" hidden></small>
-        </div>
+        <div class="coop-match" data-role="match" hidden><div class="coop-controls">
+          <div class="coop-health" data-role="self-hp"></div><div class="coop-health" data-role="peer-hp"></div>
+        </div></div>
       </div>`;
     const backdrop = menu.querySelector('.mn-bg')?.cloneNode();
-    if (backdrop) {
-      backdrop.className = 'coop-backdrop';
-      panel.prepend(backdrop);
-    }
+    if (backdrop) { backdrop.className = 'coop-backdrop'; panel.prepend(backdrop); }
     stage.appendChild(panel);
     const get = role => panel.querySelector(`[data-role="${role}"]`);
-    const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
     const status = get('status'), lobby = get('lobby'), match = get('match'), exit = get('exit');
     const invite = get('invite'), roomCode = get('room'), start = get('start'), create = get('create'), join = get('join');
-    const attackButton = get('attack'), showJoin = get('show-join'), joinForm = get('join-form');
-    const selfHp = get('self-hp'), peerHp = get('peer-hp'), matchHint = get('match-hint');
-    let attackLearned = false;
-    let pendingInvite = '';
-    const inviteBadge = document.createElement('small');
-    inviteBadge.textContent = '有邀请';
-    inviteBadge.hidden = true;
-    button.appendChild(inviteBadge);
+    const showJoin = get('show-join'), joinForm = get('join-form'), path = get('path');
+    match.hidden = true;
+    path.value = 'sword';
     const entry = get('entry'), occupancy = get('occupancy');
-    let room, sim, snapshot, previous, shownAt, opened = false, busy = false, ready = false, matchStarted = false;
-    let frame, last, lastPeer, seq = 0, peerSeq = 0, finishedAt, remote = neutral(), drag, attackPointer;
-    let actionGeneration = 0, attackUntil = 0;
-    const keys = new Set();
-    const enemyVisuals = new Map(), fallen = [];
-    const enemyMotion = ActorMotion.createTracker();
-    const enemyHeights = { walker:44, runner:40, tank:56, mage:46 };
+    const inviteBadge = document.createElement('small');
+    inviteBadge.textContent = '有邀请'; inviteBadge.hidden = true; button.appendChild(inviteBadge);
+    let room, sender, receiver, init, snapshot, opened = false, busy = false, ready = false, matchStarted = false;
+    let frame, last, lastPeer, seq = 0, peerSeq = 0, remote = neutral(), peerPath = 'sword';
+    let actionGeneration = 0, pendingInvite = '', commandId = 0, commandAck = 0;
+    const commands = [];
     const now = () => performance.now();
+    const game = () => typeof bridge === 'function' ? bridge() : bridge;
+    const terminal = () => ['clear', 'over', 'win'].includes(snapshot?.state?.state);
 
-    function updateEnemyVisuals(next, time) {
-      if (next.wave !== snapshot?.wave) {
-        enemyVisuals.clear();
-        fallen.length = 0;
-      }
-      const incoming = new Set();
-      next.enemies.forEach(enemy => {
-        incoming.add(enemy.id);
-        const type = EnemySprites.types[(enemy.id - 1) % EnemySprites.types.length];
-        let visual = enemyVisuals.get(enemy.id);
-        if (!visual) {
-          visual = { type, x:enemy.x, y:enemy.y, hp:enemy.hp, flip:1 };
-          enemyVisuals.set(enemy.id, visual);
-        }
-        if (enemy.strikeTick && enemy.strikeTick !== visual.strikeTick && next.tick - enemy.strikeTick <= 9) {
-          visual.event = { kind:type === 'mage' ? 'cast' : 'attack', at:time, released:true };
-        }
-        if (enemy.hp < visual.hp) visual.event = { kind:'hit', at:time };
-        visual.strikeTick = enemy.strikeTick;
-        visual.hp = enemy.hp;
-      });
-      for (const [id, visual] of enemyVisuals) {
-        if (incoming.has(id)) continue;
-        fallen.push({ ...visual, kind:'death', at:time });
-        enemyVisuals.delete(id);
-      }
-    }
-
-    function controls() {
-      const x = +(['d','arrowright'].some(k => keys.has(k))) - +(['a','arrowleft'].some(k => keys.has(k)));
-      const y = +(['s','arrowdown'].some(k => keys.has(k))) - +(['w','arrowup'].some(k => keys.has(k)));
-      return arena.readInput({ x:drag?.dx ?? x, y:drag?.dy ?? y,
-        attack:keys.has(' ') || attackPointer != null || now() < attackUntil });
-    }
-
-    function resetControls() { keys.clear(); drag = null; attackPointer = null; attackUntil = 0; }
     function lobbyState() {
       entry.hidden = !!room;
       create.disabled = showJoin.disabled = invite.disabled = busy || !!room;
+      path.disabled = matchStarted;
       join.disabled = create.disabled || !validRoomId(invite.value?.trim());
       get('room-line').hidden = !room;
       roomCode.value = room?.id ?? '';
@@ -3591,238 +3498,144 @@ const XTZSTapCoopUi = (() => {
       start.disabled = !room?.host || room.players.length !== 2 || !ready;
     }
 
-    function updateSnapshot(next) {
-      if (!matchStarted) {
-        matchStarted = true;
-        panel.classList.add('coop-live');
-        lobby.hidden = true;
-        match.hidden = false;
-        matchHint.hidden = attackLearned;
-        matchHint.textContent = window.matchMedia?.('(pointer: coarse)').matches ? '拖动移动，按住出剑连击' : '方向键移动，空格出剑';
-        exit.focus();
-      }
-      if (next.tick !== snapshot?.tick) {
-        previous = snapshot;
-        shownAt = now();
-        updateEnemyVisuals(next, shownAt / 1000);
-      }
-      snapshot = next;
-      const self = room?.host ? 0 : 1;
-      selfHp.textContent = `你　气血 ${next.players[self].hp}`;
-      peerHp.textContent = `队友　气血 ${next.players[1 - self].hp}`;
-      const text = next.status === 'won' ? '试炼成功' : next.status === 'lost' ? `止步第 ${next.wave} 波` :
-        `第 ${next.wave}/${next.waves} 波${next.nextWave ? '，下一波即将开始' : ''}`;
-      if (status.textContent !== text) status.textContent = text;
-      if (next.status !== 'playing' && finishedAt == null) finishedAt = now();
+    function showMatch() {
+      if (matchStarted) return;
+      matchStarted = true;
+      panel.classList.add('coop-live');
+      panel.setAttribute('aria-modal', 'false');
+      lobby.hidden = true; match.hidden = false;
+      if (backdrop) backdrop.hidden = true;
+      menu.inert = false;
+      lobbyState();
     }
 
-    function paint(time) {
-      if (!snapshot || !ctx) return;
-      const { width, height, players, enemies } = snapshot;
-      const mix = Math.min(1, Math.max(0, (time - shownAt) / 135));
-      const art = getArenaArt?.() || {};
-      const seconds = time / 1000;
-      ctx.fillStyle = art.floor?.complete && art.floor.naturalWidth ? ctx.createPattern(art.floor, 'repeat') || '#182027' : '#182027';
-      ctx.fillRect(0, 0, width, height);
-      function sprite(image, pos, height) {
-        const width = height * image.width / image.height;
-        ctx.drawImage(image, pos.x - width / 2, pos.y - height + 12, width, height);
+    function updateStatus() {
+      const state = snapshot?.state;
+      if (!state) return;
+      status.textContent = state.state === 'clear' || state.state === 'win' ? '试炼成功' : state.state === 'over' ? '全队倒下' : state.state === 'levelup' || state.state === 'paused' || state.paused ? '等待功法选择 / 暂停' : '玄剑宗试炼 · 功法自动施放';
+      const players = state.players;
+      if (Array.isArray(players) && players.length === 2) {
+        const self = room?.host ? 0 : 1;
+        get('self-hp').textContent = `你　气血 ${Math.ceil((players[self].player || players[self]).hp || 0)}`;
+        get('peer-hp').textContent = `队友　气血 ${Math.ceil((players[1 - self].player || players[1 - self]).hp || 0)}`;
       }
-      function circle(entity, before, radius, color) {
-        const x = before ? before.x + (entity.x - before.x) * mix : entity.x;
-        const y = before ? before.y + (entity.y - before.y) * mix : entity.y;
-        ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2); ctx.fillStyle = color; ctx.fill();
-        return { x, y };
-      }
-      while (fallen.length && seconds - fallen[0].at >= EnemySprites.deathLength) fallen.shift();
-      if (art.animate && art.enemies) for (const enemy of fallen) {
-        const action = EnemySprites.actionFrame(enemy, seconds);
-        EnemySprites.draw(ctx, art.enemies, enemy.type, {
-          x:enemy.x, y:enemy.y + 12, height:enemyHeights[enemy.type], flip:enemy.flip, action,
-        });
-      }
-      enemies.forEach(enemy => {
-        const before = previous?.wave === snapshot.wave ? previous.enemies.find(other => other.id === enemy.id) : null;
-        const visual = enemyVisuals.get(enemy.id);
-        if (visual && art.enemies?.[visual.type]?.move) {
-          const pos = circle(enemy, before, 7, '#132026');
-          visual.x = pos.x;
-          visual.y = pos.y;
-          const motion = enemyMotion.sample(visual, seconds);
-          const [first, second] = players;
-          const firstDistance = first.hp ? Math.hypot(first.x - pos.x, first.y - pos.y) : Infinity;
-          const secondDistance = second.hp ? Math.hypot(second.x - pos.x, second.y - pos.y) : Infinity;
-          const target = firstDistance <= secondDistance ? first : second;
-          const action = art.animate ? EnemySprites.actionFrame(visual.event, seconds) : null;
-          visual.flip = !action && motion.moving ? motion.flip : target.hp ? (target.x < pos.x ? -1 : 1) : visual.flip;
-          EnemySprites.draw(ctx, art.enemies, visual.type, {
-            x:pos.x, y:pos.y + 12, height:enemyHeights[visual.type], flip:visual.flip,
-            action, moving:art.animate && motion.moving, phase:motion.phase,
-          });
-        } else {
-          const pos = circle(enemy, before, art.enemy ? 7 : 12, '#f07a73');
-          if (art.enemy) sprite(art.enemy, pos, 44);
-        }
+    }
+
+    function begin(config) {
+      init = config;
+      game().start({ ...config, self:room.host ? 0 : 1, host:room.host });
+      game().setCommandSender(command => {
+        if (room?.host) game().command(0, command);
+        else if (commands.length < 32) commands.push({ id:++commandId, command });
       });
-      players.forEach((player,i) => {
-        const color = player.hp ? (i === 0 ? '#68e0c4' : '#ffc578') : '#87919a';
-        const pos = circle(player, previous?.players[i], art.hero && player.hp ? 9 : 14, color);
-        if (art.hero && player.hp) sprite(art.hero, pos, 55);
-        if (player.attackTicks) {
-          ctx.beginPath(); ctx.arc(pos.x,pos.y,96,0,Math.PI*2); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
-        }
-        ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-        ctx.fillText(i === (room?.host ? 0 : 1) ? '你' : '队友', pos.x, pos.y - (art.hero && player.hp ? 49 : 21));
-      });
+      showMatch();
+      lastPeer = now();
     }
 
     function closed(message) {
-      room = sim = snapshot = previous = null;
-      panel.classList.remove('coop-live');
-      enemyVisuals.clear();
-      fallen.length = 0;
-      ready = matchStarted = false;
-      finishedAt = null;
-      resetControls();
-      lobby.hidden = false;
-      match.hidden = true;
-      lobbyState();
-      status.textContent = message;
+      if (matchStarted) game()?.stop();
+      room = sender = receiver = init = snapshot = null;
+      panel.classList.remove('coop-live'); panel.setAttribute('aria-modal', 'true');
+      if (backdrop) backdrop.hidden = false;
+      menu.inert = opened;
+      ready = matchStarted = false; commands.length = 0;
+      lobby.hidden = false; match.hidden = true;
+      lobbyState(); status.textContent = message;
     }
 
     const transport = XTZSTapMultiplayer.create({ tap, now, hasStartupLogin,
       onRoom(info) {
-        const entered = !room;
         room = info;
+        if (!receiver) receiver = arena.createReceiver(data => {
+          if (!data.init || !Array.isArray(data.init.paths) || data.init.paths.length !== 2 || !data.init.paths.every(p => paths.includes(p)) || typeof data.init.seed !== 'string' || data.init.seed.length > 128 || !data.state) return false;
+          if (!matchStarted) begin(data.init);
+          if (game().apply(data.state) === false) return false;
+          snapshot = data; updateStatus(); return true;
+        });
         if (!matchStarted) status.textContent = info.players.length === 1 ? '等待好友加入' : info.host ? '' : '等待房主开始';
         lobbyState();
-        if (entered) exit.focus();
       },
-      onMessage(packet, sender) {
-        if (!Number.isSafeInteger(packet.seq) || packet.seq <= peerSeq) return;
-        if (room.host && sender !== room.ownerId && ['ready','input'].includes(packet.kind)) {
-          const input = packet.kind === 'input' ? arena.readInput(packet.data) : null;
-          if (packet.kind === 'input' ? !input || !sim : sim || packet.data !== null) return;
-          lastPeer = now();
-          peerSeq = packet.seq;
-          if (input) remote = input;
-          else if (!ready) {
-            ready = true;
-            lobbyState();
-            if (document.activeElement === document.body || document.activeElement === exit) start.focus();
+      onMessage(packet, from) {
+        if (!room || !Number.isSafeInteger(packet.seq) || packet.seq <= peerSeq) return;
+        if (room.host && from !== room.ownerId && packet.kind === 'input') {
+          const data = packet.data, input = arena.readInput(data?.input);
+          if (!input || !paths.includes(data.path) || !Number.isSafeInteger(data.ack) || data.ack < 0 || !Array.isArray(data.commands) || data.commands.length > 4) return;
+          lastPeer = now(); peerSeq = packet.seq; remote = input; peerPath = data.path; ready = true;
+          sender?.acknowledge(data.ack);
+          if (matchStarted) for (const request of data.commands) {
+            if (!request || request.id !== commandAck + 1 || !request.command || typeof request.command.kind !== 'string') continue;
+            game().command(1, request.command); commandAck = request.id;
           }
-        } else if (!room.host && sender === room.ownerId && packet.kind === 'state') {
-          const state = arena.readSnapshot(packet.data);
-          if (!state || (snapshot && state.tick < snapshot.tick) || (finishedAt != null && state.status !== snapshot.status)) return;
-          lastPeer = now(); peerSeq = packet.seq;
-          updateSnapshot(state);
+          lobbyState();
+        } else if (!room.host && from === room.ownerId && packet.kind === 'state') {
+          if (!receiver.receive(packet.data)) return;
+          peerSeq = packet.seq; lastPeer = now();
+          const ack = packet.data.commandAck;
+          if (Number.isSafeInteger(ack) && ack >= 0 && ack <= commandId) while (commands[0]?.id <= ack) commands.shift();
         }
       },
-      onClosed(message) {
-        if (finishedAt != null) { void releaseMatch(); return; }
-        closed(message);
-      },
+      onClosed(message) { if (!terminal()) closed(message); },
     });
 
-    let released = false;
-    function releaseMatch() {
-      released = true;
-      return transport.close();
+    function send(kind, data) {
+      if (transport.send(kind, seq + 1, data)) { seq++; return true; }
+      return false;
     }
-
-    function send(kind, value) { if (transport.send(kind, seq + 1, value)) seq++; }
     function loop(time) {
       if (!opened) return;
       frame = requestAnimationFrame(loop);
-      const dt = last == null ? 0 : (time - last) / 1000;
-      last = time;
+      const dt = last == null ? 0 : (time - last) / 1000; last = time;
       if (room?.players.length !== 2) return;
-      if (matchStarted && finishedAt == null && time - lastPeer > 4000) {
-        void transport.close('队友长时间无响应，本局已结束。');
-        return;
+      if (matchStarted && !terminal() && time - lastPeer > 4000) { void transport.close('队友长时间无响应，本局已结束。'); return; }
+      try {
+        if (room.host && matchStarted) {
+          game().step(dt, [game().input(), time - lastPeer <= 600 ? remote : neutral()]);
+          snapshot = { init, state:game().snapshot() };
+          const data = sender.next(snapshot, commandAck);
+          if (send('state', data)) sender.sent();
+          updateStatus();
+        } else if (!room.host) send('input', { input:matchStarted ? game().input() : neutral(), path:path.value,
+          ack:receiver.acknowledged, commands:commands.slice(0, 4) });
+      } catch (error) {
+        console.warn('试炼同步失败', error);
+        void transport.close('试炼状态无法同步，请返回主页重开房间。');
       }
-      if (!released && finishedAt != null && time - finishedAt > (room.host ? 1800 : 2400)) void releaseMatch();
-      if (!released) {
-        if (room.host && sim) {
-          if (finishedAt == null) {
-            sim.step(dt, [controls(), time - lastPeer <= 600 ? remote : neutral()]);
-            updateSnapshot(sim.snapshot());
-          }
-          send('state', snapshot);
-        } else if (!room.host && finishedAt == null) {
-          if (matchStarted) send('input', controls());
-          else send('ready', null);
-        }
-      }
-      paint(time);
     }
 
     async function enter(code) {
       if (busy || room) return;
       const action = ++actionGeneration;
-      seq = peerSeq = 0; remote = neutral(); released = false;
-      busy = true;
-      lobbyState();
-      status.textContent = code ? '正在加入房间…' : '正在创建房间…';
+      seq = peerSeq = commandId = commandAck = 0; remote = neutral();
+      busy = true; lobbyState(); status.textContent = code ? '正在加入房间…' : '正在创建房间…';
       try { await transport.open(code); }
       catch (error) {
-        if (opened && action === actionGeneration) {
-          console.warn('双人试炼连接失败', error);
-          closed(code ? '加入失败，请检查房号后重试' : '创建房间失败，请重试');
-        }
-      }
-      finally { if (action === actionGeneration) { busy = false; lobbyState(); } }
+        if (opened && action === actionGeneration) { console.warn('双人试炼连接失败', error); closed(code ? '加入失败，请检查房号后重试' : '创建房间失败，请重试'); }
+      } finally { if (action === actionGeneration) { busy = false; lobbyState(); } }
     }
     function leave() {
       if (!opened) return;
-      ++actionGeneration;
-      opened = false;
-      busy = false;
-      cancelAnimationFrame(frame);
-      void transport.close();
-      closed('');
-      panel.hidden = true;
-      menu.inert = false;
-      button.focus();
-      onExit();
+      ++actionGeneration; opened = false; busy = false;
+      cancelAnimationFrame(frame); void transport.close(); closed('');
+      panel.hidden = true; menu.inert = false; button.focus(); onExit();
+    }
+    function openJoinForm() { joinForm.hidden = false; showJoin.setAttribute('aria-expanded', 'true'); }
+    function offerInvite() {
+      if (!pendingInvite) return;
+      invite.value = pendingInvite; pendingInvite = ''; inviteBadge.hidden = true;
+      openJoinForm(); status.textContent = '收到好友邀请';
     }
     function receiveInvite(options) {
       const code = invitationRoom(options);
-      if (code && code !== room?.id) {
-        pendingInvite = code;
-        inviteBadge.hidden = false;
-        if (opened && !room && !busy) { offerInvite(); lobbyState(); }
-      }
-    }
-    function offerInvite() {
-      if (!pendingInvite) return;
-      invite.value = pendingInvite;
-      pendingInvite = '';
-      inviteBadge.hidden = true;
-      openJoinForm();
-      status.textContent = '收到好友邀请';
-    }
-
-    function openJoinForm() {
-      joinForm.hidden = false;
-      showJoin.setAttribute('aria-expanded', 'true');
+      if (code && code !== room?.id) { pendingInvite = code; inviteBadge.hidden = false; if (opened && !room && !busy) { offerInvite(); lobbyState(); } }
     }
 
     button.hidden = false;
     button.addEventListener('click', () => {
       if (opened || !canOpen()) return;
-      opened = true;
-      onEnter();
-      menu.inert = true;
-      panel.hidden = false;
-      joinForm.hidden = true;
-      showJoin.setAttribute('aria-expanded', 'false');
-      invite.value = '';
-      offerInvite();
-      lobbyState();
-      (validRoomId(invite.value?.trim()) ? join : create).focus();
-      last = null;
-      frame = requestAnimationFrame(loop);
+      opened = true; onEnter(); menu.inert = true; panel.hidden = false;
+      joinForm.hidden = true; showJoin.setAttribute('aria-expanded', 'false'); invite.value = '';
+      offerInvite(); lobbyState(); (validRoomId(invite.value?.trim()) ? join : create).focus();
+      last = null; frame = requestAnimationFrame(loop);
     });
     exit.addEventListener('click', leave);
     try { receiveInvite(tap.getLaunchOptionsSync?.()); } catch {}
@@ -3833,81 +3646,30 @@ const XTZSTapCoopUi = (() => {
     invite.addEventListener('input', lobbyState);
     invite.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) join.click(); });
     panel.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !event.isComposing) {
-        event.preventDefault();
-        leave();
-        return;
-      }
-      if (event.key !== 'Tab') return;
-      const controls = [...panel.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
-        .filter(control => !control.closest('[hidden], [inert]'));
+      if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); leave(); return; }
+      if (event.key !== 'Tab' || matchStarted) return;
+      const controls = [...panel.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled)')].filter(control => !control.closest('[hidden], [inert]'));
       const first = controls[0], last = controls.at(-1);
-      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
-        event.preventDefault();
-        (event.shiftKey ? last : first)?.focus();
-      }
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) { event.preventDefault(); (event.shiftKey ? last : first)?.focus(); }
     });
     roomCode.addEventListener('focus', () => roomCode.select());
     get('copy').addEventListener('click', async () => {
       const currentRoom = room;
       if (!currentRoom) return;
       try {
-        if (typeof tap.setClipboardData === 'function') {
-          await new Promise((resolve, reject) => tap.setClipboardData({ data:currentRoom.id, success:resolve, fail:reject }));
-        } else await navigator.clipboard.writeText(currentRoom.id);
+        if (typeof tap.setClipboardData === 'function') await new Promise((resolve, reject) => tap.setClipboardData({ data:currentRoom.id, success:resolve, fail:reject }));
+        else await navigator.clipboard.writeText(currentRoom.id);
         if (room === currentRoom && !matchStarted) status.textContent = '已复制房号';
-      } catch {
-        if (room !== currentRoom || matchStarted) return;
-        roomCode.focus();
-        status.textContent = '请选择并复制房号';
-      }
+      } catch { if (room === currentRoom && !matchStarted) { roomCode.focus(); status.textContent = '请选择并复制房号'; } }
     });
-    function learnAttack() {
-      attackLearned = true;
-      matchHint.hidden = true;
-    }
     start.addEventListener('click', () => {
-      if (!room?.host || room.players.length !== 2 || !ready || sim) return;
-      sim = arena.create();
-      lastPeer = now();
-      updateSnapshot(sim.snapshot());
+      if (!room?.host || room.players.length !== 2 || !ready || matchStarted || !paths.includes(path.value)) return;
+      sender = arena.createSender(); begin({ seed:room.id, paths:[path.value, peerPath] });
     });
-    const gameKey = /^(w|a|s|d|arrowup|arrowdown|arrowleft|arrowright| )$/;
-    for (const type of ['keydown','keyup']) window.addEventListener(type, event => {
-      if (!opened || !matchStarted || !gameKey.test(event.key.toLowerCase()) || event.altKey || event.ctrlKey || event.metaKey) return;
-      event.preventDefault(); event.stopImmediatePropagation();
-      const key = event.key.toLowerCase();
-      if (type === 'keydown') { keys.add(key); if (key === ' ' && !event.repeat) { attackUntil = now() + 240; learnAttack(); } }
-      else keys.delete(key);
-    }, true);
-    canvas.addEventListener('pointerdown', event => {
-      if (drag || event.button !== 0) return;
-      drag = { id:event.pointerId, ...stagePoint(event.clientX, event.clientY), dx:0, dy:0 };
-      canvas.setPointerCapture(event.pointerId);
-    });
-    canvas.addEventListener('pointermove', event => {
-      if (drag?.id !== event.pointerId) return;
-      const { x, y } = stagePoint(event.clientX, event.clientY);
-      drag.dx = (x - drag.x) / 32;
-      drag.dy = (y - drag.y) / 32;
-    });
-    attackButton.addEventListener('pointerdown', event => {
-      learnAttack();
-      if (attackPointer != null || event.button !== 0) return;
-      attackPointer = event.pointerId; attackUntil = now() + 240;
-      attackButton.setPointerCapture(event.pointerId);
-    });
-    attackButton.addEventListener('click', event => { if (event.detail === 0) attackUntil = now() + 240; });
-    for (const type of ['pointerup','pointercancel','lostpointercapture']) {
-      canvas.addEventListener(type, event => { if (drag?.id === event.pointerId) drag = null; });
-      attackButton.addEventListener(type, event => { if (attackPointer === event.pointerId) attackPointer = null; });
-    }
-    window.addEventListener('blur', resetControls);
     window.addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
-    return { isOpen:() => opened };
+    return { isOpen:() => opened, leave };
   }
-
   return { mount };
 })();
 /* TAPTAP_COOP_END */
@@ -4307,7 +4069,7 @@ const AudioSys = (function(){
       const nv = Math.max(0, Math.min(1, v));
       if(which === 'bgm'){ vol.bgm = nv; if(bgmBus) bgmBus.gain.value = nv; }
       else { vol.sfx = nv; if(sfxBus) sfxBus.gain.value = nv; }
-      try{ localStorage.setItem('xtzs-vol', JSON.stringify(vol)); }catch(e){}
+      try{ !trialCoopBridge?.isActive() && localStorage.setItem('xtzs-vol', JSON.stringify(vol)); }catch(e){}
       return nv;
     },
     key: function(){ return curKey; }
@@ -4399,14 +4161,17 @@ function genMap(bossStage){
   G.altarX = (cx + 0.5) * TILE;
   G.altarY = (cy + 0.5) * TILE;
 
-  floorByCol = new Array(COLS);
-  for(let x2 = 0; x2 < COLS; x2++){
-    const col = [];
-    for(let y2 = 0; y2 < ROWS; y2++) if(grid[y2 * COLS + x2]) col.push(y2);
-    floorByCol[x2] = col;
-  }
-  buildProps(bossStage);
+  floorByCol = collectFloorColumns(grid);
+  props = createSceneProps(grid, floorByCol, SECTS[G.sectIdx], G.seed, G.stage, G.altarX, G.altarY, bossStage);
   buildHazards(bossStage);
+}
+
+function collectFloorColumns(arenaGrid){
+  return Array.from({ length:COLS }, (_, x) => {
+    const column = [];
+    for(let y = 0; y < ROWS; y++) if(arenaGrid[y * COLS + x]) column.push(y);
+    return column;
+  });
 }
 
 /* ===== 地面危险区：赤霄谷火坑 / 玄冰宫冰雾 ===== */
@@ -4607,13 +4372,13 @@ function drawHazards(){
 }
 
 /* 踩在火坑 / 冰雾里的判定与状态计时 */
-function updateHazards(dt){
+function updateHazards(dt, advance = true){
   const p = G.player;
   let inFire = false, inIce = false, inPoison = false, inFireBoss = false;
   for(let i = 0; i < G.hazards.length; i++){
     const h = G.hazards[i];
-    h.ph += dt;
-    if(h.life > 0){
+    if(advance) h.ph += dt;
+    if(advance && h.life > 0){
       h.life -= dt;
       if(h.life <= 0){ G.hazards.splice(i, 1); i--; continue; }
     }
@@ -4794,8 +4559,8 @@ const PASSIVES = [
 const BREAK = {
   thunder: {
     small:[
-      { id:'th_dual', name:'双链', desc:'连锁再加 3 跳，跳跃不衰减' },
-      { id:'th_fall', name:'落雷', desc:'每跳在落点砸半径 58 落雷（60% 伤害）' }
+      { id:'th_dual', role:'追击疏散长队：让连锁触及更远的后排', name:'双链', desc:'连锁再加 3 跳，跳跃不衰减' },
+      { id:'th_fall', role:'清理聚团怪群：把追兵引到同一片落雷区', name:'落雷', desc:'每跳在落点砸半径 58 落雷（60% 伤害）' }
     ],
     big:{ id:'th_king', name:'雷帝真身', desc:'连锁上限 30 跳，每跳伤害 +8% 递增' },
     full:{ id:'th_full', name:'雷池化界', desc:'本门伤害 +30%、出招 −15%，连锁 +3 跳' },
@@ -4803,8 +4568,8 @@ const BREAK = {
   },
   talisman: {
     small:[
-      { id:'fu_array', name:'符阵', desc:'符纸 +2 张，多两张同时点火' },
-      { id:'fu_burnfast', name:'速燃', desc:'单符冷却 −30%，伤害 −8%' }
+      { id:'fu_array', role:'面对多路追兵：更多符纸同时找目标', name:'符阵', desc:'符纸 +2 张，多两张同时点火' },
+      { id:'fu_burnfast', role:'持续攻击：用出手频率换单次伤害', name:'速燃', desc:'单符冷却 −30%，伤害 −8%' }
     ],
     big:{ id:'fu_sun', name:'赤阳焚天', desc:'被点燃的敌人死亡时原地炸开：半径 90，伤害取它两秒的灼烧量，并给周围挂 2 秒灼烧' },
     full:{ id:'fu_full', name:'焚山煮海', desc:'本门伤害 +40%，爆炸半径 +25%，灼烧时长 +1.5 秒' },
@@ -4812,10 +4577,10 @@ const BREAK = {
   },
   frost: {
     small:[
-      { id:'ice_abyss', name:'寒渊', desc:'冰脉每扫叠 2 层寒气，成冰阈值 3 层降到 2 层' },
-      { id:'ice_knock', name:'冰魄', desc:'大冰砸落伤害 +50%，砸落半径 +20%' },
-      { id:'ice_edge', name:'霜锋', desc:'冰脉伤害 +35%，冰坠伤害 +40%' },
-      { id:'ice_wide', name:'霜域', desc:'冰脉宽度 26 → 36，支脉 +1' }
+      { id:'ice_abyss', role:'先控场再撤离：更快冻住近身追兵', name:'寒渊', desc:'冰脉每扫叠 2 层寒气，成冰阈值 3 层降到 2 层' },
+      { id:'ice_knock', role:'依靠冰坠爆发：把敌人引进落点', name:'冰魄', desc:'大冰砸落伤害 +50%，砸落半径 +20%' },
+      { id:'ice_edge', role:'优先击杀耐打目标：强化冰脉与冰坠', name:'霜锋', desc:'冰脉伤害 +35%，冰坠伤害 +40%' },
+      { id:'ice_wide', role:'守住宽路口：让冰脉盖住更多来路', name:'霜域', desc:'冰脉宽度 26 → 36，支脉 +1' }
     ],
     big:{ id:'ice_world', name:'万古冰封', desc:'冰脉支脉再分一层，霜波扫过的敌人直接冻成新冰' },
     full:{ id:'ice_full', name:'寒江锁魂', desc:'本门伤害 +40%，冰脉支脉 +1、宽度 26 → 34，每层寒气减速 20% 到 28%' },
@@ -4823,8 +4588,8 @@ const BREAK = {
   },
   qi: {
     small:[
-      { id:'qi_eight', name:'八门', desc:'法阵半径 +18%' },
-      { id:'qi_fast', name:'疾纹', desc:'结算间隔 −30%' }
+      { id:'qi_eight', role:'拉开距离绕圈：用大外阵扫到追兵', name:'八门', desc:'法阵半径 +18%' },
+      { id:'qi_fast', role:'贴住阵沿持续打：让进阵的敌人更快吃到下一跳', name:'疾纹', desc:'结算间隔 −30%' }
     ],
     big:{ id:'qi_shaz', name:'罡煞', desc:'阵内敌人移速 −25%，不再被击退，受伤 −20%' },
     full:{ id:'qi_heavy', name:'重罡', desc:'每第 3 跳伤害 ×2.2，并向外炸一圈气浪' },
@@ -4832,8 +4597,8 @@ const BREAK = {
   },
   sword: {
     small:[
-      { id:'sw_split', name:'分光', desc:'命中分裂副剑：55% 伤害、自带追踪，每剑最多 2 次' },
-      { id:'sw_trace', name:'剑痕', desc:'飞剑经过处留剑气残痕，踩到持续受伤' }
+      { id:'sw_split', role:'边走边清游兵：副剑会追向分散目标', name:'分光', desc:'命中分裂副剑：55% 伤害、自带追踪，每剑最多 2 次' },
+      { id:'sw_trace', role:'沿同一路线引怪：让追兵反复穿过残痕', name:'剑痕', desc:'飞剑经过处留剑气残痕，踩到持续受伤' }
     ],
     big:{ id:'sw_all', name:'御剑周天', desc:'每 4 秒 12 剑环身射出，绕一圈从外侧扫回' },
     full:{ id:'sw_full', name:'剑心通明', desc:'飞剑可持续追踪，转向速度 +60%，锁敌范围 600' },
@@ -4850,6 +4615,7 @@ const EDEF = {
 };
 
 /* ================= 全局状态 ================= */
+let trialCoopBridge = null;
 const G = {
   state:'menu',
   stage:1, sect:null, sectIdx:0,
@@ -4948,6 +4714,7 @@ function startPrologue(){
 function startRun(seed){
   if(tapStartupGate?.pending) return;
   moveHint.hidden = true;
+  clearFirstRunHints();
   simulationClock.reset();
   G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
   G.cardDraws = 0;
@@ -4979,7 +4746,7 @@ function initCardRandom(){
   cardRandom = function(){ G.cardDraws++; return random(); };
 }
 function checkpointEnabled(){
-  return !isSwordTrial() && !window.__dbg && !pageOptions.has('auto') && (!pageOptions.has('trial') || trialMode === 'sword') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
+  return !trialCoopBridge?.isActive() && !isSwordTrial() && !window.__dbg && !pageOptions.has('auto') && (!pageOptions.has('trial') || trialMode === 'sword') && !pageOptions.has('director') && !spacedReinforcements && !encounterTrial && !lateHpTrial && !maskoffBalanceTrial && !preview3dRequested;
 }
 function validateCheckpoint(data){
   const record = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -5158,6 +4925,7 @@ function finishSaveConfirmation(accepted){
   else checkCloudAtMenu();
 }
 function confirmNewCampaign(action, focusId){
+  if(trialCoopBridge?.isActive()) return coopLeave();
   if(G.state === 'menu') checkCloudAtMenu();
   const context = saveContext;
   const checkpoint = readCheckpoint();
@@ -5355,7 +5123,8 @@ function startStage(){
   resetInput();
 
   const p = G.player;
-  p.x = startX + 20; p.y = (ROWS >> 1) * TILE;
+  const entrance = GameRules.trialEntrance(CFG);
+  p.x = entrance.x; p.y = entrance.y;
   p.inv = 1.2;
   p.regenAcc = 0; p.sdx = 0; p.sdy = 0; p.burnT = 0; p.chillT = 0; p.burnTick = 0; p.poisonTick = 0; p.poisonT = 0;
   G.lastPX = p.x;
@@ -5509,6 +5278,29 @@ function clampCam(v, maxV, minV){ return Math.max(minV, Math.min(maxV, v)); }
 
 /* ================= 输入 ================= */
 const moveHint = document.getElementById('moveHint');
+const firstRunHint = document.getElementById('firstRunHint');
+const firstRunHintCopy = { xp:'拾取灵晶可积攒修为，攒满后就能选一张强化卡。', upgrade:'强化已就绪。点亮起的「升级」可选卡，也可先继续走位。' };
+const firstRunHintsSeen = new Set();
+let firstRunHintQueue = [], firstRunHintActive = null;
+function clearFirstRunHints(){
+  firstRunHintQueue = []; firstRunHintActive = null; firstRunHint.hidden = true;
+}
+function showFirstRunHint(kind){
+  if(G.prologue || G.stage !== 1 || G.endless || G.swordTrial || coopActive || (G.cycle || 1) !== 1) return;
+  if(firstRunHintsSeen.has(kind) || firstRunHintQueue.includes(kind)) return;
+  try { if(localStorage.getItem('xtzs-hint-' + kind) === '1') return; } catch {}
+  firstRunHintQueue.push(kind); syncFirstRunHint();
+}
+function syncFirstRunHint(){
+  if(G.state !== 'playing'){ firstRunHint.hidden = true; return; }
+  if(firstRunHintActive && G.time >= firstRunHintActive.until) firstRunHintActive = null;
+  if(!firstRunHintActive && firstRunHintQueue.length){
+    const kind = firstRunHintQueue.shift(); firstRunHintsSeen.add(kind);
+    firstRunHint.textContent = firstRunHintCopy[kind]; firstRunHintActive = { kind, until:G.time + 4 };
+    try { localStorage.setItem('xtzs-hint-' + kind,'1'); } catch {}
+  }
+  firstRunHint.hidden = !firstRunHintActive || G.stage !== 1;
+}
 const moveTutorialKey = 'xtzs-move-tutorial';
 let movementLearned = false;
 try { movementLearned = localStorage.getItem(moveTutorialKey) === '1'; } catch {}
@@ -6854,56 +6646,15 @@ function bossWatch(dt){
   }
 }
 
-function update(dt){
-  if(G.castShow && G.castShow.ttl > 0){ G.castShow.ttl -= dt; if(G.castShow.ttl <= 0){ G.castShow = null; if(typeof HUD_STATE !== 'undefined') HUD_STATE.castTxt = null; } }
-  updateFx(dt);
-  if(G.state !== 'playing') return;
-  /* v0.95：广告 / 补给 / 传承等战斗内浮层弹出时冻结战局（不冻 UI 动画，只冻战场） */
-  if(activeOverlay) return;
-  dirTick(dt);
-  bossWatch(dt);
-  dpsTick(dt);
+function updatePlayerMotion(dt, controls){
   const p = G.player;
-  G.time += dt; G.stageTime += dt; G.runT = (G.runT || 0) + dt;
-  if(!G.hordeQueue) G.hordeQueue = [];
-  for(let i = G.hordeQueue.length - 1; i >= 0; i--){
-    if(G.stageTime >= G.hordeQueue[i]){ G.hordeQueue.splice(i, 1); spawnZombie(); }
-  }
   p.inv = Math.max(0, p.inv - dt);
-  G.shake = Math.max(0, G.shake - dt * 40);
-  G.hitFlash = Math.max(0, G.hitFlash - dt * 3);
-  G.flashW = Math.max(0, G.flashW - dt * 3.4);
-  if(G.comboT > 0){
-    G.comboT -= dt;
-    if(G.comboT <= 0){ G.combo = 0; G.comboTier = 0; }
-  }
-  if(G.healT > 0){
-    G.healT -= dt;
-    if(G.healT <= 0){
-      if(G.healAcc >= 0.15){ pushPlayerText('+' + fmtFloat(G.healAcc), '#77EBA0', 22); G.healAcc = 0; }
-      G.healAcc = 0;
-    }
-  }
-  for(let i = G.texts.length - 1; i >= 0; i--){
-    const tx = G.texts[i];
-    tx.t += dt;
-    const kk = 1 - tx.t / tx.ttl;
-    tx.y -= dt * (30 + 26 * kk);
-    if(tx.vx) tx.x += tx.vx * dt * kk;
-    if(tx.t > tx.ttl) G.texts.splice(i, 1);
-  }
-  /* 50 连杀拖影 */
-  if(G.combo >= 50){
-    G.trail.push({ x:p.x, y:p.y, t:0 });
-    if(G.trail.length > 8) G.trail.shift();
-  } else if(G.trail.length) G.trail.shift();
-
   /* --- 移动：单指浮动摇杆，推哪走哪，松手就停 --- */
-  let ix = joy.on ? joy.dx : 0, iy = joy.on ? joy.dy : 0;
-  if(keys['a'] || keys['arrowleft']) ix -= 1;
-  if(keys['d'] || keys['arrowright']) ix += 1;
-  if(keys['w'] || keys['arrowup']) iy -= 1;
-  if(keys['s'] || keys['arrowdown']) iy += 1;
+  let ix = controls ? controls.x : joy.on ? joy.dx : 0, iy = controls ? controls.y : joy.on ? joy.dy : 0;
+  if(!controls && (keys['a'] || keys['arrowleft'])) ix -= 1;
+  if(!controls && (keys['d'] || keys['arrowright'])) ix += 1;
+  if(!controls && (keys['w'] || keys['arrowup'])) iy -= 1;
+  if(!controls && (keys['s'] || keys['arrowdown'])) iy += 1;
   p.moving = false;
   let im = Math.hypot(ix, iy);
   if(im < CFG.joyDead){ ix = 0; iy = 0; im = 0; }
@@ -6931,15 +6682,10 @@ function update(dt){
   if(animatedActors && im === 0) heroMotion.travel(p,0,0,dt);
   /* v0.19：不再有横向封锁，长老未死时只靠「法阵不开」拦人 */
 
-  if(!G.exitOn) updateHazards(dt);
-  if(G.state !== 'playing') return;
-  updateZones(dt);
-  updateBreakFx(dt);
-  updateIceBlocks(dt);
-  updateFrostWaves(dt);
-  updateIceVeins(dt);
-  updateVeinScars(dt);
+}
 
+function updatePlayerSkills(dt){
+  const p = G.player;
   /* --- 回血 --- */
   if(G.mods.regen > 0){
     p.regenAcc += G.mods.regen * dt;
@@ -6981,9 +6727,75 @@ function update(dt){
     else fireBullets(id, st, target);
   }
 
+}
+
+function update(dt){
+  if(G.castShow && G.castShow.ttl > 0){ G.castShow.ttl -= dt; if(G.castShow.ttl <= 0){ G.castShow = null; if(typeof HUD_STATE !== 'undefined') HUD_STATE.castTxt = null; } }
+  updateFx(dt);
+  if(G.state !== 'playing') return;
+  /* v0.95：广告 / 补给 / 传承等战斗内浮层弹出时冻结战局（不冻 UI 动画，只冻战场） */
+  if(activeOverlay) return;
+  dirTick(dt);
+  bossWatch(dt);
+  dpsTick(dt);
+  const p = G.player;
+  G.time += dt; G.stageTime += dt; G.runT = (G.runT || 0) + dt;
+  if(!G.hordeQueue) G.hordeQueue = [];
+  for(let i = G.hordeQueue.length - 1; i >= 0; i--){
+    if(G.stageTime >= G.hordeQueue[i]){ G.hordeQueue.splice(i, 1); spawnZombie(); }
+  }
+  G.shake = Math.max(0, G.shake - dt * 40);
+  G.hitFlash = Math.max(0, G.hitFlash - dt * 3);
+  G.flashW = Math.max(0, G.flashW - dt * 3.4);
+  if(G.comboT > 0){
+    G.comboT -= dt;
+    if(G.comboT <= 0){ G.combo = 0; G.comboTier = 0; }
+  }
+  if(G.healT > 0){
+    G.healT -= dt;
+    if(G.healT <= 0){
+      if(G.healAcc >= 0.15){ pushPlayerText('+' + fmtFloat(G.healAcc), '#77EBA0', 22); G.healAcc = 0; }
+      G.healAcc = 0;
+    }
+  }
+  for(let i = G.texts.length - 1; i >= 0; i--){
+    const tx = G.texts[i];
+    tx.t += dt;
+    const kk = 1 - tx.t / tx.ttl;
+    tx.y -= dt * (30 + 26 * kk);
+    if(tx.vx) tx.x += tx.vx * dt * kk;
+    if(tx.t > tx.ttl) G.texts.splice(i, 1);
+  }
+  /* 50 连杀拖影 */
+  if(G.combo >= 50){
+    G.trail.push({ x:p.x, y:p.y, t:0 });
+    if(G.trail.length > 8) G.trail.shift();
+  } else if(G.trail.length) G.trail.shift();
+
+  if(trialCoopBridge?.isActive()) coopEachAlive(() => updatePlayerMotion(dt, coopInputs[coopSlot]));
+  else updatePlayerMotion(dt);
+
+  if(!G.exitOn){
+    if(trialCoopBridge?.isActive()){ let first = true; coopEachAlive(() => { updateHazards(dt, first); first = false; }); }
+    else updateHazards(dt);
+  }
+  if(G.state !== 'playing') return;
+  updateZones(dt);
+  updateBreakFx(dt);
+  updateIceBlocks(dt);
+  updateFrostWaves(dt);
+  updateIceVeins(dt);
+  updateVeinScars(dt);
+  if(trialCoopBridge?.isActive()) coopEachAlive(() => updatePlayerSkills(dt));
+  else updatePlayerSkills(dt);
+
   /* --- 飞剑 --- */
   for(let i = G.bullets.length - 1; i >= 0; i--){
     const b = G.bullets[i];
+    const restoreCoop = coopEnter(b.owner);
+    try {
+    const p = G.player;
+
     if(b.fresh){ b.fresh = 0; } else { b.px = b.x; b.py = b.y; }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     /* 飞剑追踪：朝锁定目标以 5.5 rad/s 转向，累计不超过 200° */
@@ -7053,7 +6865,7 @@ function update(dt){
         damageZombie(z, dmgNow, b.vx, b.vy, b.color, b.kind);
         if(b.burn){
           z.burn = Math.max(z.burn, 2 + G.mods.burntime);
-          z.burnDmg = Math.max(z.burnDmg, b.burn * schoolDamage('talisman') * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (false ? 2.2 : (false ? 1.5 : 1)));
+          setBurnDamage(z, b.burn * schoolDamage('talisman') * (1 + G.mods.burnmul) * (bB('talisman') === 'fu_sun' ? 2 : 1) * (false ? 2.2 : (false ? 1.5 : 1)));
         }
         /* 突破：符法熔地 / 炎爆 / 剑系霜刃 / 罡剑 */
         if(b.kind === 'talisman' && b.blast) fuExplode(b.x, b.y, b.blast, b.dmg * 0.85, b.burn, z);
@@ -7084,6 +6896,7 @@ function update(dt){
         }
         if(b.slow){
           z.slow = Math.max(z.slow, b.slow);
+          if(trialCoopBridge?.isActive()) z.slowOwner = coopSlot;
           if(G.mods.iceground > 0 && G.zones && G.zones.length < 12){
             G.zones.push({ x:z.x, y:z.y, r:26 * (1 + G.mods.iceground), kind:'ice', t:0, ttl:2.2, tick:0.4, dmg:0, slow:0.5 });
           }
@@ -7112,6 +6925,7 @@ function update(dt){
       }
     }
     if(removed) G.bullets.splice(i, 1);
+    } finally { restoreCoop(); }
   }
 
   /* --- 敌人法术（远程弟子/长老） --- */
@@ -7119,14 +6933,18 @@ function update(dt){
     const b = G.ebull[i];
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     if(b.life <= 0 || isWallAt(b.x, b.y)){ G.ebull.splice(i, 1); continue; }
-    const rr = b.r + p.r;
-    if(dist2(b.x, b.y, p.x, p.y) < rr * rr){
-      G.ebull.splice(i, 1);
-      hurtPlayer(b.dmg, b.source || '敌方弹幕');
-      if(b.chill) p.chillT = Math.max(p.chillT, 1.8);
-      addParticles(b.x, b.y, 8, b.color, 150, 2.5);
-      continue;
-    }
+    const hitSlot = trialCoopBridge?.isActive() ? coopPlayers.findIndex(actor => actor.player.hp > 0 && dist2(b.x,b.y,actor.player.x,actor.player.y) < (b.r + actor.player.r) ** 2) : 0;
+    if(hitSlot < 0) continue;
+    const restoreCoop = coopEnter(hitSlot);
+    try {
+      const target = G.player, rr = b.r + target.r;
+      if(dist2(b.x, b.y, target.x, target.y) < rr * rr){
+        G.ebull.splice(i, 1);
+        hurtPlayer(b.dmg, b.source || '敌方弹幕');
+        if(b.chill) target.chillT = Math.max(target.chillT, 1.8);
+        addParticles(b.x, b.y, 8, b.color, 150, 2.5);
+      }
+    } finally { restoreCoop(); }
   }
 
   /* --- 预警圈（长老范围技） --- */
@@ -7137,11 +6955,14 @@ function update(dt){
       G.warns.splice(i, 1);
       G.blasts.push({ x:w.x, y:w.y, r:w.r, inner:w.inner, t:0, color:w.color });
       G.shake = 9;
-      if(GameRules.areaHits(w, p.x, p.y)){
-        hurtPlayer(w.dmg, w.source || '范围攻击');
-        /* v0.49：冰缓必须踩进圈里才挂，站圈外只是看冰炸开 */
-        if(w.chill) p.chillT = Math.max(p.chillT, 1.6);
-      }
+      const hitArea = () => {
+        const target = G.player;
+        if(GameRules.areaHits(w, target.x, target.y)){
+          hurtPlayer(w.dmg, w.source || '范围攻击');
+          if(w.chill) target.chillT = Math.max(target.chillT, 1.6);
+        }
+      };
+      if(trialCoopBridge?.isActive()) coopEachAlive(hitArea); else hitArea();
       addParticles(w.x, w.y, 24, w.color, 240, 3.4);
       bossWarnBurst(w);
       /* v0.47：追命刺——每次爆完都在玩家当下位置再长下一根 */
@@ -7162,6 +6983,10 @@ function update(dt){
   const pursuers = G.zombies.slice();
   for(let i = pursuers.length - 1; i >= 0; i--){
     const z = pursuers[i];
+    const restoreCoop = coopEnter(coopNearest(z));
+    try {
+    const p = G.player;
+
     if(z.dead) continue;
     if(z.boss){
       updateBoss(z, dt);
@@ -7176,11 +7001,13 @@ function update(dt){
 
     if(z.burn > 0){
       const remaining = Math.max(0, z.burn - dt);
-      subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt), 'talisman');
+      const restoreBurn = coopEnter(z.burnOwner);
+      try { subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt), 'talisman'); } finally { restoreBurn(); }
       if(visualRandom() < dt * 6) addParticles(z.x, z.y, 1, '#FF9A4D', 40, 2);
       if(z.hp <= 0){
         const idx = G.zombies.indexOf(z);
-        if(idx >= 0) killZombie(z, idx);
+        const restoreBurn = coopEnter(z.burnOwner);
+        try { if(idx >= 0) killZombie(z, idx); } finally { restoreBurn(); }
         continue;
       }
       z.burn = remaining;
@@ -7202,7 +7029,7 @@ function update(dt){
     if(z.frozen){ z.vx = 0; z.vy = 0; continue; }
     const dx = p.x - z.x, dy = p.y - z.y;
     const dd = Math.hypot(dx, dy) || 1;
-    const slowF = Math.max(0.12, 0.42 - G.mods.frostslow);
+    const slowF = Math.max(0.12, 0.42 - (coopActive && coopPlayers[z.slowOwner]?.mods || G.mods).frostslow);
     const coldF = coldSlowOf(z);
     const spd = z.spd * (z.slow > 0 ? slowF : 1) * (1 - coldF) * (1 - (z.qslow || 0)) * (1 - (z.fs || 0));
 
@@ -7242,9 +7069,14 @@ function update(dt){
     if(dd < z.r + p.r + 2 && z.atkCd <= 0){
       z.atkCd = 0.75;
       markEnemySpriteAction(z, 'attack', dx);
-      hurtPlayer(z.dmg, '追兵近身攻击');
+      if(trialCoopBridge?.isActive()) coopEachAlive(() => {
+        const target = G.player;
+        if(dist2(z.x,z.y,target.x,target.y) < (z.r + target.r + 2) ** 2) hurtPlayer(z.dmg,'追兵近身攻击');
+      });
+      else hurtPlayer(z.dmg, '追兵近身攻击');
       if(G.state !== 'playing') return;
     }
+    } finally { restoreCoop(); }
   }
 
   separateZombies();
@@ -7252,6 +7084,10 @@ function update(dt){
   /* --- 灵晶 --- */
   for(let i = G.gems.length - 1; i >= 0; i--){
     const g = G.gems[i];
+    const restoreCoop = coopEnter(coopNearest(g));
+    try {
+    const p = G.player;
+
     const d = Math.sqrt(dist2(g.x, g.y, p.x, p.y)) || 1;
     const sp = 520 * G.mods.pickup;
     if(d > 16){
@@ -7260,14 +7096,19 @@ function update(dt){
       g.y += (p.y - g.y) / d * step;
     } else {
       G.gems.splice(i, 1);
-      addXp(g.v * G.mods.xp);
+      addXp(g.v * G.mods.xp, true);
       Sfx.pick();
     }
+    } finally { restoreCoop(); }
   }
 
   /* --- 补给 --- */
   for(let i = 0; i < chests.length; i++){
     const c = chests[i];
+    const restoreCoop = coopEnter(coopNearest(c));
+    try {
+    const p = G.player;
+
     if(c.taken) continue;
     if(dist2(c.x, c.y, p.x, p.y) < 34 * 34){
       c.taken = true;
@@ -7277,6 +7118,7 @@ function update(dt){
       addParticles(c.x, c.y, 16, '#fbbf24', 190, 3);
       Sfx.level();
     }
+    } finally { restoreCoop(); }
   }
 
   /* --- v0.31：杀够配额（或满 6 分钟兜底）→ 长老从中央法阵降临 --- */
@@ -7316,7 +7158,10 @@ function update(dt){
       banner('最后合围 · 六门弟子尽出');
     }
   }
-  if(G.swordTrial) updateSwordTrial(dt);
+  if(G.swordTrial){
+    const restoreCoop = coopEnter(coopChannelSlot());
+    try { updateSwordTrial(dt); } finally { restoreCoop(); }
+  }
   if(!G.exitOn) updateSpawning(dt);
 
   /* --- 特效 --- */
@@ -7349,19 +7194,22 @@ function update(dt){
   }
 
   /* --- 相机 --- */
+  const cameraPlayer = trialCoopBridge?.isActive() ? coopPlayers[coopSelf].player : p;
   const maxCamX = Math.max(0, W - vw / scale);
   const maxCamY = Math.max(0, H - vh / scale);
-  const tx = Math.max(0, Math.min(maxCamX, p.x - vw / scale * CAM_FRAC));
-  const ty = Math.max(0, Math.min(maxCamY, p.y - vh / (2 * scale)));
+  const tx = Math.max(0, Math.min(maxCamX, cameraPlayer.x - vw / scale * CAM_FRAC));
+  const ty = Math.max(0, Math.min(maxCamY, cameraPlayer.y - vh / (2 * scale)));
   G.cam.x += (tx - G.cam.x) * Math.min(1, dt * 7);
   G.cam.y += (ty - G.cam.y) * Math.min(1, dt * 7);
 
   /* --- 过关 --- */
   /* --- 过关：长老死后中央法阵变出口，站上去 0.8 秒过关 --- */
   if(G.state === 'playing' && G.exitOn && !(G.boss && !G.boss.dead)){
-    if(dist2(p.x, p.y, G.altarX, G.altarY) < 72 * 72){
+    const exitSlot = coopNearest({x:G.altarX,y:G.altarY});
+    const exitPlayer = trialCoopBridge?.isActive() ? coopPlayers[exitSlot].player : p;
+    if(dist2(exitPlayer.x, exitPlayer.y, G.altarX, G.altarY) < 72 * 72){
       G.exitStay = (G.exitStay || 0) + dt;
-      if(G.exitStay > 0.8) stageClear();
+      if(G.exitStay > 0.8){ const restoreCoop = coopEnter(exitSlot); try { stageClear(); } finally { restoreCoop(); } }
     } else G.exitStay = 0;
   }
 
@@ -7589,6 +7437,7 @@ function pushPlayerText(txt, col, size){
 
 function healPlayer(amount){
   const p = G.player;
+  if(trialCoopBridge?.isActive() && p.hp <= 0) return;
   const restored = Math.max(0, Math.min(amount, p.maxHp - p.hp));
   p.hp += restored;
   /* v0.46：回血飘字先在 0.4 秒窗口里攒着，避免每帧刷屏 */
@@ -7598,7 +7447,7 @@ function healPlayer(amount){
 
 function hurtPlayer(dmg, source){
   const p = G.player;
-  if(G.state !== 'playing') return;
+  if(G.state !== 'playing' || (trialCoopBridge?.isActive() && p.hp <= 0)) return;
   if(p.inv > 0) return;
   if(window.__god) return;
   const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
@@ -7616,7 +7465,7 @@ function hurtPlayer(dmg, source){
 /* v0.59：环境伤害（毒池 / 灼烧）——不吃无敌帧，每跳都飘字，保证"踩进去就在掉血"看得见 */
 function hurtPlayerEnv(dmg, source){
   const p = G.player;
-  if(!p || window.__god) return;
+  if(!p || window.__god || (trialCoopBridge?.isActive() && p.hp <= 0)) return;
   if(G.state !== 'playing') return;
   const lost = dmg * G.mods.armor * (bB('qi') === 'qi_shaz' ? 0.8 : 1);
   if(G.stageReport) G.stageReport.damageTaken += Math.min(lost, p.hp);
@@ -7635,9 +7484,10 @@ function updateBoss(z, dt){
   z.hitT = Math.max(0, z.hitT - dt);
   z.ampT = Math.max(0, (z.ampT || 0) - dt);
   if(z.burn > 0){
-    subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt), 'talisman');
+    const restoreBurn = coopEnter(z.burnOwner);
+    try { subtractEnemyHp(z, z.burnDmg * Math.min(z.burn, dt), 'talisman'); } finally { restoreBurn(); }
     z.burn = Math.max(0, z.burn - dt);
-    if(z.hp <= 0){ killBoss(z); return; }
+    if(z.hp <= 0){ const restoreBurn = coopEnter(z.burnOwner); try { killBoss(z); } finally { restoreBurn(); } return; }
   }
 
   if(z.idle){
@@ -7683,7 +7533,15 @@ function updateBoss(z, dt){
     moveEntity(z, r.dx * sp * dt, r.dy * sp * dt, z.r);
     if(visualRandom() < dt * 26) FX.ink(z.x, z.y + 12, z.r * 0.9, '#EFE7D6');
     const rr = z.r + p.r + 12;
-    if(!r.hit && dist2(z.x, z.y, p.x, p.y) < rr * rr){
+    if(trialCoopBridge?.isActive()) coopEachAlive(slot => {
+      const target = G.player;
+      if(!r.hits) r.hits = {};
+      if(!r.hits[slot] && dist2(z.x,z.y,target.x,target.y) < (z.r + target.r + 12) ** 2){
+        r.hits[slot] = true;
+        hurtPlayer(60 * bossDmgScale(),z.name + ' 的亡魂白骨冲');
+      }
+    });
+    if(!trialCoopBridge?.isActive() && !r.hit && dist2(z.x, z.y, p.x, p.y) < rr * rr){
       r.hit = true;
       hurtPlayer(60 * bossDmgScale(), z.name + ' 的亡魂白骨冲');
       G.shake = Math.max(G.shake, 9);
@@ -8045,7 +7903,8 @@ function killBoss(z){
   /* v0.69：长老被斩不再白送升级卡，成长只靠小兵经验 */
   Sfx.level();
   /* v0.71：每斩杀一位长老，卡组刷新 +1 */
-  G.rerolls = (G.rerolls || 0) + 1;
+  if(trialCoopBridge?.isActive()) coopEachAlive(() => { G.rerolls = (G.rerolls || 0) + 1; });
+  else G.rerolls = (G.rerolls || 0) + 1;
 
   /* v0.33：同场还有长老活着，法阵不开、小兵不撤 */
   if(remain.length){
@@ -8147,7 +8006,7 @@ function castChain(st){
     /* 小成·落雷 */
     if(sB('thunder') === 'th_fall') reactAoE(z.x, z.y, 58, st.dmg * 0.6 * schoolDamage('thunder'), '#C4B5FD', 'thunder');
     /* 混修·焚雷 / 霜雷 / 雷罡震 */
-    if(false){ z.burn = Math.max(z.burn, 2 + G.mods.burntime); z.burnDmg = Math.max(z.burnDmg, st.dmg * (false ? 0.45 : 0.25) * (1 + G.mods.burnmul)); }
+    if(false){ z.burn = Math.max(z.burn, 2 + G.mods.burntime); setBurnDamage(z, st.dmg * (false ? 0.45 : 0.25) * (1 + G.mods.burnmul)); }
     if(false) z.slow = Math.max(z.slow || 0, false ? 3 : 2);
     if(false){ const fx = false; reactAoE(z.x, z.y, fx ? 70 : 45, st.dmg * (fx ? 0.55 : 0.35) * G.mods.dmg, '#E9DCFF'); }
     addParticles(z.x, z.y, 5 + Math.round(12 * k), '#C4B5FD', 130 + 90 * k, 2 + 0.9 * k);
@@ -8292,7 +8151,7 @@ function fuExplode(x, y, r, dmg, burnDps, skip){
     damageZombie(o, dmg * schoolDamage('talisman'), o.x - x, o.y - y, '#FF9A4D', 'talisman');
     if(o.dead || !(burnDps > 0)) continue;
     o.burn = Math.max(o.burn || 0, 2 + G.mods.burntime);
-    o.burnDmg = Math.max(o.burnDmg || 0, burnDps * schoolDamage('talisman') * (1 + G.mods.burnmul));
+    setBurnDamage(o, burnDps * schoolDamage('talisman') * (1 + G.mods.burnmul));
   }
   G.reactD--;
   FX.ring(x, y, r, '#FF7A3C', { ttl:0.34, w:1.2, fill:true });
@@ -8367,13 +8226,17 @@ function frostImpactNow(){
 }
 /* 敌人身上的寒气减速：每层 20%（圆满 28%），叠加深寒被动 */
 function coldSlowOf(z){
+  const restore = coopEnter(z.coldOwner);
+  try {
   const c = z.cold || 0;
   if(!c) return 0;
   return Math.min(0.82, iceColdPerLayer() * c + G.mods.frostslow);
+  } finally { restore(); }
 }
 
 function coldAdd(z, n, noFreeze){
   if(!z || z.dead || z.frozen) return;
+  if(trialCoopBridge?.isActive()) z.coldOwner = coopSlot;
   if(z.boss){
     /* v0.36：长老不结冰，寒气只累加，满三层原地爆一次霜爆 */
     z.cold = Math.min(9, (z.cold || 0) + n);
@@ -8533,7 +8396,7 @@ function shatterIce(blk){
 /* v0.29 霜爆连锁：碎裂改成向外扩张的霜波，波扫过叠寒气（大成为直接冻结） */
 function frostWaveBurst(x, y, baseDmg, freezeAll, sizeMul, fixR){
   if(!G.fxWaves) G.fxWaves = [];
-  if(G.fxWaves.length >= 6) return;
+  if((trialCoopBridge?.isActive() ? G.fxWaves.filter(wave => wave.owner === coopSlot).length : G.fxWaves.length) >= 6) return;
   const lv = (G.player && G.player.weapons && G.player.weapons.frost) || 1;
   const R = fixR || (70 + 5 * (lv - 1)) * (sizeMul || 1);
   G.fxWaves.push({ x:x, y:y, r:0, rMax:R, t:0, ttl:0.32, dmg:baseDmg || 0, freeze:!!freezeAll, hit:{} });
@@ -8544,6 +8407,9 @@ function updateFrostWaves(dt){
   if(!list || !list.length) return;
   for(let i = list.length - 1; i >= 0; i--){
     const w = list[i];
+    const restoreCoop = coopEnter(w.owner);
+    try {
+
     w.t += dt;
     const k = Math.min(1, w.t / w.ttl);
     w.r = w.rMax * (1 - (1 - k) * (1 - k));
@@ -8561,6 +8427,7 @@ function updateFrostWaves(dt){
       else coldAdd(o, 2);
     }
     if(w.t >= w.ttl) list.splice(i, 1);
+    } finally { restoreCoop(); }
   }
 }
 
@@ -8579,6 +8446,9 @@ function updateIceBlocks(dt){
   if(!G.iceBlocks || !G.iceBlocks.length) return;
   for(let i = G.iceBlocks.length - 1; i >= 0; i--){
     const b = G.iceBlocks[i];
+    const restoreCoop = coopEnter(b.owner);
+    try {
+
     const z = b.z;
     if(!z || z.dead){ G.iceBlocks.splice(i, 1); continue; }
     /* v0.30：大冰还在半空悬停蓄势，落地前不结算任何碰撞与寒伤 */
@@ -8602,6 +8472,7 @@ function updateIceBlocks(dt){
     /* v0.35：取消踹冰滑行，冻住的冰钉死在原地（跟随本体的推挤位移，避免冰与怪错位） */
     b.x = z.x; b.y = z.y;
     if(b.t >= b.life){ shatterIce(b); G.iceBlocks.splice(i, 1); }
+    } finally { restoreCoop(); }
   }
 }
 
@@ -8652,7 +8523,7 @@ function veinSteer(x, y, ang, radius){
 function castFrostVein(st){
   if(!G.iceVeins) G.iceVeins = [];
   const dao = dB('frost') === 'ice_dao';
-  if(G.iceVeins.length >= (dao ? 3 : 2)) return;
+  if((trialCoopBridge?.isActive() ? G.iceVeins.filter(vein => vein.owner === coopSlot).length : G.iceVeins.length) >= (dao ? 3 : 2)) return;
   const p = G.player;
   const lv = st.lv || 1;
   const tgt = nearestZombie(p.x, p.y, 820, null) ||
@@ -8727,6 +8598,9 @@ function updateIceVeins(dt){
   if(!list || !list.length) return;
   for(let i = list.length - 1; i >= 0; i--){
     const v = list[i];
+    const restoreCoop = coopEnter(v.owner);
+    try {
+
     v.t += dt;
     veinGrow(v.main, dt);
     veinStrike(v, v.main);
@@ -8768,6 +8642,7 @@ function updateIceVeins(dt){
         continue;
       }
     }
+    } finally { restoreCoop(); }
   }
 }
 
@@ -8825,13 +8700,21 @@ function updateBreakFx(dt){
   if(G.booms && G.booms.length){
     for(let i = G.booms.length - 1; i >= 0; i--){
       const b = G.booms[i];
+      const restoreCoop = coopEnter(b.owner);
+      try {
       b.t -= dt;
       if(b.t <= 0){
         reactAoE(b.x, b.y, b.r, b.dmg * schoolDamage('qi'), '#F0A6FF', 'qi');
         G.booms.splice(i, 1);
       }
+      } finally { restoreCoop(); }
     }
   }
+  if(trialCoopBridge?.isActive()) coopEachAlive(() => updateSwordBurst(dt));
+  else updateSwordBurst(dt);
+}
+
+function updateSwordBurst(dt){
   /* 大成·万剑归宗 */
   if(bB('sword') === 'sw_all'){
     G.bigT.swords -= dt;
@@ -8860,6 +8743,9 @@ function updateZones(dt){
   if(!G.zones) return;
   for(let i = G.zones.length - 1; i >= 0; i--){
     const zn = G.zones[i];
+    const restoreCoop = coopEnter(zn.owner);
+    try {
+
     zn.t += dt; zn.tick -= dt;
     if(zn.tick <= 0){
       zn.tick = 0.4;
@@ -8869,11 +8755,12 @@ function updateZones(dt){
         if(dist2(zn.x, zn.y, z.x, z.y) > zn.r * zn.r) continue;
         const school = { bolt:'thunder', fire:'talisman', strace:'sword', ice:'frost' }[zn.kind];
         if(zn.dmg > 0) damageZombie(z, zn.dmg * schoolDamage(school), 0, 0, WDEF[school]?.color || '#CFE9FF', school);
-        if(zn.kind === 'ice' && z.slow !== undefined) z.slow = Math.max(z.slow, zn.slow);
-        if(zn.kind === 'fire'){ z.burn = Math.max(z.burn, 2); z.burnDmg = Math.max(z.burnDmg, 6); }
+        if(zn.kind === 'ice' && z.slow !== undefined){ z.slow = Math.max(z.slow, zn.slow); if(trialCoopBridge?.isActive()) z.slowOwner = coopSlot; }
+        if(zn.kind === 'fire'){ z.burn = Math.max(z.burn, 2); setBurnDamage(z, 6); }
       }
     }
     if(zn.t >= zn.ttl) G.zones.splice(i, 1);
+    } finally { restoreCoop(); }
   }
   if(G.zones.length > 24) G.zones.splice(0, G.zones.length - 24);
 }
@@ -8919,8 +8806,8 @@ function drawComboBadge(){
   const fade = Math.min(1, G.comboT / 0.7);
   const tier = G.combo >= 50 ? 3 : G.combo >= 25 ? 2 : G.combo >= 10 ? 1 : 0;
   const col = ['#E8C46A', '#FFD98A', '#FFB15A', '#FF7A5E'][tier];
-  const R = (22 + Math.min(6, G.combo * 0.09)) * Math.min(1.7, HUD.s || 1);
-  const cx = HUD.comboX, cy = HUD.comboTop + R + 8;
+  const R = (22 + Math.min(6, G.combo * 0.09)) * HUD.comboScale;
+  const cx = HUD.comboX, cy = HUD.comboY;
   ctx.save();
   ctx.globalAlpha = fade;
   ctx.textBaseline = 'middle';
@@ -8955,9 +8842,9 @@ function drawComboBadge(){
   ctx.fillStyle = col;
   ctx.fillText(n, cx, cy + 1);
   /* 小字 */
-  ctx.font = '400 9px "AR PL UKai CN","Kaiti SC",serif';
+  ctx.font = '400 ' + Math.max(8, Math.round(10 * HUD.comboScale)) + 'px "AR PL UKai CN","Kaiti SC",serif';
   ctx.fillStyle = 'rgba(196,170,110,.7)';
-  ctx.fillText('连斩', cx, cy + R + (tier >= 2 ? 16 : 9));
+  ctx.fillText('连斩', cx, cy + R + (tier >= 2 ? 13 : 9) * Math.max(.8, Math.min(1.4, HUD.comboScale)));
   ctx.restore();
 }
 
@@ -9474,7 +9361,7 @@ function killZombie(z, idx){
       if(!o || o.dead) continue;
       if(dist2(z.x, z.y, o.x, o.y) < (R + 20) * (R + 20)){
         o.burn = Math.max(o.burn, 2);
-        o.burnDmg = Math.max(o.burnDmg || 0, 10 * schoolDamage('talisman'));
+        setBurnDamage(o, 10 * schoolDamage('talisman'));
       }
     }
     FX.ring(z.x, z.y, R, '#FF7A3C', { ttl:0.38, w:1.3, fill:true });
@@ -9544,13 +9431,22 @@ function separateZombies(){
 }
 
 /* ================= 修为与三选一 ================= */
-function addXp(raw){
+function addXp(raw, fromPickup = false){
+  if(trialCoopBridge?.isActive() && !coopSharingXp){
+    coopSharingXp = true;
+    const score = G.score;
+    let reward = 0;
+    try { coopEachAlive(() => { G.score = score; addXp(raw); reward = Math.max(reward,G.score - score); }); }
+    finally { G.score = score + reward; coopSharingXp = false; }
+    return;
+  }
   const p = G.player;
   /* v0.93：难度只乘修为，分数折算仍按原始经验 */
   const v = raw * diffXpMul();
   /* v0.37：长老一降临就不再产经验，长老期间杀的怪只折成分数 */
   if(!G.endless && G.boss && !G.boss.dead){ G.score += Math.round(raw * 2); return; }
   if(p.level >= CFG.maxLevel){ G.score += Math.round(raw * 2); return; }
+  if(fromPickup && v > 0) showFirstRunHint('xp');
   p.xp += v;
   while(p.xp >= p.xpNeed && p.level < CFG.maxLevel){
     p.xp -= p.xpNeed;
@@ -9559,6 +9455,7 @@ function addXp(raw){
     p.xpNeed = xpNeedOf(p.level);
     healPlayer(8);
     G.pendingLevels++;
+    if(!window.__noLv) showFirstRunHint('upgrade');
     G.flashW = Math.max(G.flashW, 0.55);
     /* v0.64：升级金光 */
     if(!G.levelFx) G.levelFx = [];
@@ -9581,7 +9478,10 @@ function maybeOpenLevelUp(){
 
 /* 点徽章：冻结战场 → 三选一 → 回到战斗，可连续点 */
 function openUpgradeFromButton(){
+  if(trialCoopBridge?.isActive() && !coopAuthority) return trialCoopBridge.command(coopSelf, {kind:'upgrade'});
   if(G.state !== 'playing') return;
+  if(firstRunHintActive?.kind === 'upgrade'){ firstRunHintActive = null; firstRunHint.hidden = true; }
+  firstRunHintQueue = firstRunHintQueue.filter(kind => kind !== 'upgrade');
   if(G.pendingLevels <= 0){
     if(pendingBreak()) openLevelUp('breakOnly');
     syncUpBtn();
@@ -9599,7 +9499,8 @@ function syncUpBtn(){
   if(!el) return;
   const n = G.pendingLevels || 0;
   const breakthrough = !!pendingBreak();
-  const alive = G.state === 'playing' && (n > 0 || breakthrough);
+  const available = trialCoopBridge?.isActive() ? G.player.hp > 0 && ['playing','levelup'].includes(G.state) && !pendingCards.length : G.state === 'playing';
+  const alive = available && (n > 0 || breakthrough);
   const key = [alive, n, breakthrough, !!G.sealOn].join('|');
   if(key === upBtnKey) return;
   upBtnKey = key;
@@ -9771,6 +9672,7 @@ let levelSource = null;
 let batchUpgrades = false;
 let parkedOffer = null;
 function syncBatchControls(){
+  if(trialCoopBridge?.isActive()){ document.getElementById('batchControls').hidden = true; return; }
   const available = (levelSource === 'battle' || levelSource === 'breakOnly') && G.state === 'levelup';
   document.getElementById('batchControls').hidden = !available;
   const toggle = document.getElementById('btnBatchUpgrade');
@@ -9791,7 +9693,7 @@ function syncReroll(){
   btn.classList.toggle('locked', left <= 0);
   const adBtn = document.getElementById('btnAdRefresh');
   if(adBtn){
-    const quota = adRefreshLeft() > 0;
+    const quota = !trialCoopBridge?.isActive() && adRefreshLeft() > 0;
     adBtn.hidden = !quota;
     adBtn.disabled = !quota;
   }
@@ -9870,6 +9772,7 @@ function dealCards(){
 
 /* v0.71：刷新卡组——消耗一次刷新次数，重抽，不动升级次数与稀有卡阶梯 */
 function rerollCards(){
+  if(trialCoopBridge?.isActive() && !coopAuthority) return trialCoopBridge.command(coopSelf, {kind:'reroll', offerId:trialCoopBridge.offer()?.offerId});
   if(G.state !== 'levelup' || levelSource === 'breakOnly') return;
   if(pendingCards.some(function(c){ return c.kind === 'break'; })) return;
   if((G.rerolls || 0) <= 0) return;
@@ -9909,7 +9812,7 @@ function openBreakPick(bk){
     BREAK[w].small.forEach(function(op){
       pendingCards.push({
         kind:'break', id:'br_' + op.id, ref:w, tag:'突破',
-        name:op.name, desc:op.desc, lv:'小成',
+        name:op.name, desc:op.desc + '。' + op.role, lv:'小成',
         apply:function(){ p.br.small[w] = op.id; }
       });
     });
@@ -10006,6 +9909,7 @@ function renderCards(){
 }
 
 function pickCard(c){
+  if(trialCoopBridge?.isActive() && !coopAuthority) return trialCoopBridge.command(coopSelf, {kind:'choose', offerId:trialCoopBridge.offer()?.offerId, id:c?.id});
   if(!c || G.state !== 'levelup' || !pendingCards.includes(c)) return;
   pendingCards = [];
   c.apply();
@@ -10031,6 +9935,7 @@ function finishLevelUp(free, continueBatch = true){
 
 /* ================= 开局择道（选起始流派） ================= */
 function openPathPick(){
+  if(trialCoopBridge?.isActive()) return coopLeave();
   if(tapStartupGate?.pending) return;
   G.state = 'pick';
   document.getElementById('pathSub').textContent = isSwordTrial() ? '' : '升级后可兼修其他功法';
@@ -10097,6 +10002,7 @@ function stageClear(){
 }
 
 function nextStage(){
+  if(trialCoopBridge?.isActive()) return coopLeave();
   if(G.swordTrial){ openPathPick(); return; }
   if(G.stage >= CFG.stageCount){ win(); return; }
   G.stage++;
@@ -10481,6 +10387,7 @@ function prologueSurround(n){
 }
 
 function die(source){
+  if(trialCoopBridge?.isActive() && coopPlayers.some(actor => actor.player.hp > 0)) return;
   /* v0.67：序章里被打死 → 直接进第二段剧情，不弹结算 */
   /* v0.94：兜底加固——同时认 G.prologue 与 prologueMode，避免序章标记被提前清掉而落进结算 */
   if((G.prologue || prologueMode) && !G.proStoryDone){
@@ -10502,6 +10409,7 @@ function die(source){
     });
     return;
   }
+  clearFirstRunHints();
   if(G.stageReport) G.stageReport.deathSource = source || null;
   G.state = 'dead';
   syncHud();
@@ -10511,7 +10419,13 @@ function die(source){
   document.getElementById('resTag').textContent = endless ? '玄剑宗无尽试炼' : `第 ${G.stage} 关`;
   document.getElementById('resTitle').textContent = endless ? `止步第 ${endless.wave} 波` : source ? `败于${source}` : '未能突围';
   const bestWave = Math.max(endless?.wave || 0, readMeta().endlessBest?.wave || 0);
-  document.getElementById('resSub').textContent = endless ? `最高第 ${bestWave} 波，击败 ${endless.elders} 位长老` : cultName(G.player.level);
+  const learned = Object.entries(G.player.weapons).filter(([id, level]) => WDEF[id] && level > 0);
+  learned.sort(([a, lvA], [b, lvB]) => lvB - lvA || Number(b === G.pickWeapon) - Number(a === G.pickWeapon));
+  const main = learned[0];
+  const mainLabel = main ? ' · 主修 ' + WDEF[main[0]].name + '（' + main[1] + ' 层）' : '';
+  document.getElementById('resSub').textContent = (endless
+    ? '最高第 ' + bestWave + ' 波，击败 ' + endless.elders + ' 位长老'
+    : '止步第 ' + G.stage + ' 关 · ' + cultName(G.player.level)) + mainLabel;
   const seed = document.getElementById('resSeed');
   seed.hidden = !endless;
   seed.textContent = endless ? `地图种子 ${G.seed}` : '';
@@ -10652,7 +10566,7 @@ function layoutHud(){
   const V = width / s;
   /* 竖屏窄屏时等级竖标贴边，留一点左边距 */
   const topMargin = portrait ? 20 : (V < 760 ? 12 : 24);
-  const hpScale = V < 760 ? 1 : 1.12;
+  const baseHpScale = V < 760 ? 1 : 1.12;
   const goalScale = Math.min(1.35, Math.max(.8, s));
   const goalWidth = Math.min(360, width * (portrait ? .76 : .55) / goalScale);
   const goalLeft = (width - goalWidth * goalScale) / 2;
@@ -10667,33 +10581,49 @@ function layoutHud(){
   }
 
   const scoreX = V - topMargin - 160;
-  const needsOwnRow = goalLeft < (topMargin + 170 * hpScale + 8) * s ||
-    width - goalLeft > (scoreX - 8) * s;
-  const cornerY = needsOwnRow ? Math.max(10, (goalY + 8 * goalScale + 8 - ins.t) / s) : 10;
-  hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},${cornerY}) scale(${hpScale})`);
-  hudEl('scoreG').setAttribute('transform', `translate(${scoreX},${cornerY})`);
-  hudEl('clockG').setAttribute('transform', `translate(${scoreX},${cornerY + 62})`);
+  const baseComboScale = Math.min(1.7, s);
+  const leftWidth = 172 * baseHpScale * s + 56 * baseComboScale;
+  const badgeGap = 10, badgeEdge = 7, laneGap = 8;
+  const leftStart = topMargin * s;
+  const fixedLeftSpace = badgeGap + 2 * badgeEdge + laneGap;
+  const fitBeforeGoal = (goalLeft - leftStart - fixedLeftSpace) / leftWidth;
+  const besideGoal = fitBeforeGoal >= .78;
+  const fitBeforeScore = (scoreX * s - leftStart - fixedLeftSpace) / leftWidth;
+  const leftFit = Math.min(1, Math.max(.25, besideGoal ? Math.min(fitBeforeGoal, fitBeforeScore) : fitBeforeScore));
+  const hpScale = baseHpScale * leftFit;
+  const hpTop = besideGoal ? goalInset + 8 : goalY + 8 * goalScale + 8;
+  const hpY = (hpTop - ins.t) / s;
+  const comboScale = baseComboScale * leftFit;
+  const comboExtent = 28 * comboScale + badgeEdge;
+  const comboCenter = leftStart + 172 * hpScale * s + badgeGap + comboExtent;
+  HUD.comboScale = comboScale;
+  HUD.comboX = ins.l + comboCenter;
+  HUD.comboY = hpTop + 48 * hpScale * s;
+  hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},${hpY}) scale(${hpScale})`);
 
-  const lane = V - 2 * (topMargin + 194);
+  const goalBottom = goalY + 8 * goalScale;
+  const scoreY = width - goalLeft > (scoreX - 8) * s ? Math.max(10, (goalBottom + 8 - ins.t) / s) : 10;
+  hudEl('scoreG').setAttribute('transform', `translate(${scoreX},${scoreY})`);
+  hudEl('clockG').setAttribute('transform', `translate(${scoreX},${scoreY + 62})`);
+
+  const lane = V - 2 * Math.max(topMargin + 194, (comboCenter + comboExtent) / s + 30);
   const stacked = lane < 280;
   const barWidth = Math.min(500, stacked ? V - 2 * topMargin : lane);
   const bs = barWidth / 500;
-  const bossY = stacked ? cornerY + 145 : 42;
+  const bossY = stacked ? Math.max(hpY + 114 * hpScale, scoreY + 62) + 31 : 42;
   HUD.bossScale = bs;
   HUD.bossW = 500;
   hudEl('bossWrap').setAttribute('transform', `translate(${(V - barWidth) / 2},${bossY}) scale(${bs})`);
 
   // SVG and canvas HUD share the same top-edge reservations, in stage CSS pixels.
   const sharedTop = stacked ? bossY + 68 * bs : 0;
-  HUD.comboX = ins.l + (topMargin + 70 * hpScale) * s;
-  HUD.comboTop = ins.t + Math.max(cornerY + 114 * hpScale, sharedTop) * s + 10;
   /* v0.96：DPS 面板的位置与尺寸改由技能栏/统计条实际占用反推，不再写死 76/118/125 */
   const sk = skillBarMetrics();
   const uiC = Math.min(1.8, s);
   const stripH = 2 * (14 * uiC + 4) + 5 + 8;
   HUD.dps = {
     right:ins.l + (V - topMargin) * s,
-    top:ins.t + Math.max(cornerY + 66, sharedTop) * s + 10,
+    top:ins.t + Math.max(scoreY + 66, sharedTop) * s + 10,
     bottom:vh - ins.b - stripH - (sk.S + 22),
     width:Math.min(360, 150 * s),
   };
@@ -10705,6 +10635,7 @@ let hudAcc = 0;
 function syncHud(dt){
   const p = G.player;
   if(!p) return;
+  syncFirstRunHint();
   hudAcc += (dt || 0);
   if(dt !== undefined && G.state === 'playing' && hudAcc < 0.06) return;
   hudAcc = 0;
@@ -11377,7 +11308,7 @@ const SCENE = {
   tint: 'rgba(9,24,30,0.20)', wallTint: 'rgba(6,14,24,0.38)', moss: 'rgba(48,110,90,0.14)'
 };
 
-function sceneLoad(name){
+function sceneLoad(name, scene = SCENE, tiles = PAT){
   enemyArtForSect(name);
   let a = ART[name], fb = false;
   if(!a){
@@ -11391,31 +11322,29 @@ function sceneLoad(name){
       fb = true;
     }
   }
-  if(!a || SCENE.name === name || typeof Image !== 'function') return;
-  SCENE.name = name;
-  SCENE.floor = new Image(); SCENE.floor.src = a.floor;
-  SCENE.wall = new Image();  SCENE.wall.src = a.wall;
-  SCENE.tint = a.tint; SCENE.wallTint = a.wallTint; SCENE.moss = a.moss;
-  SCENE.prop = {}; SCENE.propH = {};
+  if(!a || scene.name === name || typeof Image !== 'function') return;
+  scene.name = name;
+  scene.floor = new Image(); scene.floor.src = a.floor;
+  scene.wall = new Image();  scene.wall.src = a.wall;
+  scene.tint = a.tint; scene.wallTint = a.wallTint; scene.moss = a.moss;
+  scene.prop = {}; scene.propH = {};
   if(name === '玄剑宗' || fb){
     for(const k in JX_PROPS){
       const im = new Image();
       im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(JX_PROPS[k]);
-      SCENE.prop[k] = im;
+      scene.prop[k] = im;
     }
   }else{
     const m = ART_PROP[name] || {};
     for(const k in m){
       const im = new Image();
       im.src = m[k].u;
-      SCENE.prop[k] = im;
-      SCENE.propH[k] = m[k].h;
+      scene.prop[k] = im;
+      scene.propH[k] = m[k].h;
     }
   }
   /* 贴图缓存随门派切换作废，下一帧重建 */
-  if(typeof PAT === 'object' && PAT){
-    PAT.floorCv = null; PAT.wallCv = null; PAT.moss = null; PAT.mossCol = null;
-  }
+  tiles.floorCv = null; tiles.wallCv = null; tiles.moss = null; tiles.mossCol = null;
 }
 
 /* 陈设尺寸（世界单位）与落地方式 */
@@ -11441,11 +11370,10 @@ const PROP_RECIPE = {
 const PROP_FLAT = { lava: 1, pool: 1, soulpit: 1, poisonpool: 1, lotus: 1 };
 
 /* 生成陈设位置 */
-function buildProps(bossStage){
-  props = [];
-  const sec = SECTS[G.sectIdx];
+function createSceneProps(grid, floorByCol, sec, seed, stage, altarX, altarY, bossStage){
+  const props = [];
   const rec = sec && PROP_RECIPE[sec.name];
-  if(!rec) return;
+  if(!rec) return props;
   /* v0.95.2：配方字段全部按可选处理——坏数据只少摆几件陈设，不能让开局直接抛异常 */
   const wallKinds = (rec.wallKinds && rec.wallKinds.length) ? rec.wallKinds : null;
   const wallProb = (typeof rec.wallProb === 'number') ? rec.wallProb : 0.5;
@@ -11454,7 +11382,7 @@ function buildProps(bossStage){
   const bossProp = (rec.boss && rec.boss.length >= 3) ? rec.boss : null;
   const t0 = 4;
   const t1 = COLS - 5;
-  const propRandom = GameRules.randomStream(G.seed || 'preview', 'props:' + G.stage);
+  const propRandom = GameRules.randomStream(seed || 'preview', 'props:' + stage);
 
   /* 贴墙陈设 */
   for(let tx = t0; wallKinds && tx < t1; tx += 3){
@@ -11493,10 +11421,11 @@ function buildProps(bossStage){
 
   /* 长老殿前的主位陈设（v0.19：挪到广场上方当法坛背景，不压中央法阵） */
   if(bossStage && bossProp){
-    props.push({ k: bossProp[0], x: G.altarX, y: G.altarY - 340,
+    props.push({ k: bossProp[0], x: altarX, y: altarY - 340,
                  h: bossProp[1], a: bossProp[2],
                  flat: PROP_FLAT[bossProp[0]] ? 1 : 0 });
   }
+  return props;
 }
 
 /* 按世界坐标取样贴图，一块贴图正好铺整数个 tile，接缝对齐 */
@@ -11518,7 +11447,7 @@ function drawTiled(im, tx0, tx1, ty0, ty1, repTiles, dark){
   return true;
 }
 
-const SCENE_ON = function(sec){ return !!sec && (!!ART[sec.name] || SCENE.name === sec.name); };
+const SCENE_ON = function(sec, scene = SCENE){ return !!sec && (!!ART[sec.name] || scene.name === sec.name); };
 
 /* ===== 贴图缓存：整张贴图按 6.75 / 6 格铺一次，替掉每帧上百次小图取样 ===== */
 const PAT = { floorCv:null, wallCv:null, moss:null, mossCol:null, shadowV:null, shadowH:null, glow:{} };
@@ -11557,7 +11486,7 @@ function mkGlow(color){
   g.fillStyle = gr; g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.fill();
   return c;
 }
-function ensureTiles(){
+function ensureTiles(SCENE, PAT){
   const fIm = SCENE.floor, wIm = SCENE.wall;
   if(!PAT.floorCv && fIm && fIm.complete && fIm.naturalWidth){
     PAT.floorCv = mkScaled(fIm, Math.round(TILE * 2.6));    // 整张碎石图铺 2.6 格，与原版一致
@@ -11578,82 +11507,84 @@ function ensureTiles(){
   if(!PAT.shadowH) PAT.shadowH = mkStrip(14, TILE, false, 'rgba(0,0,0,0.30)', 'rgba(0,0,0,0)');
 }
 
-function drawFloorTiles(tx0, tx1, ty0, ty1, s){
-  ensureTiles();
-  const useTex = SCENE_ON(s) && !!PAT.floorCv;
+function drawFloorTiles(tx0, tx1, ty0, ty1, s, terrain){
+  const { ctx:paint, grid:map, scene, tiles } = terrain;
+  ensureTiles(scene, tiles);
+  const useTex = SCENE_ON(s, scene) && !!tiles.floorCv;
   const bx = tx0 * TILE, by = ty0 * TILE;
   const bw = (tx1 - tx0 + 1) * TILE, bh = (ty1 - ty0 + 1) * TILE;
 
   if(useTex){
-    const R = PAT.floorCv.width;
+    const R = tiles.floorCv.width;
     const x0 = Math.floor(bx / R) * R - R, y0 = Math.floor(by / R) * R - R;
     /* 每格按坐标哈希做微小错位并放大一点，让平铺接缝不成网格 */
     for(let y = y0, iy = Math.floor(y / R); y < by + bh + R; y += R, iy++){
       for(let x = x0, ix = Math.floor(x / R); x < bx + bw + R; x += R, ix++){
         const h1 = (ix * 73856093 ^ iy * 19349663) >>> 0;
         const jx = (h1 % 17) - 8, jy = ((h1 >> 5) % 17) - 8;
-        ctx.drawImage(PAT.floorCv, x + jx, y + jy, R + 14, R + 14);
+        paint.drawImage(tiles.floorCv, x + jx, y + jy, R + 14, R + 14);
       }
     }
-    ctx.fillStyle = SCENE.tint || 'rgba(9,24,30,0.20)';
-    ctx.fillRect(bx, by, bw, bh);
+    paint.fillStyle = scene.tint || 'rgba(9,24,30,0.20)';
+    paint.fillRect(bx, by, bw, bh);
   }
 
   /* 逐格明暗：按类合并成一条路径，两次填完 */
   const pDark = new Path2D(), pLite = new Path2D();
   for(let ty = ty0; ty <= ty1; ty++){
     for(let tx = tx0; tx <= tx1; tx++){
-      if(!grid[ty * COLS + tx]) continue;
+      if(!map[ty * COLS + tx]) continue;
       const x = tx * TILE, y = ty * TILE;
       if(!useTex){
-        ctx.fillStyle = ((tx + ty) & 1) ? '#1a2330' : '#1d2735';
-        ctx.fillRect(x, y, TILE, TILE);
+        paint.fillStyle = ((tx + ty) & 1) ? '#1a2330' : '#1d2735';
+        paint.fillRect(x, y, TILE, TILE);
       }
       const hh = (tx * 7 + ty * 13) % 5;
       if(hh === 0) pDark.rect(x, y, TILE, TILE);
       else if(hh === 3) pLite.rect(x, y, TILE, TILE);
     }
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.10)'; ctx.fill(pDark);
-  ctx.fillStyle = 'rgba(214,242,240,0.022)'; ctx.fill(pLite);
+  paint.fillStyle = 'rgba(0,0,0,0.10)'; paint.fill(pDark);
+  paint.fillStyle = 'rgba(214,242,240,0.022)'; paint.fill(pLite);
 
   /* 苔光斑与靠墙内投影：全部用预烘焙小图 */
   for(let ty = ty0; ty <= ty1; ty++){
     for(let tx = tx0; tx <= tx1; tx++){
-      if(!grid[ty * COLS + tx]) continue;
+      if(!map[ty * COLS + tx]) continue;
       const x = tx * TILE, y = ty * TILE;
-      if((tx * 11 + ty * 5) % 29 === 0) ctx.drawImage(PAT.moss, x - TILE, y - TILE);
-      if(ty - 1 >= 0 && !grid[(ty - 1) * COLS + tx]) ctx.drawImage(PAT.shadowV, x, y);
-      if(tx - 1 >= 0 && !grid[ty * COLS + tx - 1]) ctx.drawImage(PAT.shadowH, x, y);
+      if((tx * 11 + ty * 5) % 29 === 0) paint.drawImage(tiles.moss, x - TILE, y - TILE);
+      if(ty - 1 >= 0 && !map[(ty - 1) * COLS + tx]) paint.drawImage(tiles.shadowV, x, y);
+      if(tx - 1 >= 0 && !map[ty * COLS + tx - 1]) paint.drawImage(tiles.shadowH, x, y);
     }
   }
 }
 
-function drawWallTiles(tx0, tx1, ty0, ty1, s){
-  ensureTiles();
-  const useTex = SCENE_ON(s) && !!PAT.wallCv;
+function drawWallTiles(tx0, tx1, ty0, ty1, s, terrain){
+  const { ctx:paint, grid:map, scene, tiles, time } = terrain;
+  ensureTiles(scene, tiles);
+  const useTex = SCENE_ON(s, scene) && !!tiles.wallCv;
 
   if(useTex){
-    const R = PAT.wallCv.width;
+    const R = tiles.wallCv.width;
     const wp = new Path2D();
     for(let ty = ty0; ty <= ty1; ty++){
       for(let tx = tx0; tx <= tx1; tx++){
-        if(grid[ty * COLS + tx]) continue;
+        if(map[ty * COLS + tx]) continue;
         wp.rect(tx * TILE, ty * TILE, TILE + 0.5, TILE + 0.5);
       }
     }
     const bx = tx0 * TILE, by = ty0 * TILE;
     const bw = (tx1 - tx0 + 1) * TILE, bh = (ty1 - ty0 + 1) * TILE;
-    ctx.save();
-    ctx.clip(wp);
+    paint.save();
+    paint.clip(wp);
     const x0 = Math.floor(bx / R) * R - R, y0 = Math.floor(by / R) * R - R;
     for(let y = y0; y < by + bh; y += R){
       for(let x = x0; x < bx + bw; x += R){
-        ctx.drawImage(PAT.wallCv, x, y, R, R);
+        paint.drawImage(tiles.wallCv, x, y, R, R);
       }
     }
-    ctx.restore();
-    ctx.fillStyle = SCENE.wallTint || 'rgba(6,14,24,0.38)'; ctx.fill(wp);
+    paint.restore();
+    paint.fillStyle = scene.wallTint || 'rgba(6,14,24,0.38)'; paint.fill(wp);
   }
 
   const pLight = new Path2D(), pShade = new Path2D(), pTop = new Path2D(),
@@ -11661,13 +11592,13 @@ function drawWallTiles(tx0, tx1, ty0, ty1, s){
   const glows = [];
   for(let ty = ty0; ty <= ty1; ty++){
     for(let tx = tx0; tx <= tx1; tx++){
-      if(grid[ty * COLS + tx]) continue;
+      if(map[ty * COLS + tx]) continue;
       const x = tx * TILE, y = ty * TILE;
-      if(!useTex){ ctx.fillStyle = '#121a26'; ctx.fillRect(x, y, TILE, TILE); }
-      const fR = tx + 1 < COLS && grid[ty * COLS + tx + 1];
-      const fL = tx - 1 >= 0 && grid[ty * COLS + tx - 1];
-      const fU = ty - 1 >= 0 && grid[(ty - 1) * COLS + tx];
-      const fD = ty + 1 < ROWS && grid[(ty + 1) * COLS + tx];
+      if(!useTex){ paint.fillStyle = '#121a26'; paint.fillRect(x, y, TILE, TILE); }
+      const fR = tx + 1 < COLS && map[ty * COLS + tx + 1];
+      const fL = tx - 1 >= 0 && map[ty * COLS + tx - 1];
+      const fU = ty - 1 >= 0 && map[(ty - 1) * COLS + tx];
+      const fD = ty + 1 < ROWS && map[(ty + 1) * COLS + tx];
       if(fD){ pLight.rect(x, y + TILE - 4, TILE, 4); pShade.rect(x, y + TILE, TILE, 13); }
       if(fU) pTop.rect(x, y, TILE, 6);
       if(fL) pLeft.rect(x, y, 5, TILE);
@@ -11679,52 +11610,77 @@ function drawWallTiles(tx0, tx1, ty0, ty1, s){
       if(fD && ((tx * 7 + ty * 13) % 11) === 0) glows.push(x + TILE / 2, y + TILE, tx);
     }
   }
-  ctx.fillStyle = 'rgba(150,200,225,0.16)'; ctx.fill(pLight);
-  ctx.fillStyle = 'rgba(2,6,10,0.62)'; ctx.fill(pShade);
-  ctx.fillStyle = 'rgba(0,0,0,0.40)'; ctx.fill(pTop);
-  ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.fill(pLeft); ctx.fill(pRight);
-  ctx.fillStyle = 'rgba(1,4,8,0.85)'; ctx.fill(pEdge);
+  paint.fillStyle = 'rgba(150,200,225,0.16)'; paint.fill(pLight);
+  paint.fillStyle = 'rgba(2,6,10,0.62)'; paint.fill(pShade);
+  paint.fillStyle = 'rgba(0,0,0,0.40)'; paint.fill(pTop);
+  paint.fillStyle = 'rgba(0,0,0,0.34)'; paint.fill(pLeft); paint.fill(pRight);
+  paint.fillStyle = 'rgba(1,4,8,0.85)'; paint.fill(pEdge);
 
   /* 门派灵光：预烘焙光晕 + 光点合并成一条路径 */
   if(glows.length){
     const key = s.name || 'x';
-    if(!PAT.glow[key]) PAT.glow[key] = mkGlow(s.color);
-    const gim = PAT.glow[key];
+    if(!tiles.glow[key]) tiles.glow[key] = mkGlow(s.color);
+    const gim = tiles.glow[key];
     const dots = new Path2D();
     for(let i = 0; i < glows.length; i += 3){
       const gx = glows[i], gy = glows[i + 1];
-      const r = 90 * (0.82 + Math.sin(G.time * 9 + glows[i + 2]) * 0.18);
-      ctx.drawImage(gim, gx - r, gy - r, r * 2, r * 2);
+      const r = 90 * (0.82 + Math.sin(time * 9 + glows[i + 2]) * 0.18);
+      paint.drawImage(gim, gx - r, gy - r, r * 2, r * 2);
       dots.moveTo(gx + 3, gy - 5); dots.arc(gx, gy - 5, 3, 0, Math.PI * 2);
     }
-    ctx.fillStyle = hexA(s.accent, 0.85);
-    ctx.fill(dots);
+    paint.fillStyle = hexA(s.accent, 0.85);
+    paint.fill(dots);
   }
 }
 
-function drawProps(in3d){
+function drawProps(in3d, terrain){
+  const { ctx:paint, props, scene, playerX:px } = terrain;
   if(!props.length) return;
-  const px = G.player ? G.player.x : 0;
   for(let i = 0; i < props.length; i++){
     const p = props[i];
     if(in3d && (p.k === 'lamp' || p.k === 'rack' || p.k === 'swords' || p.k === 'array')) continue;
     if(Math.abs(p.x - px) > 1000) continue;
-    const im = SCENE.prop[p.k];
+    const im = scene.prop[p.k];
     if(!im || !im.complete || !im.naturalWidth) continue;
-    const h = (p.h || SCENE.propH[p.k] || PROP_H[p.k] || 90) * (p.k === 'pool' ? 0.75 : 1);
+    const h = (p.h || scene.propH[p.k] || PROP_H[p.k] || 90) * (p.k === 'pool' ? 0.75 : 1);
     const w = h * im.naturalWidth / im.naturalHeight;
     if(p.flat){
-      ctx.globalAlpha = p.a === undefined ? 0.34 : p.a;
-      ctx.drawImage(im, p.x - w / 2, p.y - h / 2, w, h);
-      ctx.globalAlpha = 1;
+      paint.globalAlpha = p.a === undefined ? 0.34 : p.a;
+      paint.drawImage(im, p.x - w / 2, p.y - h / 2, w, h);
+      paint.globalAlpha = 1;
       continue;
     }
-    ctx.fillStyle = 'rgba(0,0,0,0.38)';
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y - 3, w * 0.36, Math.max(6, h * 0.09), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.drawImage(im, p.x - w / 2, p.y - h, w, h);
+    paint.fillStyle = 'rgba(0,0,0,0.38)';
+    paint.beginPath();
+    paint.ellipse(p.x, p.y - 3, w * 0.36, Math.max(6, h * 0.09), 0, 0, Math.PI * 2);
+    paint.fill();
+    paint.drawImage(im, p.x - w / 2, p.y - h, w, h);
   }
+}
+
+function visibleTerrainTiles(x, y, width, height){
+  return [
+    Math.max(0, Math.floor(x / TILE) - 1),
+    Math.min(COLS - 1, Math.ceil((x + width) / TILE) + 1),
+    Math.max(0, Math.floor(y / TILE) - 1),
+    Math.min(ROWS - 1, Math.ceil((y + height) / TILE) + 1),
+  ];
+}
+
+function createCoopTerrain(map){
+  const sect = SECTS[0];
+  const scene = { name:'' }, tiles = { glow:{} };
+  sceneLoad(sect.name, scene, tiles);
+  const altarX = ((COLS >> 1) + .5) * TILE, altarY = ((ROWS >> 1) + .5) * TILE;
+  const props = createSceneProps(map.grid, collectFloorColumns(map.grid), sect, map.seed, 1, altarX, altarY, true);
+  return function paintCoopTerrain(ctx, view, time){
+    if(typeof Path2D !== 'function' || !scene.name) return;
+    const terrain = { ctx, grid:map.grid, scene, tiles, props, time, playerX:view.x + view.width / 2 };
+    const bounds = visibleTerrainTiles(view.x, view.y, view.width, view.height);
+    drawFloorTiles(...bounds, sect, terrain);
+    drawWallTiles(...bounds, sect, terrain);
+    drawProps(false, terrain);
+  };
 }
 
 /* 御剑飞行：机身浮沉 + 剑身随速度倾斜 + 落地剑影 + 剑光尾迹 */
@@ -12208,7 +12164,7 @@ function draw(){
   let sx = 0, sy = 0;
   if(G.shake > 0 && !reducedMotion){ sx = (visualRandom() - 0.5) * G.shake; sy = (visualRandom() - 0.5) * G.shake; }
   const readyArt = image => image && image.complete && image.naturalWidth ? image : undefined;
-  const in3d = preview3d && preview3d.render({ grid, cols:COLS, rows:ROWS, tile:TILE, props,
+  const in3d = !trialCoopBridge?.isActive() && preview3d && preview3d.render({ grid, cols:COLS, rows:ROWS, tile:TILE, props,
     art:{ sect:s.name, floor:readyArt(SCENE.floor), wall:readyArt(SCENE.wall), array:readyArt(SCENE.prop.array) },
     player:G.player, enemies:G.zombies, time:G.time, reducedMotion, lowGraphics,
     bullets:G.bullets, enemyBullets:G.ebull, iceBlocks:G.iceBlocks, iceVeins:G.iceVeins, bolts:G.bolts,
@@ -12227,13 +12183,11 @@ function draw(){
   ctx.translate(-cam.x, -cam.y);
 
   const vwW = vw / scale, vhW = vh / scale;
-  const tx0 = Math.max(0, Math.floor(cam.x / TILE) - 1);
-  const tx1 = Math.min(COLS - 1, Math.ceil((cam.x + vwW) / TILE) + 1);
-  const ty0 = Math.max(0, Math.floor(cam.y / TILE) - 1);
-  const ty1 = Math.min(ROWS - 1, Math.ceil((cam.y + vhW) / TILE) + 1);
+  const [tx0, tx1, ty0, ty1] = visibleTerrainTiles(cam.x, cam.y, vwW, vhW);
+  const terrain = { ctx, grid, scene:SCENE, tiles:PAT, props, time:G.time, playerX:G.player.x };
 
   /* 地板 */
-  if(!in3d) drawFloorTiles(tx0, tx1, ty0, ty1, s);
+  if(!in3d) drawFloorTiles(tx0, tx1, ty0, ty1, s, terrain);
 
   /* 火坑 / 冰雾 */
   drawHazards();
@@ -12245,7 +12199,8 @@ function draw(){
   if(!lowGraphics) drawVeinScars();
 
   /* 罡派常驻法阵 */
-  drawQiAura();
+  if(trialCoopBridge?.isActive()) coopPlayers.forEach((actor, slot) => { const restoreCoop = coopEnter(slot); try { drawQiAura(); } finally { restoreCoop(); } });
+  else drawQiAura();
 
   /* 血痕 */
   for(let i = 0; i < G.decals.length; i++){
@@ -12394,9 +12349,9 @@ function draw(){
 
   /* 墙体 */
   if(!in3d){
-    drawWallTiles(tx0, tx1, ty0, ty1, s);
+    drawWallTiles(tx0, tx1, ty0, ty1, s, terrain);
   }
-  drawProps(in3d);
+  drawProps(in3d, terrain);
 
   /* 玩家光晕 */
   {
@@ -12837,6 +12792,7 @@ function drawIceOn(z, in3d){
   drawIceVeins();
   if(!lowGraphics) drawFrostWaves();
 
+  const drawPlayer = () => {
   /* 玩家：剑修 */
   const p = G.player;
   if(p.inv > 0 && Math.floor(G.time * 20) % 2 === 0) ctx.globalAlpha = 0.55;
@@ -12889,6 +12845,10 @@ function drawIceOn(z, in3d){
   if(!in3d) drawLevelFx(p);
   drawFuPapers();
   ctx.globalAlpha = 1;
+
+  };
+  if(trialCoopBridge?.isActive()) coopPlayers.forEach((actor, slot) => { const restoreCoop = coopEnter(slot); try { drawPlayer(); } finally { restoreCoop(); } });
+  else drawPlayer();
 
   /* 飘字（修为 / 连杀） */
   for(let i = 0; i < G.texts.length; i++){
@@ -13159,7 +13119,7 @@ function loop(ts){
   const raw = last === null ? 0 : (ts - last) / 1000;
   last = ts;
   const start = frameProfile ? performance.now() : 0;
-  if(!window.__freezeShot) advanceSimulation(raw);
+  if(!window.__freezeShot && !trialCoopBridge?.isActive()) advanceSimulation(raw);
   const afterUpdate = frameProfile ? performance.now() : 0;
   draw();
   if(frameProfile) profileFrame(raw, afterUpdate - start, performance.now() - afterUpdate);
@@ -13169,6 +13129,7 @@ function loop(ts){
 
 /* ================= 按钮 ================= */
 function pauseRun(){
+  if(trialCoopBridge?.isActive() && !coopAuthority) return trialCoopBridge.command(coopSelf, {kind:'pause', paused:true});
   if(G.state !== 'playing') return;
   G.state = 'manualPause';
   syncUpBtn();
@@ -13176,6 +13137,7 @@ function pauseRun(){
   showOverlay('pauseOv', 'btnResume');
 }
 function resumeRun(){
+  if(trialCoopBridge?.isActive() && !coopAuthority) return trialCoopBridge.command(coopSelf, {kind:'pause', paused:false});
   if(settingsFromMenu){ closeMenuSettings(); return; }
   if(G.state !== 'manualPause') return;
   hideOverlay('pauseOv');
@@ -13223,7 +13185,7 @@ function openDiffPick(){
 function confirmDiff(key){
   if(tapStartupGate?.pending) return;
   G.diff = DIFF[key] ? key : 'normal';
-  try{ localStorage.setItem('xtzs-diff', G.diff); }catch(e){}
+  try{ !trialCoopBridge?.isActive() && localStorage.setItem('xtzs-diff', G.diff); }catch(e){}
   hideOverlay('diffOv');
   hideOverlay('startOv');
   prologueMode = true;
@@ -13234,6 +13196,7 @@ function confirmDiff(key){
 let settingsFromMenu = false;
 /* v0.94.2：设置里直接退回主菜单 */
 function backToMainMenu(){
+  if(trialCoopBridge?.isActive()) return coopLeave();
   moveHint.hidden = true;
   hideOverlay('pauseOv');
   G.state = 'menu';
@@ -13249,6 +13212,7 @@ function backToMainMenu(){
   (resume.hidden ? document.getElementById('btnStart') : resume).focus({ preventScroll:true });
 }
 document.getElementById('btnPauseHome').addEventListener('click', () => {
+  if(trialCoopBridge?.isActive()) return coopLeave();
   if(G.state !== 'manualPause') return;
   const checkpoint = readCheckpoint();
   const text = G.endless ? '退出会结束本次试炼。'
@@ -13383,7 +13347,7 @@ syncDamageStats();
 damageStatsButton.addEventListener('click', () => {
   showDamageStats = !showDamageStats;
   syncDamageStats();
-  try { localStorage.setItem(damageStatsKey, showDamageStats ? '1' : '0'); } catch {}
+  try { !trialCoopBridge?.isActive() && localStorage.setItem(damageStatsKey, showDamageStats ? '1' : '0'); } catch {}
 });
 document.getElementById('btnMotion').addEventListener('click', function(){
   reducedMotion = !reducedMotion;
@@ -13391,6 +13355,7 @@ document.getElementById('btnMotion').addEventListener('click', function(){
 });
 document.getElementById('btnAgain').addEventListener('click', () => confirmNewCampaign(openPathPick, 'btnAgain'));
 document.getElementById('btnResultHome').addEventListener('click', function(){
+  if(trialCoopBridge?.isActive()) return coopLeave();
   if(G.state !== 'dead' || !G.endless) return;
   runMode = 'campaign';
   G.state = 'menu';
@@ -13403,6 +13368,7 @@ document.getElementById('btnResultHome').addEventListener('click', function(){
 document.getElementById('btnNextStage').addEventListener('click', function(){ if(G.state === 'clear') nextStage(); });
 document.getElementById('btnReroll').addEventListener('click', rerollCards);
 document.getElementById('btnLegacyAd').addEventListener('click', function(){
+  if(trialCoopBridge?.isActive()) return;
   if(!G.endless || activeOverlay?.id !== 'legacyOv' || this.hidden) return;
   legacyPicksLeft = 2;
   this.hidden = true;
@@ -13415,6 +13381,7 @@ function closeSupply(){
   cv.focus({ preventScroll:true });
 }
 document.getElementById('btnSupplyAd').addEventListener('click', function(){
+  if(trialCoopBridge?.isActive()) return;
   if(!G.endless || activeOverlay?.id !== 'supplyOv' || (G.endless.supply || 0) >= 6) return;
   G.endless.supply = (G.endless.supply || 0) + 1;
   G.rerolls = (G.rerolls || 0) + 2;
@@ -13423,6 +13390,7 @@ document.getElementById('btnSupplyAd').addEventListener('click', function(){
 });
 document.getElementById('btnSupplySkip').addEventListener('click', closeSupply);
 document.getElementById('btnAdRefresh').addEventListener('click', function(){
+  if(trialCoopBridge?.isActive()) return;
   if(G.state !== 'levelup' || levelSource === 'breakOnly' || !adRefreshLeft()) return;
   G.rerolls = (G.rerolls || 0) + 2;
   G.adRefreshStage = G.stage || 1;
@@ -13430,11 +13398,13 @@ document.getElementById('btnAdRefresh').addEventListener('click', function(){
   document.getElementById('btnReroll').focus({ preventScroll:true });
 });
 document.getElementById('btnBatchUpgrade').addEventListener('click', function(){
+  if(trialCoopBridge?.isActive()) return;
   if(G.state !== 'levelup' || levelSource !== 'battle') return;
   batchUpgrades = !batchUpgrades;
   syncBatchControls();
 });
 document.getElementById('btnSaveUpgrades').addEventListener('click', function(){
+  if(trialCoopBridge?.isActive()) return;
   if(G.state !== 'levelup') return;
   if(levelSource === 'breakOnly'){
     pendingCards = [];
@@ -13449,6 +13419,7 @@ document.getElementById('btnSaveUpgrades').addEventListener('click', function(){
   finishLevelUp(true, false);
 });
 function reviveAllowed(){
+  if(trialCoopBridge?.isActive()) return false;
   if(G.state !== 'dead') return false;
   if(G.endless) return (G.endless.revives || 0) < (G.endless.wave >= 15 ? 2 : 1);
   return !G.revivesUsed;
@@ -13458,6 +13429,7 @@ document.getElementById('btnRevive').addEventListener('click', function(){
   doRevive();
 });
 function doRevive(){
+  if(trialCoopBridge?.isActive()) return;
   if(G.state !== 'dead') return;
   if(G.endless){ G.endless.revives = (G.endless.revives || 0) + 1; }
   else { G.revivesUsed = 1; }
@@ -13481,6 +13453,7 @@ function doRevive(){
   banner('一缕残魂 · 重整旗鼓');
 }
 document.getElementById('btnDouble').addEventListener('click', function(){
+  if(trialCoopBridge?.isActive()) return;
   if(G.state !== 'dead' || G.endless || G.doubled) return;
   G.doubled = true; G.score *= 2;
   document.getElementById('btnDouble').style.display = 'none';
@@ -13495,6 +13468,7 @@ document.addEventListener('visibilitychange', function(){
     if(tapIdentity) tapIdentity.invalidate();
     else if(saveContext?.uploadTimer != null) flushSavedProgress();
   }
+  if(trialCoopBridge?.isActive()) return;
   if(document.hidden && G.state === 'playing') G.state = 'paused';
   else if(!document.hidden && G.state === 'paused'){
     G.state = 'playing';
@@ -13502,6 +13476,283 @@ document.addEventListener('visibilitychange', function(){
   }
   if(!document.hidden && G.state === 'menu') checkCloudAtMenu();
 });
+
+/* 单人试炼的联机适配：玩家阶段可重入，世界阶段只由房主时钟执行一次。 */
+let coopActive = false, coopHost = false, coopSelf = 0, coopSlot = 0;
+let coopPlayers = [], coopInputs = [], coopAuthority = false, coopSharingXp = false;
+function setBurnDamage(enemy, damage){
+  if(trialCoopBridge?.isActive() && damage >= (enemy.burnDmg || 0)) enemy.burnOwner = coopSlot;
+  enemy.burnDmg = Math.max(enemy.burnDmg || 0,damage);
+}
+function coopLeave(){
+  if(coopUi?.isOpen()) coopUi.leave();
+  else trialCoopBridge.stop();
+}
+let coopSender = null, coopOfferSequence = 0, coopPaused = false, coopPreviousMode = 'campaign';
+const coopActorKeys = ['pickWeapon','pendingLevels','upgradesTaken','lastPicks','rareDraws','rerolls','cardDraws',
+  'bigT','swHit','reactD','qiAura','qiHit','qiSnd','daoLast','lifestealWin','healAcc','healT','castShow','levelFx'];
+const coopEntityLists = ['bullets','zones','iceBlocks','fxWaves','iceVeins','veinScars','booms','bolts','novae','impacts','fx'];
+function coopCapture(slot){
+  const actor = coopPlayers[slot];
+  if(!actor) return;
+  actor.player = G.player; actor.mods = G.mods;
+  for(const key of coopActorKeys) actor.fields[key] = G[key];
+  actor.cards = pendingCards; actor.source = levelSource; actor.batch = batchUpgrades; actor.parked = parkedOffer;
+  actor.random = cardRandom;
+}
+function coopLoad(slot){
+  const actor = coopPlayers[slot];
+  coopSlot = slot;
+  G.player = actor.player; G.mods = actor.mods;
+  for(const key of coopActorKeys) G[key] = actor.fields[key];
+  pendingCards = actor.cards; levelSource = actor.source; batchUpgrades = actor.batch; parkedOffer = actor.parked;
+  cardRandom = actor.random || cardRandom;
+}
+function coopEnter(slot){
+  if(!coopActive || !Number.isInteger(slot) || !coopPlayers[slot] || slot === coopSlot) return () => {};
+  const previous = coopSlot;
+  coopCapture(previous); coopLoad(slot);
+  return () => { coopCapture(slot); coopLoad(previous); };
+}
+function coopEachAlive(fn){
+  for(let slot = 0; slot < coopPlayers.length; slot++){
+    if(coopPlayers[slot].player.hp <= 0) continue;
+    const restore = coopEnter(slot);
+    try { fn(slot); } finally { restore(); }
+  }
+}
+function coopNearest(entity){
+  if(!coopActive) return undefined;
+  let best = -1, distance = Infinity;
+  coopPlayers.forEach((actor, slot) => {
+    if(actor.player.hp <= 0) return;
+    const d = dist2(entity.x,entity.y,actor.player.x,actor.player.y);
+    if(d < distance){ distance = d; best = slot; }
+  });
+  return best < 0 ? coopSelf : best;
+}
+function coopChannelSlot(){
+  if(!coopActive) return undefined;
+  const nodes = G.swordTrial?.nodes || [];
+  const engaged = nodes.find(node => node.progress > 0);
+  if(engaged) return coopNearest(engaged);
+  let slot = coopSelf, best = Infinity;
+  for(const node of nodes){
+    const candidate = coopNearest(node), p = coopPlayers[candidate].player;
+    const d = dist2(node.x,node.y,p.x,p.y);
+    if(d < best){ best = d; slot = candidate; }
+  }
+  return slot;
+}
+function coopOwnEntities(){
+  for(const key of coopEntityLists){
+    const list = G[key];
+    if(!Array.isArray(list) || Object.hasOwn(list,'push')) continue;
+    Object.defineProperty(list,'push',{ configurable:true, value:function(...items){
+      if(coopActive) for(const item of items) if(item && item.owner === undefined) item.owner = coopSlot;
+      return Array.prototype.push.apply(this,items);
+    } });
+  }
+}
+function coopPlain(value){
+  return JSON.parse(JSON.stringify(value, (key,item) => {
+    if(typeof item === 'function' || (item && typeof item === 'object' && (item.nodeType || item.getContext))) return undefined;
+    if(ArrayBuffer.isView(item)) return Array.from(item);
+    return item;
+  }));
+}
+function coopOffer(slot){
+  if(coopActive) coopCapture(coopSlot);
+  const actor = coopPlayers[slot];
+  if(!actor?.cards?.length) return null;
+  return { offerId:actor.offerId, slot, cards:coopPlain(actor.cards), source:actor.source,
+    rerolls:actor.fields.rerolls || 0, pendingLevels:actor.fields.pendingLevels || 0,
+    title:actor.title || '选择一项强化', tag:actor.tag || '修为突破', subtitle:actor.subtitle || '' };
+}
+function coopWorldState(){
+  if(['dead','clear','win','menu'].includes(G.state)) return;
+  G.state = coopPlayers.some(actor => actor.cards.length) ? 'levelup' : coopPaused ? 'manualPause' : 'playing';
+}
+function coopSyncUI(){
+  if(!coopActive) return;
+  const offer = coopOffer(coopSelf);
+  if(offer){
+    document.getElementById('lvTitle').textContent = offer.title;
+    document.getElementById('lvTag').textContent = offer.tag;
+    document.getElementById('lvSub').textContent = offer.subtitle;
+    renderCards(); syncReroll(); syncBatchControls(); showOverlay('levelOv');
+  }else hideOverlay('levelOv');
+  if(G.state === 'manualPause') showOverlay('pauseOv'); else hideOverlay('pauseOv');
+  if(G.state === 'clear'){
+    document.getElementById('clrTag').textContent = '试炼完成';
+    document.getElementById('clrScore').textContent = G.score;
+    document.getElementById('clrLevel').textContent = G.player.level;
+    document.getElementById('clrTime').textContent = Math.floor(G.stageTime) + 's';
+    document.getElementById('nextStageLabel').textContent = '重新择道';
+    renderCombatReport('clrCombatReport'); showOverlay('clearOv');
+  }else hideOverlay('clearOv');
+  if(G.state === 'dead'){
+    document.getElementById('resTitle').textContent = '全队未能突围';
+    document.getElementById('resScore').textContent = G.score;
+    document.getElementById('resKill').textContent = G.kills;
+    document.getElementById('resTime').textContent = Math.floor(G.time) + 's';
+    document.getElementById('btnRevive').style.display = 'none';
+    document.getElementById('resReviveNote').hidden = true;
+    document.getElementById('btnDouble').style.display = 'none';
+    renderCombatReport('resCombatReport'); showOverlay('resultOv');
+  }else hideOverlay('resultOv');
+  syncHud();
+}
+function coopControls(value){
+  const finite = v => Number.isFinite(v) ? Math.max(-1,Math.min(1,v)) : 0;
+  return { x:finite(value?.x ?? value?.dx), y:finite(value?.y ?? value?.dy) };
+}
+trialCoopBridge = {
+  start({seed, self = 0, host = false, paths = ['sword','sword']} = {}){
+    if(tapStartupGate?.pending) return false;
+    if(coopActive) this.stop();
+    coopPreviousMode = runMode; coopActive = true; coopHost = !!host;
+    coopSelf = self === 1 ? 1 : 0; coopSlot = 0; coopPaused = false; coopOfferSequence = 0;
+    prologueMode = false; runMode = 'sword';
+    G.pickWeapon = PATHS.some(path => path.key === paths[0]) ? paths[0] : 'sword';
+    startRun(seed);
+    const entrance = { x:G.player.x, y:G.player.y };
+    const initial = {};
+    for(const key of coopActorKeys) initial[key] = G[key];
+    coopPlayers = [0,1].map(slot => {
+      const path = PATHS.some(entry => entry.key === paths[slot]) ? paths[slot] : 'sword';
+      G.pickWeapon = path;
+      const player = newPlayer(); player.x = entrance.x; player.y = entrance.y;
+      const partner = {sword:'frost',frost:'sword',talisman:'thunder',thunder:'talisman'}[path];
+      if(partner){ player.weapons[partner] = 1; player.cds[partner] = 0; }
+      heroMotion.reset(player);
+      const fields = coopPlain(initial); fields.pickWeapon = path;
+      fields.pendingLevels = 0; fields.cardDraws = 0; fields.daoLast = -Infinity;
+      const actor = { player, mods:coopPlain(checkpointModDefaults), fields, cards:[], source:null, batch:false, parked:null, offerId:0 };
+      const random = GameRules.randomStream(G.seed,'cards:' + slot);
+      actor.random = () => { G.cardDraws++; return random(); };
+      return actor;
+    });
+    coopSlot = coopSelf; coopLoad(coopSelf); coopInputs = [{x:0,y:0},{x:0,y:0}];
+    coopOwnEntities(); simulationClock.reset(); last = null;
+    coopSyncUI(); return true;
+  },
+  stop(){
+    if(!coopActive) return;
+    coopCapture(coopSlot); coopLoad(coopSelf);
+    coopActive = false; coopHost = false; coopPlayers = []; coopInputs = []; coopPaused = false; coopSender = null;
+    runMode = coopPreviousMode; simulationClock.reset(); last = null;
+    pendingCards = []; levelSource = null; batchUpgrades = false; parkedOffer = null;
+    resetInput(); hideAllOverlays(); G.state = 'menu'; Bgm.stop();
+    document.getElementById('btnPause').hidden = true;
+    Bgm.play('main_menu'); showOverlay('startOv');
+  },
+  step(dt, inputs = []){
+    if(!coopActive || !coopHost || !Number.isFinite(dt) || dt < 0) return false;
+    coopInputs = [coopControls(inputs[0]),coopControls(inputs[1])];
+    coopOwnEntities();
+    const restore = coopEnter(coopPlayers[0].player.hp > 0 ? 0 : 1);
+    try {
+      simulationClock.advance(dt,G,update);
+      if(G.state === 'playing' && coopPlayers.every(actor => actor.player.hp <= 0)) die('全队阵亡');
+    } finally { restore(); coopCapture(coopSlot); }
+    coopSyncUI(); return true;
+  },
+  snapshot(){
+    if(!coopActive) return null;
+    coopCapture(coopSlot);
+    const state = {...G}; delete state.player; delete state.mods; delete state.cam;
+    // Cosmetic particles are sampled for bandwidth; all damaging entities remain complete.
+    state.particles = G.particles.slice(-96);
+    for(const key of coopActorKeys) delete state[key];
+    return coopPlain({ version:1, seed:G.seed, state:G.state === 'dead' ? 'over' : G.state === 'manualPause' ? 'paused' : G.state, world:state, players:coopPlayers.map((actor,slot) => ({
+      slot, player:actor.player, mods:actor.mods, fields:actor.fields, offer:coopOffer(slot)
+    })), map:{grid, floorByCol, props, chests, escapeX, startX, hallX}, paused:coopPaused,
+      visuals:{ enemies:G.zombies.map(enemy => ({id:enemy.id,action:enemySpriteActions.get(enemy)})),
+        fallen:fallenEnemies.map(({art,...enemy}) => enemy) } });
+  },
+  apply(data){
+    if(!coopActive || coopHost || data?.version !== 1 || !Array.isArray(data.players) || data.players.length !== 2 ||
+      !data.players.every(actor => actor?.player && Number.isFinite(actor.player.x) && Number.isFinite(actor.player.y) &&
+        Number.isFinite(actor.player.hp) && actor.mods && actor.fields) || !data.world ||
+      !Array.isArray(data.map?.grid) || data.map.grid.length !== COLS * ROWS) return false;
+    let incoming;
+    try { incoming = coopPlain(data); } catch { return false; }
+    Object.assign(G,incoming.world);
+    coopPlayers = incoming.players.map(actor => ({...actor, cards:actor.offer?.cards || [],
+      offerId:actor.offer?.offerId || 0, source:actor.offer?.source || null, batch:false, parked:null,
+      title:actor.offer?.title, tag:actor.offer?.tag, subtitle:actor.offer?.subtitle }));
+    coopPaused = incoming.paused === true;
+    grid = Uint8Array.from(incoming.map.grid); floorByCol = incoming.map.floorByCol;
+    props = incoming.map.props; chests = incoming.map.chests;
+    escapeX = incoming.map.escapeX; startX = incoming.map.startX; hallX = incoming.map.hallX;
+    exitRoute = null;
+    const enemies = new Map(G.zombies.map(enemy => [enemy.id,enemy]));
+    if(G.boss) G.boss = enemies.get(G.boss.id) || G.boss;
+    if(G.bosses) G.bosses = G.bosses.map(boss => enemies.get(boss.id) || boss);
+    for(const ice of G.iceBlocks || []) if(ice.z) ice.z = enemies.get(ice.z.id) || ice.z;
+    for(const event of incoming.visuals?.enemies || []) if(event.action && enemies.has(event.id)) enemySpriteActions.set(enemies.get(event.id),event.action);
+    fallenEnemies.length = 0;
+    for(const enemy of incoming.visuals?.fallen || []) fallenEnemies.push({...enemy,art:enemyArtForSect(G.sect?.name)});
+    coopLoad(coopSelf);
+    const p = G.player;
+    G.cam.x = clampCam(p.x - vw / scale * CAM_FRAC,W - vw / scale,0);
+    G.cam.y = clampCam(p.y - vh / (2 * scale),H - vh / scale,0);
+    coopSyncUI(); draw(); return true;
+  },
+  input(){
+    return coopControls({ x:(joy.on ? joy.dx : 0) + (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0),
+      y:(joy.on ? joy.dy : 0) + (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0) });
+  },
+  command(slot, command){
+    if(!coopActive || ![0,1].includes(slot) || !command || !['upgrade','choose','reroll','pause'].includes(command.kind)) return false;
+    if(!coopHost){ if(slot !== coopSelf || typeof coopSender !== 'function') return false; coopSender(coopPlain({...command, slot})); return true; }
+    if(['dead','clear','win','menu'].includes(G.state) || coopPlayers[slot].player.hp <= 0) return false;
+    const restore = coopEnter(slot), actor = coopPlayers[slot];
+    let accepted = false;
+    coopAuthority = true;
+    try {
+      const before = pendingCards;
+      if(command.kind === 'upgrade'){
+        if(!actor.cards.length && (G.pendingLevels > 0 || pendingBreak())){
+          G.state = 'playing'; openUpgradeFromButton(); accepted = true;
+        }
+      }else if(command.kind === 'choose' || command.kind === 'reroll'){
+        if(actor.cards.length && command.offerId === actor.offerId){
+          G.state = 'levelup';
+          if(command.kind === 'choose'){
+            const card = pendingCards.find(card => card.id === (command.id ?? command.cardId)) ||
+              (Number.isInteger(command.index) ? pendingCards[command.index] : null);
+            if(card){ pickCard(card); accepted = true; }
+          }else {
+            const count = G.rerolls;
+            rerollCards(); accepted = G.rerolls < count;
+          }
+        }
+      }else if(command.kind === 'pause'){
+        coopPaused = command.paused === undefined ? !coopPaused : !!command.paused; accepted = true;
+      }
+      coopCapture(slot);
+      if(accepted && before !== pendingCards && pendingCards.length){
+        actor.offerId = ++coopOfferSequence;
+        actor.title = document.getElementById('lvTitle').textContent;
+        actor.tag = document.getElementById('lvTag').textContent;
+        actor.subtitle = document.getElementById('lvSub').textContent;
+      }
+      if(!pendingCards.length) actor.offerId = 0;
+    } finally { coopAuthority = false; restore(); coopWorldState(); coopSyncUI(); }
+    return accepted;
+  },
+  offer(){ return coopActive ? coopOffer(coopSelf) : null; },
+  status(){ return coopActive ? { active:true, host:coopHost, self:coopSelf, state:G.state,
+    paused:coopPaused, waiting:coopPlayers.some(actor => actor.cards.length),
+    pendingLevels:coopPlayers[coopSelf].fields.pendingLevels || 0,
+    players:coopPlayers.map((actor,slot) => ({slot,hp:actor.player.hp,maxHp:actor.player.maxHp,level:actor.player.level})),
+    outcome:['clear','win'].includes(G.state) ? 'won' : G.state === 'dead' ? 'lost' : null } : {active:false}; },
+  setCommandSender(fn){ coopSender = typeof fn === 'function' ? fn : null; },
+  isActive(){ return coopActive; }, isHost(){ return coopActive && coopHost; }
+};
+window.trialCoopBridge = trialCoopBridge;
 
 /* ================= 启动 ================= */
 resize();
@@ -13596,9 +13847,8 @@ if(embeddedH5 && cloudSaveRelease?.read === true && cloudSaveRelease.identityUrl
 }
 if(embeddedH5 && coopRelease && typeof window.tap?.getOnlineBattleManager === 'function' && typeof window.tap?.login === 'function'){
   coopUi = XTZSTapCoopUi.mount({ tap:window.tap, stage:document.getElementById('stage'),
-    menu:document.getElementById('startOv'), button:document.getElementById('btnCoop'), stagePoint,
-    getArenaArt:() => ({ hero:HERO.front, enemy:ENEMY.c.walker?.[0], floor:SCENE.floor,
-      enemies:enemyArtForSect('玄剑宗'), animate:animatedActors && !reducedMotion }),
+    menu:document.getElementById('startOv'), button:document.getElementById('btnCoop'),
+    bridge:() => trialCoopBridge,
     hasStartupLogin:() => !!tapStartupGate && !tapStartupGate.pending,
     canOpen:() => saveMenuSafe() && !identityRefreshing,
     onEnter:() => { resetInput(); tapIdentity?.invalidate(); },
