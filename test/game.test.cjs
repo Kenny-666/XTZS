@@ -352,6 +352,58 @@ test('v0.96 portrait keeps the stage upright and visual viewport offsets stay sh
   assert.ok(game.evalGame('HUD.portrait === true && HUD.s >= 0.7 && HUD.s <= 1.12'));
 });
 
+test('objective HUD stays at the safe top and refits unchanged progress when resized', () => {
+  const game = loadGame();
+  const layouts = game.evalGame(`(() => {
+    const attributes = {};
+    for(const id of ['distG','distTrack','distFill','hpPlate']){
+      hudEl(id).setAttribute = (name, value) => { attributes[id + '.' + name] = value; };
+    }
+    safeInsets = () => ({l:42,r:6,t:12,b:4});
+    G.prologue = true;
+    G.stageKills = 400;
+    return [[792,364],[390,844],[1920,1080]].map(([width,height]) => {
+      window.innerWidth = width;
+      window.innerHeight = height;
+      resize();
+      const [x,y,zoom] = attributes['distG.transform'].match(/[\\d.]+/g).map(Number);
+      const track = Number(attributes['distTrack.width']);
+      const fill = Number(attributes['distFill.width']);
+      const [,cornerY] = attributes['hpPlate.transform'].match(/[\\d.]+/g).map(Number);
+      return { width,height,x,y,zoom,track,fill,cornerTop:HUD.insets.t + cornerY * HUD.s };
+    });
+  })()`);
+  for (const {width,height,x,y,zoom,track,fill,cornerTop} of layouts) {
+    assert.ok(y >= 12 && y <= 56, `${width}×${height} objective y=${y}`);
+    assert.ok(Math.abs(x + track * zoom / 2 - (42 + (width - 48) / 2)) < 0.01);
+    assert.ok(Math.abs(fill - (track - 4) * 0.4) < 0.01, 'fill follows the new track width');
+    if (height > width) assert.ok(cornerTop >= y + 8 * zoom, 'portrait separates progress and corner HUD');
+  }
+});
+
+test('battle attributes stay inside their panel with asymmetric insets and remain visible on narrow screens', () => {
+  const game = loadGame();
+  for (const [width,height] of [[792,364],[390,844],[320,600]]) {
+    const bounds = game.evalGame(`(() => {
+      window.innerWidth=${width}; window.innerHeight=${height};
+      safeInsets = () => ({l:42,r:6,t:0,b:8});
+      resize();
+      let panel;
+      const labels = [];
+      roundRectPath = (x,y,w,h) => { panel = {x,y,w,h}; };
+      ctx.measureText = text => ({width:String(text).length * 6});
+      ctx.fillText = (text,x,y) => labels.push({text,x,y,end:x + ctx.measureText(text).width});
+      drawStatBar();
+      return {panel,labels};
+    })()`);
+    const {panel,labels} = bounds;
+    assert.equal(labels.length, 16, 'all eight label/value pairs are drawn');
+    assert.ok(Math.abs(panel.x + panel.w / 2 - (42 + (width - 48) / 2)) < .01);
+    assert.ok(labels.every(({x,y,end}) => x >= panel.x && end <= panel.x + panel.w && y >= panel.y && y <= panel.y + panel.h));
+    if (width === 792) assert.equal(new Set(labels.map(({y}) => y)).size, 1);
+  }
+});
+
 test('3D preview loads only on request and keeps the run playable if the bundle fails', () => {
   const classic = loadGame(42);
   const preview = loadGame(42, '?renderer=3d');

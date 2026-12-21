@@ -1180,11 +1180,12 @@
       <text class="dim" id="clockTxt" x="0" y="0">00:00</text>
     </g>
 
-    <g id="distG" transform="translate(450,686)">
-      <text class="objective" id="distLabel" x="190" y="-12" text-anchor="middle">准备开始</text>
-      <rect id="distTrack" x="0" y="0" width="380" height="8" rx="4" fill="rgba(10,15,20,.88)" stroke="rgba(150,176,188,.55)" stroke-width="2"/>
-      <rect id="distFill" x="2" y="2" width="376" height="4" rx="2" fill="#E8C46A"/>
-    </g>
+  </g>
+  <!-- 关卡进度贴安全区顶部，横屏时不跟随边角 HUD 的宿主菜单留白 -->
+  <g id="distG" transform="translate(450,32)">
+    <text class="objective" id="distLabel" x="190" y="-12" text-anchor="middle">准备开始</text>
+    <rect id="distTrack" x="0" y="0" width="380" height="8" rx="4" fill="rgba(10,15,20,.88)" stroke="rgba(150,176,188,.55)" stroke-width="2"/>
+    <rect id="distFill" x="2" y="2" width="0" height="4" rx="2" fill="#E8C46A"/>
   </g>
 </svg>
 </div>
@@ -8984,11 +8985,12 @@ function drawStatBar(){
   const c = Math.min(1.8, HUD.s || 1);
   /* v0.96：字号有下限，竖屏小屏不再压到 7px 看不清 */
   const fs = Math.max(9.5, (small ? 10 : 11) * c);
-  const padX = (small ? 6 : 11) * Math.max(1, c), gap = (small ? 8 : 16) * Math.max(1, c);
+  const padX = 8 * Math.max(1, c);
   const h = Math.max(fs + 3, (small ? 12 : 14) * c);
   const { l, r, b } = HUD.insets;
   const safeWidth = vw - l - r;
-  const maxW = Math.max(40, safeWidth - 156);
+  const center = l + safeWidth / 2;
+  const maxW = safeWidth - 2 * Math.min(72, safeWidth * .13) - 2 * padX;
   ctx.save();
   ctx.font = '500 ' + fs + 'px "AR PL UKai CN","Kaiti SC","STKaiti","KaiTi",serif';
   ctx.textBaseline = 'middle';
@@ -8997,21 +8999,31 @@ function drawStatBar(){
     try { const r = ctx.measureText(t); if(r && typeof r.width === 'number') return r.width; } catch(e){}
     return String(t).length * fs * 0.62;
   };
-  /* 先量宽，按行打包 */
-  const rows = []; let row = [], rowW = 0;
-  for(const it of items){
-    const w = mw(it.k + ' ' + it.v) + padX * 2 + gap;
-    if(row.length && rowW + w > maxW){ rows.push({ items: row, w: rowW - gap }); row = []; rowW = 0; }
-    row.push({ it: it, w: w }); rowW += w;
+  const cells = items.map(it => {
+    const labelWidth = mw(it.k);
+    return { ...it, labelWidth, w:labelWidth + 3 + mw(it.v) };
+  });
+  const textWidth = cells.reduce((sum, cell) => sum + cell.w, 0);
+  const gap = Math.max(6, Math.min((small ? 12 : 24) * Math.max(1, c), (maxW - textWidth) / (cells.length - 1)));
+  const rowWidth = row => row.reduce((sum, cell) => sum + cell.w, 0) + (row.length - 1) * gap;
+  const rows = [];
+  const halves = [cells.slice(0, 4), cells.slice(4)];
+  if(rowWidth(cells) <= maxW) rows.push(cells);
+  else if(halves.every(row => rowWidth(row) <= maxW)) rows.push(...halves);
+  else {
+    let row = [];
+    for(const cell of cells){
+      if(row.length && rowWidth(row) + gap + cell.w > maxW){ rows.push(row); row = []; }
+      row.push(cell);
+    }
+    rows.push(row);
   }
-  if(row.length) rows.push({ items: row, w: rowW - gap });
-  if(rows.length > 2){ rows.length = 2; }
 
   const rowH = h + 4, blockH = rows.length * rowH + 5;
   const baseY = vh - b - 10;
   const topY = baseY - blockH + 8 + h / 2;
-  const boxW = Math.max(Math.max(...rows.map(r => r.w)) + 14, Math.min(safeWidth * 0.34, 560));
-  const x0 = l + Math.max(0, (safeWidth - boxW) / 2);
+  const boxW = Math.max(...rows.map(rowWidth)) + 2 * padX;
+  const x0 = center - boxW / 2;
   /* 底板 */
   STAT_TOP = baseY - blockH + 3;
   ctx.fillStyle = 'rgba(7,11,15,.58)';
@@ -9021,18 +9033,16 @@ function drawStatBar(){
   ctx.beginPath(); ctx.moveTo(x0 + 14, baseY - blockH + 3); ctx.lineTo(x0 + boxW - 14, baseY - blockH + 3);
   ctx.strokeStyle = 'rgba(232,196,106,.30)'; ctx.stroke();
   /* 逐行绘制 */
-  rows.forEach((r, ri) => {
-    let x = (vw - r.w) / 2;
+  rows.forEach((row, ri) => {
+    let x = center - rowWidth(row) / 2;
     const y = topY + ri * rowH;
-    for(const cell of r.items){
-      const it = cell.it;
-      const kw = mw(it.k);
+    for(const it of row){
       ctx.textAlign = 'left';
       ctx.fillStyle = hexA(it.c, it.on ? 0.9 : 0.42);
       ctx.fillText(it.k, x, y);
       ctx.fillStyle = it.on ? '#F2F8FB' : '#7E8D96';
-      ctx.fillText(it.v, x + kw + 3, y);
-      x += cell.w;
+      ctx.fillText(it.v, x + it.labelWidth + 3, y);
+      x += it.w + gap;
     }
   });
   ctx.restore();
@@ -9200,7 +9210,7 @@ function drawSkillBar(){
   ctx.restore();
 }
 
-function drawDpsPanel(){
+function drawDpsPanel(bottomLimit = Infinity){
   if(G.state !== 'playing' || !G.player) return;
   dpsInit();
   const p = G.player;
@@ -9211,7 +9221,8 @@ function drawDpsPanel(){
   }
   if(!rows.length) return;
   const maxV = Math.max(1, G.dps.peak || 1);
-  const { right, top, bottom, width:BW } = HUD.dps;
+  const { right, top, bottom:reservedBottom, width:BW } = HUD.dps;
+  const bottom = Math.min(reservedBottom, bottomLimit);
   const narrow = vw < 520 || vh < 560;
   /* v0.96：面板内所有字号/行高跟随 uiScale，大屏不再钉死 11px */
   const u = Math.min(1.8, HUD.s || 1);
@@ -10612,9 +10623,10 @@ function safeInsets(){
 
 function layoutHud(){
   if(!hudEl('hudRoot')) return;
-  const native = safeInsets();
+  const device = safeInsets();
+  const tapHost = !!(embeddedH5 && window.tap);
   // CSS safe-area does not include the TapTap host menu.
-  if(embeddedH5 && window.tap) native.t += 48;
+  const native = { ...device, t:device.t + (tapHost ? 48 : 0) };
   const ins = rotMode === 1 ? { l:native.t, r:native.b, t:native.r, b:native.l } :
     rotMode === -1 ? { l:native.b, r:native.t, t:native.l, b:native.r } : native;
   ins.l = Math.min(ins.l, vw / 4); ins.r = Math.min(ins.r, vw / 4);
@@ -10635,45 +10647,56 @@ function layoutHud(){
     st.style.setProperty?.('--safe-' + side, inset + 'px');
   }
   st.classList.toggle('compact', height <= 520);
-  st.classList.toggle('taptap-host', !!(embeddedH5 && window.tap));
+  st.classList.toggle('taptap-host', tapHost);
   hudEl('hudRoot').setAttribute('transform', 'translate(' + ins.l + ',' + ins.t + ') scale(' + s + ')');
   const V = width / s;
   /* 竖屏窄屏时等级竖标贴边，留一点左边距 */
   const topMargin = portrait ? 20 : (V < 760 ? 12 : 24);
   const hpScale = V < 760 ? 1 : 1.12;
-  hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},10) scale(${hpScale})`);
+  const goalScale = Math.min(1.35, Math.max(.8, s));
+  const goalWidth = Math.min(360, width * (portrait ? .76 : .55) / goalScale);
+  const goalLeft = (width - goalWidth * goalScale) / 2;
+  const goalInset = portrait || rotMode ? ins.t : Math.min(device.t, vh / 4);
+  const goalY = goalInset + 32 * goalScale;
+  hudEl('distG').setAttribute('transform', `translate(${ins.l + goalLeft},${goalY}) scale(${goalScale})`);
+  hudEl('distTrack').setAttribute('width', goalWidth);
+  hudEl('distLabel').setAttribute('x', goalWidth / 2);
+  if(HUD.distW !== goalWidth){
+    HUD.distW = goalWidth;
+    HUD_STATE.distKey = -1;
+  }
+
   const scoreX = V - topMargin - 160;
-  hudEl('scoreG').setAttribute('transform', `translate(${scoreX},10)`);
-  hudEl('clockG').setAttribute('transform', `translate(${scoreX},72)`);
+  const needsOwnRow = goalLeft < (topMargin + 170 * hpScale + 8) * s ||
+    width - goalLeft > (scoreX - 8) * s;
+  const cornerY = needsOwnRow ? Math.max(10, (goalY + 8 * goalScale + 8 - ins.t) / s) : 10;
+  hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},${cornerY}) scale(${hpScale})`);
+  hudEl('scoreG').setAttribute('transform', `translate(${scoreX},${cornerY})`);
+  hudEl('clockG').setAttribute('transform', `translate(${scoreX},${cornerY + 62})`);
 
   const lane = V - 2 * (topMargin + 194);
   const stacked = lane < 280;
   const barWidth = Math.min(500, stacked ? V - 2 * topMargin : lane);
   const bs = barWidth / 500;
+  const bossY = stacked ? cornerY + 145 : 42;
   HUD.bossScale = bs;
   HUD.bossW = 500;
-  hudEl('bossWrap').setAttribute('transform', `translate(${(V - barWidth) / 2},${stacked ? 155 : 42}) scale(${bs})`);
+  hudEl('bossWrap').setAttribute('transform', `translate(${(V - barWidth) / 2},${bossY}) scale(${bs})`);
 
   // SVG and canvas HUD share the same top-edge reservations, in stage CSS pixels.
-  const sharedTop = stacked ? 155 + 68 * bs : 0;
+  const sharedTop = stacked ? bossY + 68 * bs : 0;
   HUD.comboX = ins.l + (topMargin + 70 * hpScale) * s;
-  HUD.comboTop = ins.t + Math.max(10 + 114 * hpScale, sharedTop) * s + 10;
+  HUD.comboTop = ins.t + Math.max(cornerY + 114 * hpScale, sharedTop) * s + 10;
   /* v0.96：DPS 面板的位置与尺寸改由技能栏/统计条实际占用反推，不再写死 76/118/125 */
   const sk = skillBarMetrics();
   const uiC = Math.min(1.8, s);
   const stripH = 2 * (14 * uiC + 4) + 5 + 8;
   HUD.dps = {
     right:ins.l + (V - topMargin) * s,
-    top:ins.t + Math.max(76, sharedTop) * s + 10,
+    top:ins.t + Math.max(cornerY + 66, sharedTop) * s + 10,
     bottom:vh - ins.b - stripH - (sk.S + 22),
     width:Math.min(360, 150 * s),
   };
-  const pw = Math.min(400, barWidth);
-  HUD.distW = pw;
-  hudEl('distG').setAttribute('transform', `translate(${(V - pw) / 2},${stacked ? 153 : 52})`);
-  hudEl('distTrack').setAttribute('width', pw);
-  hudEl('distLabel').setAttribute('x', pw / 2);
-
   syncHud();
 }
 
@@ -10768,7 +10791,7 @@ function syncHud(dt){
   const distKey = Math.round(pr * 1000);
   if(distKey !== HUD_STATE.distKey){
     HUD_STATE.distKey = distKey;
-    hudEl('distFill').setAttribute('width', (HUD.distW - 4) * pr);
+    hudEl('distFill').setAttribute('width', Math.max(0, HUD.distW - 4) * pr);
   }
   /* v0.33：同场多位长老，底部改用一条总血条 */
   const bossList = ((G.bosses && G.bosses.length) ? G.bosses : (G.boss ? [G.boss] : []))
@@ -12923,8 +12946,8 @@ function drawIceOn(z, in3d){
   /* 连杀徽记（v0.44：左侧墨印，替代原来中央的大字） */
   drawComboBadge();
 
-  if(showDamageStats) drawDpsPanel();
   drawStatBar();
+  if(showDamageStats) drawDpsPanel(STAT_TOP - skillBarMetrics().S - 22);
   drawSkillBar();
   drawJoy();
   drawDirHud();
