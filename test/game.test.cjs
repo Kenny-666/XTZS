@@ -237,9 +237,11 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
   assert.equal(host.control('entry', 'hidden'), true);
   assert.equal(host.control('room-line', 'hidden'), false);
   assert.equal(host.control('room', 'value'), 'r');
-  assert.match(host.control('occupancy', 'textContent'), /1 \/ 2.*房主/);
+  assert.equal(host.control('occupancy', 'textContent'), '1/2 人');
+  assert.equal(host.control('start', 'disabled'), true);
+  assert.equal(guest.control('join-form', 'hidden'), false);
   assert.equal(host.ui(`querySelector('[data-role="invite-friend"]')`), null);
-  assert.match(host.control('status', 'textContent'), /把房间号发给好友/);
+  assert.match(host.control('status', 'textContent'), /等待好友加入/);
   assert.equal(rooms.size, 1);
   guest.control('invite', `value = 'r'`);
   guest.control('invite', `fire('input')`);
@@ -253,17 +255,17 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
   guest.key('keydown', 'd');
   for (let i = 0; i < 20; i++) { host.step(); guest.step(); await guest.flush(); }
   guest.key('keyup', 'd');
-  assert.match(host.control('status', 'textContent'), /第 1 \/ 4 波/);
+  assert.match(host.control('status', 'textContent'), /第 1\/4 波/);
   assert.equal(host.control('status', 'textContent'), guest.control('status', 'textContent'));
   assert.ok(inputs.some(input => input.x === 1), JSON.stringify(inputs));
   assert.ok(snapshots.at(-1).players[1].x > snapshots[0].players[1].x, JSON.stringify(snapshots.map(s => [s.tick,s.players[1].x])));
   assert.equal(snapshots.at(-1).players[0].x, snapshots[0].players[0].x);
   for (const player of [host, guest]) player.key('keydown', ' ');
-  for (let i = 0; i < 3700 && !/试炼(成功|失败)/.test(guest.control('status', 'textContent')); i++) {
+  for (let i = 0; i < 3700 && !/试炼成功|止步第 \d+ 波/.test(guest.control('status', 'textContent')); i++) {
     host.step(); guest.step(); await guest.flush();
   }
   assert.ok(inputs.some(input => input.attack));
-  assert.match(guest.control('status', 'textContent'), /试炼(成功|失败)/);
+  assert.match(guest.control('status', 'textContent'), /试炼成功|止步第 \d+ 波/);
   assert.equal(host.control('status', 'textContent'), guest.control('status', 'textContent'));
   guest.control('exit');
   await guest.flush();
@@ -520,7 +522,7 @@ test('first-stage trial is opt-in and does not shorten the next stage', () => {
   trial.stageClear();
   trial.click('btnNextStage');
   assert.equal(trial.evalGame('currentStageGoal().seconds'), 360);
-  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /还差 850 只/);
+  assert.match(trial.evalGame("document.getElementById('distLabel').textContent"), /击退追兵 0\/850/);
 });
 
 test('boss grace triggers below quota and boss combat freezes XP entirely', () => {
@@ -883,7 +885,6 @@ test('returning from a hidden tab requires confirmation before battle advances',
 test('reviving clears the director exposure window only once per run', () => {
   const game = loadGame();
   const { G } = game;
-  game.evalGame('window.__devAdSkip = true');
   G.dir.target = 100;
   G.dir.dps = 80;
   G.dir.secs.push(80);
@@ -933,28 +934,44 @@ test('late enemy weights keep all eligible types selectable and unified capacity
   assert.equal(game.evalGame('G.zombies.some(z=>circleHitsWall(z.x,z.y,z.r))'), false);
 });
 
-test('advertised card refresh pauses battle and grants two rerolls once per stage', () => {
-  const intervals = new Map();
-  const game = loadGame(42, '?campaign=1', undefined, true, { ...desktop, globals:{
-    setInterval(fn, delay) { intervals.set(delay, fn); return delay; },
-    clearInterval(delay) { intervals.delete(delay); },
-  } });
+test('card refresh reward grants two rerolls just once per stage', () => {
+  const game = loadGame(42);
   game.G.pendingLevels = 2;
   game.openUpgrade();
   const before = game.G.rerolls;
   game.click('btnAdRefresh');
-  assert.equal(game.visible('adOv'), true);
-  game.advanceSimulation(1);
-  assert.equal(game.G.stageTime, 0);
-  game.click('btnAdClaim');
-  assert.equal(game.G.rerolls, before);
-  for(let i=0;i<3;i++) intervals.get(1000)();
-  game.click('btnAdClaim');
   assert.equal(game.visible('levelOv'), true);
-  assert.equal(game.G.rerolls, before+2);
+  assert.equal(game.G.rerolls, before + 2);
+  assert.equal(game.visible('btnAdRefresh'), false);
   game.click('btnAdRefresh');
-  assert.equal(game.visible('adOv'), false);
-  assert.equal(game.G.rerolls, before+2);
+  assert.equal(game.G.rerolls, before + 2);
+});
+
+test('prologue shows the correct full health when maximum health changes', () => {
+  const game = loadGame(42);
+  assert.equal(game.evalGame("document.getElementById('hpTxt').textContent"), '200');
+  game.evalGame('startPrologue()');
+  assert.equal(game.G.player.maxHp, 300);
+  assert.equal(game.evalGame("document.getElementById('hpTxt').textContent"), '300');
+});
+
+test('double inheritance applies exactly two choices and cannot be claimed again', () => {
+  const game = loadGame(42, '?seed=42', undefined, false);
+  game.click('btnSwordTrial');
+  game.evalGame("pickPath('sword'); openLegacy()");
+  game.click('btnLegacyAd');
+  assert.equal(game.visible('btnLegacyAd'), false);
+  game.click('btnLegacyAd');
+  assert.equal(game.evalGame('legacyPicksLeft'), 2);
+  game.click('legacyCards', 0);
+  assert.equal(game.visible('legacyOv'), true);
+  assert.equal(game.evalGame('legacyPicksLeft'), 1);
+  game.click('legacyCards', 1);
+  assert.equal(game.visible('legacyOv'), false);
+  assert.equal(game.G.mods.dmg, 1.12);
+  assert.equal(game.G.mods.move, 1.15);
+  game.click('legacyCards', 1);
+  assert.equal(game.G.mods.move, 1.15);
 });
 
 test('reload after stage clear restores the next stage and the same card stream', () => {
@@ -1464,8 +1481,8 @@ test('combat report counts only effective damage and healing and shows the fatal
   assert.equal(report.damageTaken, G.player.maxHp);
   assert.equal(report.deathSource, '毒池');
   assert.equal(G.state, 'dead');
-  assert.match(game.evalGame("document.getElementById('resSub').textContent"), /致命来源：毒池/);
-  assert.match(game.evalGame("document.getElementById('resCombatReport').textContent"), /有效回血 5.*玄冰诀 3/);
+  assert.equal(game.evalGame("document.getElementById('resTitle').textContent"), '败于毒池');
+  assert.match(game.evalGame("document.getElementById('resCombatReport').children[0].children.map(item => item.textContent).join(' ')"), /有效回血 5.*玄冰诀 3/);
 });
 
 test('stage report records the route from first upgrade through boss defeat and resets on a new stage', () => {
@@ -1781,10 +1798,9 @@ test('endless trial death and retry do not access an existing campaign checkpoin
   assert.deepEqual({ ...game.G.player.weapons },{ sword:1,frost:1 });
   assert.equal(game.G.swordTrial.nodes.length,2);
   game.evalGame("die('追兵')");
-  assert.match(game.evalGame("document.getElementById('resTag').textContent"), /无尽试炼.*第 1 波/);
+  assert.equal(game.evalGame("document.getElementById('resTitle').textContent"), '止步第 1 波');
   /* v0.95：无尽第 15 波前可用一次广告复活 */
   assert.equal(game.visible('btnRevive'),true);
-  game.evalGame('window.__devAdSkip = true');
   game.click('btnRevive');
   assert.equal(game.G.state,'playing');
   assert.equal(game.G.endless.revives,1);
@@ -1931,7 +1947,7 @@ test('the optional trial can clear without an activated node and returns to path
   Object.assign(G.player,{x:G.altarX,y:G.altarY});
   for(let i=0;i<60;i++) game.update(1/60);
   assert.equal(G.state,'clear');
-  assert.match(game.evalGame("document.getElementById('clrCombatReport').textContent"), /阵眼 未激活.*霜剑 ×0.*焚雷 ×0/);
+  assert.match(game.evalGame("document.getElementById('clrCombatReport').children[0].children.map(item => item.textContent).join(' ')"), /阵眼 未激活.*霜剑 ×0.*焚雷 ×0/);
   game.click('btnNextStage');
   assert.equal(G.state,'pick');
   assert.equal(G.stage,1);
@@ -2100,7 +2116,7 @@ test('v0.70 clearing stage 20 hands over to the next cycle and keeps the build',
   game.click('btnNextStage');
   assert.equal(G.state, 'win');
   assert.equal(G.cycle, 1);
-  assert.match(game.evalGame("document.getElementById('btnNextCycle').textContent"), /2周目/);
+  assert.match(game.evalGame("document.getElementById('btnNextCycle').textContent"), /第 2 周目/);
 
   game.click('btnNextCycle');
   assert.equal(G.state, 'playing');

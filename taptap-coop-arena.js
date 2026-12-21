@@ -65,10 +65,10 @@
     let lastId = 0;
     for (const enemy of enemies) {
       if (!record(enemy)) return null;
-      const { id, x, y, hp } = enemy;
+      const { id, x, y, hp, strikeTick } = enemy;
       if (!integer(id, lastId + 1, WAVES[wave - 1]) || !integer(x, 0, WIDTH) || !integer(y, 0, HEIGHT) ||
-          !integer(hp, 1, waveHP(wave))) return null;
-      cleanEnemies.push({ id, x, y, hp });
+          !integer(hp, 1, waveHP(wave)) || (strikeTick != null && !integer(strikeTick, 1, tick))) return null;
+      cleanEnemies.push(strikeTick == null ? { id, x, y, hp } : { id, x, y, hp, strikeTick });
       lastId = id;
     }
 
@@ -139,6 +139,7 @@
           enemy.y += (target.y - enemy.y) * travel;
         }
         if (range <= CONTACT_RADIUS + speed && !target.hitWait) {
+          enemy.strikeTick = tick;
           target.hp--;
           target.hitWait = HIT_COOLDOWN;
           if (!target.hp) target.attackTicks = 0;
@@ -179,7 +180,10 @@
       return {
         v: VERSION, width: WIDTH, height: HEIGHT, tick, wave, waves: WAVES.length, status, nextWave,
         players: players.map(player => ({ ...position(player), hp: player.hp, attackTicks: player.attackTicks })),
-        enemies: enemies.map(enemy => ({ id: enemy.id, ...position(enemy), hp: enemy.hp })),
+        enemies: enemies.map(enemy => ({
+          id: enemy.id, ...position(enemy), hp: enemy.hp,
+          ...(enemy.strikeTick ? { strikeTick:enemy.strikeTick } : {}),
+        })),
       };
     }
 

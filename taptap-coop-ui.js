@@ -18,7 +18,7 @@ const XTZSTapCoopUi = (() => {
     return scene.get('mode') === inviteMode && scene.getAll('roomId').length === 1 && validRoomId(roomId) ? roomId : '';
   }
 
-  function mount({ tap, stage, menu, button, stagePoint, hasStartupLogin, canOpen, onEnter, onExit }) {
+  function mount({ tap, stage, menu, button, stagePoint, getArenaArt, hasStartupLogin, canOpen, onEnter, onExit }) {
     const arena = XTZSTapCoopArena;
     const panel = document.createElement('section');
     panel.hidden = true;
@@ -28,20 +28,18 @@ const XTZSTapCoopUi = (() => {
     panel.setAttribute('aria-label', '双人试炼');
     panel.innerHTML = `
       <div class="coop-shell">
-        <button class="coop-btn coop-back" type="button" data-role="exit">‹　返回主页</button>
+        <button class="coop-btn coop-back" type="button" data-role="exit">返回主页</button>
         <div class="coop-card" data-role="lobby">
           <header class="coop-head">
-            <span class="coop-seal" aria-hidden="true">合</span>
-            <div><p class="coop-kicker">玄剑宗 · 双人协作</p><h2>双人试炼</h2></div>
+            <h2>双人试炼</h2>
           </header>
           <div class="coop-card-body">
-            <p class="coop-note">与好友并肩迎战四波敌人，不影响单人存档。</p>
             <div class="coop-entry" data-role="entry">
               <button class="coop-btn coop-primary" type="button" data-role="create">创建房间</button>
-              <div class="coop-join">
-                <label for="coopInvite">好友房间号</label>
+              <button class="coop-btn" type="button" data-role="show-join" aria-expanded="false" aria-controls="coopJoinForm">加入房间</button>
+              <div class="coop-join" id="coopJoinForm" data-role="join-form" hidden>
                 <div class="coop-field-row">
-                  <input id="coopInvite" data-role="invite" placeholder="输入房间号" maxlength="128" autocomplete="off" spellcheck="false">
+                  <input id="coopInvite" data-role="invite" aria-label="房间号" placeholder="房间号" maxlength="128" autocomplete="off" spellcheck="false">
                   <button class="coop-btn" type="button" data-role="join">加入</button>
                 </div>
               </div>
@@ -49,10 +47,12 @@ const XTZSTapCoopUi = (() => {
             <div class="coop-room" data-role="room-line" hidden>
               <div class="coop-room-code">
                 <label for="coopRoomCode">房间号</label>
-                <input id="coopRoomCode" data-role="room" readonly>
+                <div class="coop-field-row">
+                  <input id="coopRoomCode" data-role="room" readonly>
+                  <button class="coop-btn" type="button" data-role="copy">复制房号</button>
+                </div>
               </div>
               <div class="coop-room-meta">
-                <span class="coop-eyebrow">房间成员</span>
                 <p data-role="occupancy"></p>
               </div>
               <div class="coop-room-actions">
@@ -64,16 +64,27 @@ const XTZSTapCoopUi = (() => {
         <p class="coop-status" data-role="status" role="status"></p>
         <div class="coop-match" data-role="match" hidden>
           <canvas width="960" height="540" aria-label="双人试炼战场"></canvas>
-          <button class="coop-btn coop-primary" type="button" data-role="attack">出剑 · 按住连击</button>
-          <small>方向键／WASD／拖动战场移动，空格出剑</small>
+          <div class="coop-controls">
+            <div class="coop-health" data-role="self-hp"></div>
+            <div class="coop-health" data-role="peer-hp"></div>
+            <button class="coop-btn coop-primary" type="button" data-role="attack">出剑</button>
+          </div>
+          <small data-role="match-hint" hidden></small>
         </div>
       </div>`;
+    const backdrop = menu.querySelector('.mn-bg')?.cloneNode();
+    if (backdrop) {
+      backdrop.className = 'coop-backdrop';
+      panel.prepend(backdrop);
+    }
     stage.appendChild(panel);
     const get = role => panel.querySelector(`[data-role="${role}"]`);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
     const status = get('status'), lobby = get('lobby'), match = get('match'), exit = get('exit');
     const invite = get('invite'), roomCode = get('room'), start = get('start'), create = get('create'), join = get('join');
-    const attackButton = get('attack');
+    const attackButton = get('attack'), showJoin = get('show-join'), joinForm = get('join-form');
+    const selfHp = get('self-hp'), peerHp = get('peer-hp'), matchHint = get('match-hint');
+    let attackLearned = false;
     let pendingInvite = '';
     const inviteBadge = document.createElement('small');
     inviteBadge.textContent = '有邀请';
@@ -84,7 +95,38 @@ const XTZSTapCoopUi = (() => {
     let frame, last, lastPeer, seq = 0, peerSeq = 0, finishedAt, remote = neutral(), drag, attackPointer;
     let actionGeneration = 0, attackUntil = 0;
     const keys = new Set();
+    const enemyVisuals = new Map(), fallen = [];
+    const enemyMotion = ActorMotion.createTracker();
+    const enemyHeights = { walker:44, runner:40, tank:56, mage:46 };
     const now = () => performance.now();
+
+    function updateEnemyVisuals(next, time) {
+      if (next.wave !== snapshot?.wave) {
+        enemyVisuals.clear();
+        fallen.length = 0;
+      }
+      const incoming = new Set();
+      next.enemies.forEach(enemy => {
+        incoming.add(enemy.id);
+        const type = EnemySprites.types[(enemy.id - 1) % EnemySprites.types.length];
+        let visual = enemyVisuals.get(enemy.id);
+        if (!visual) {
+          visual = { type, x:enemy.x, y:enemy.y, hp:enemy.hp, flip:1 };
+          enemyVisuals.set(enemy.id, visual);
+        }
+        if (enemy.strikeTick && enemy.strikeTick !== visual.strikeTick && next.tick - enemy.strikeTick <= 9) {
+          visual.event = { kind:type === 'mage' ? 'cast' : 'attack', at:time, released:true };
+        }
+        if (enemy.hp < visual.hp) visual.event = { kind:'hit', at:time };
+        visual.strikeTick = enemy.strikeTick;
+        visual.hp = enemy.hp;
+      });
+      for (const [id, visual] of enemyVisuals) {
+        if (incoming.has(id)) continue;
+        fallen.push({ ...visual, kind:'death', at:time });
+        enemyVisuals.delete(id);
+      }
+    }
 
     function controls() {
       const x = +(['d','arrowright'].some(k => keys.has(k))) - +(['a','arrowleft'].some(k => keys.has(k)));
@@ -96,29 +138,36 @@ const XTZSTapCoopUi = (() => {
     function resetControls() { keys.clear(); drag = null; attackPointer = null; attackUntil = 0; }
     function lobbyState() {
       entry.hidden = !!room;
-      create.disabled = invite.disabled = busy || !!room;
+      create.disabled = showJoin.disabled = invite.disabled = busy || !!room;
       join.disabled = create.disabled || !validRoomId(invite.value?.trim());
       get('room-line').hidden = !room;
       roomCode.value = room?.id ?? '';
-      occupancy.textContent = room ? `${room.players.length} / 2 · ${room.host ? '你是房主' : '你是队友'}` : '';
-      start.hidden = !room?.host || room.players.length !== 2 || !ready;
+      occupancy.textContent = room ? `${room.players.length}/2 人` : '';
+      start.hidden = !room?.host;
+      start.disabled = !room?.host || room.players.length !== 2 || !ready;
     }
 
     function updateSnapshot(next) {
       if (!matchStarted) {
         matchStarted = true;
+        panel.classList.add('coop-live');
         lobby.hidden = true;
         match.hidden = false;
+        matchHint.hidden = attackLearned;
+        matchHint.textContent = window.matchMedia?.('(pointer: coarse)').matches ? '拖动移动，按住出剑连击' : '方向键移动，空格出剑';
         exit.focus();
       }
       if (next.tick !== snapshot?.tick) {
         previous = snapshot;
         shownAt = now();
+        updateEnemyVisuals(next, shownAt / 1000);
       }
       snapshot = next;
-      const hp = `生命 ${next.players[0].hp} / ${next.players[1].hp}`;
-      const text = next.status === 'won' ? '试炼成功 · 返回主页后可再开一局。' : next.status === 'lost' ? '试炼失败 · 返回主页后可再挑战。' :
-        `第 ${next.wave} / ${next.waves} 波 · ${hp}${next.nextWave ? ' · 下一波即将到来' : ''}`;
+      const self = room?.host ? 0 : 1;
+      selfHp.textContent = `你　气血 ${next.players[self].hp}`;
+      peerHp.textContent = `队友　气血 ${next.players[1 - self].hp}`;
+      const text = next.status === 'won' ? '试炼成功' : next.status === 'lost' ? `止步第 ${next.wave} 波` :
+        `第 ${next.wave}/${next.waves} 波${next.nextWave ? '，下一波即将开始' : ''}`;
       if (status.textContent !== text) status.textContent = text;
       if (next.status !== 'playing' && finishedAt == null) finishedAt = now();
     }
@@ -127,31 +176,67 @@ const XTZSTapCoopUi = (() => {
       if (!snapshot || !ctx) return;
       const { width, height, players, enemies } = snapshot;
       const mix = Math.min(1, Math.max(0, (time - shownAt) / 135));
-      ctx.fillStyle = '#172936'; ctx.fillRect(0, 0, width, height);
-      ctx.strokeStyle = '#324a56'; ctx.lineWidth = 1; ctx.beginPath();
-      for (let x = 0; x <= width; x += 48) { ctx.moveTo(x,0); ctx.lineTo(x,height); }
-      for (let y = 0; y <= height; y += 45) { ctx.moveTo(0,y); ctx.lineTo(width,y); }
-      ctx.stroke();
+      const art = getArenaArt?.() || {};
+      const seconds = time / 1000;
+      ctx.fillStyle = art.floor?.complete && art.floor.naturalWidth ? ctx.createPattern(art.floor, 'repeat') || '#182027' : '#182027';
+      ctx.fillRect(0, 0, width, height);
+      function sprite(image, pos, height) {
+        const width = height * image.width / image.height;
+        ctx.drawImage(image, pos.x - width / 2, pos.y - height + 12, width, height);
+      }
       function circle(entity, before, radius, color) {
         const x = before ? before.x + (entity.x - before.x) * mix : entity.x;
         const y = before ? before.y + (entity.y - before.y) * mix : entity.y;
         ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2); ctx.fillStyle = color; ctx.fill();
         return { x, y };
       }
-      enemies.forEach(enemy => circle(enemy, previous?.wave === snapshot.wave ? previous.enemies.find(other => other.id === enemy.id) : null, 12, '#f07a73'));
+      while (fallen.length && seconds - fallen[0].at >= EnemySprites.deathLength) fallen.shift();
+      if (art.animate && art.enemies) for (const enemy of fallen) {
+        const action = EnemySprites.actionFrame(enemy, seconds);
+        EnemySprites.draw(ctx, art.enemies, enemy.type, {
+          x:enemy.x, y:enemy.y + 12, height:enemyHeights[enemy.type], flip:enemy.flip, action,
+        });
+      }
+      enemies.forEach(enemy => {
+        const before = previous?.wave === snapshot.wave ? previous.enemies.find(other => other.id === enemy.id) : null;
+        const visual = enemyVisuals.get(enemy.id);
+        if (visual && art.enemies?.[visual.type]?.move) {
+          const pos = circle(enemy, before, 7, '#132026');
+          visual.x = pos.x;
+          visual.y = pos.y;
+          const motion = enemyMotion.sample(visual, seconds);
+          const [first, second] = players;
+          const firstDistance = first.hp ? Math.hypot(first.x - pos.x, first.y - pos.y) : Infinity;
+          const secondDistance = second.hp ? Math.hypot(second.x - pos.x, second.y - pos.y) : Infinity;
+          const target = firstDistance <= secondDistance ? first : second;
+          const action = art.animate ? EnemySprites.actionFrame(visual.event, seconds) : null;
+          visual.flip = !action && motion.moving ? motion.flip : target.hp ? (target.x < pos.x ? -1 : 1) : visual.flip;
+          EnemySprites.draw(ctx, art.enemies, visual.type, {
+            x:pos.x, y:pos.y + 12, height:enemyHeights[visual.type], flip:visual.flip,
+            action, moving:art.animate && motion.moving, phase:motion.phase,
+          });
+        } else {
+          const pos = circle(enemy, before, art.enemy ? 7 : 12, '#f07a73');
+          if (art.enemy) sprite(art.enemy, pos, 44);
+        }
+      });
       players.forEach((player,i) => {
         const color = player.hp ? (i === 0 ? '#68e0c4' : '#ffc578') : '#87919a';
-        const pos = circle(player, previous?.players[i], 14, color);
+        const pos = circle(player, previous?.players[i], art.hero && player.hp ? 9 : 14, color);
+        if (art.hero && player.hp) sprite(art.hero, pos, 55);
         if (player.attackTicks) {
           ctx.beginPath(); ctx.arc(pos.x,pos.y,96,0,Math.PI*2); ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.stroke();
         }
         ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-        ctx.fillText(i === (room?.host ? 0 : 1) ? '你' : '队友',pos.x,pos.y-21);
+        ctx.fillText(i === (room?.host ? 0 : 1) ? '你' : '队友', pos.x, pos.y - (art.hero && player.hp ? 49 : 21));
       });
     }
 
     function closed(message) {
       room = sim = snapshot = previous = null;
+      panel.classList.remove('coop-live');
+      enemyVisuals.clear();
+      fallen.length = 0;
       ready = matchStarted = false;
       finishedAt = null;
       resetControls();
@@ -165,7 +250,7 @@ const XTZSTapCoopUi = (() => {
       onRoom(info) {
         const entered = !room;
         room = info;
-        if (!matchStarted) status.textContent = info.players.length === 2 ? '两人已入房，等待房主开始。' : '等待好友加入 · 可把房间号发给好友。';
+        if (!matchStarted) status.textContent = info.players.length === 1 ? '等待好友加入' : info.host ? '' : '等待房主开始';
         lobbyState();
         if (entered) exit.focus();
       },
@@ -234,9 +319,14 @@ const XTZSTapCoopUi = (() => {
       seq = peerSeq = 0; remote = neutral(); released = false;
       busy = true;
       lobbyState();
-      status.textContent = '正在连接 TapTap…';
+      status.textContent = code ? '正在加入房间…' : '正在创建房间…';
       try { await transport.open(code); }
-      catch (error) { if (opened && action === actionGeneration) closed(error.message); }
+      catch (error) {
+        if (opened && action === actionGeneration) {
+          console.warn('双人试炼连接失败', error);
+          closed(code ? '加入失败，请检查房号后重试' : '创建房间失败，请重试');
+        }
+      }
       finally { if (action === actionGeneration) { busy = false; lobbyState(); } }
     }
     function leave() {
@@ -265,7 +355,13 @@ const XTZSTapCoopUi = (() => {
       invite.value = pendingInvite;
       pendingInvite = '';
       inviteBadge.hidden = true;
-      status.textContent = '收到好友邀请，确认房间号后点「加入」。';
+      openJoinForm();
+      status.textContent = '收到好友邀请';
+    }
+
+    function openJoinForm() {
+      joinForm.hidden = false;
+      showJoin.setAttribute('aria-expanded', 'true');
     }
 
     button.hidden = false;
@@ -275,6 +371,9 @@ const XTZSTapCoopUi = (() => {
       onEnter();
       menu.inert = true;
       panel.hidden = false;
+      joinForm.hidden = true;
+      showJoin.setAttribute('aria-expanded', 'false');
+      invite.value = '';
       offerInvite();
       lobbyState();
       (validRoomId(invite.value?.trim()) ? join : create).focus();
@@ -285,6 +384,7 @@ const XTZSTapCoopUi = (() => {
     try { receiveInvite(tap.getLaunchOptionsSync?.()); } catch {}
     try { tap.onShow?.(receiveInvite); } catch {}
     create.addEventListener('click', () => void enter(''));
+    showJoin.addEventListener('click', () => { openJoinForm(); invite.focus(); });
     join.addEventListener('click', () => { if (invite.value.trim()) void enter(invite.value.trim()); });
     invite.addEventListener('input', lobbyState);
     invite.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) join.click(); });
@@ -304,6 +404,24 @@ const XTZSTapCoopUi = (() => {
       }
     });
     roomCode.addEventListener('focus', () => roomCode.select());
+    get('copy').addEventListener('click', async () => {
+      const currentRoom = room;
+      if (!currentRoom) return;
+      try {
+        if (typeof tap.setClipboardData === 'function') {
+          await new Promise((resolve, reject) => tap.setClipboardData({ data:currentRoom.id, success:resolve, fail:reject }));
+        } else await navigator.clipboard.writeText(currentRoom.id);
+        if (room === currentRoom && !matchStarted) status.textContent = '已复制房号';
+      } catch {
+        if (room !== currentRoom || matchStarted) return;
+        roomCode.focus();
+        status.textContent = '请选择并复制房号';
+      }
+    });
+    function learnAttack() {
+      attackLearned = true;
+      matchHint.hidden = true;
+    }
     start.addEventListener('click', () => {
       if (!room?.host || room.players.length !== 2 || !ready || sim) return;
       sim = arena.create();
@@ -315,7 +433,7 @@ const XTZSTapCoopUi = (() => {
       if (!opened || !matchStarted || !gameKey.test(event.key.toLowerCase()) || event.altKey || event.ctrlKey || event.metaKey) return;
       event.preventDefault(); event.stopImmediatePropagation();
       const key = event.key.toLowerCase();
-      if (type === 'keydown') { keys.add(key); if (key === ' ' && !event.repeat) attackUntil = now() + 240; }
+      if (type === 'keydown') { keys.add(key); if (key === ' ' && !event.repeat) { attackUntil = now() + 240; learnAttack(); } }
       else keys.delete(key);
     }, true);
     canvas.addEventListener('pointerdown', event => {
@@ -330,6 +448,7 @@ const XTZSTapCoopUi = (() => {
       drag.dy = (y - drag.y) / 32;
     });
     attackButton.addEventListener('pointerdown', event => {
+      learnAttack();
       if (attackPointer != null || event.button !== 0) return;
       attackPointer = event.pointerId; attackUntil = now() + 240;
       attackButton.setPointerCapture(event.pointerId);

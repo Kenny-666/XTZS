@@ -519,6 +519,23 @@ if((base.match(core) || []).length !== 1) throw new Error('Invalid rules markers
 const motion = normalize(fs.readFileSync('./actor-motion.js', 'utf8').trimEnd());
 const motionCore = /\/\* ACTOR_MOTION_START \*\/[\s\S]*?\/\* ACTOR_MOTION_END \*\//g;
 if((base.match(motionCore) || []).length !== 1) throw new Error('Invalid actor motion markers');
+const enemyCore = /\/\* ENEMY_SPRITES_START \*\/[\s\S]*?\/\* ENEMY_SPRITES_END \*\//g;
+if((base.match(enemyCore) || []).length !== 1) throw new Error('Invalid enemy sprite markers');
+const enemySprites = normalize(fs.readFileSync('./enemy-sprites.js', 'utf8').trimEnd());
+const spriteFolders = {
+  '玄剑宗':'xuanjian', '赤霄谷':'chixiao', '玄冰宫':'xuanbing',
+  '白骨观':'baigu', '万毒门':'wandu', '天音阁':'tianyin',
+};
+const spriteSources = Object.fromEntries(Object.entries(spriteFolders).map(([name, folder]) => {
+  const types = ['walker', 'runner', 'tank', 'mage'].map(type => {
+    const atlases = ['move', 'action'].map(kind => {
+      const file = './game-art/' + folder + '/' + type + '-' + kind + '.png';
+      return [kind, 'data:image/png;base64,' + fs.readFileSync(file).toString('base64')];
+    });
+    return [type, Object.fromEntries(atlases)];
+  });
+  return [name, Object.fromEntries(types)];
+}));
 const rig = normalize(fs.readFileSync('./hero-rig.js', 'utf8').trimEnd());
 const rigCore = /\/\* HERO_RIG_START \*\/[\s\S]*?\/\* HERO_RIG_END \*\//g;
 if((base.match(rigCore) || []).length !== 1) throw new Error('Invalid hero rig markers');
@@ -533,6 +550,10 @@ const coop = ['taptap-multiplayer.js', 'taptap-coop-arena.js', 'taptap-coop-ui.j
 const withRules = base.replace(coopCore, () => ['/* TAPTAP_COOP_START */', coop, '/* TAPTAP_COOP_END */'].join(eol))
   .replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol))
   .replace(motionCore, () => ['/* ACTOR_MOTION_START */', motion, '/* ACTOR_MOTION_END */'].join(eol))
+  .replace(enemyCore, () => [
+    '/* ENEMY_SPRITES_START */', enemySprites,
+    'const enemyArtForSect = EnemySprites.createLibrary(' + JSON.stringify(spriteSources) + ');', '/* ENEMY_SPRITES_END */',
+  ].join(eol))
   .replace(rigCore, () => ['/* HERO_RIG_START */', rig, '/* HERO_RIG_END */'].join(eol))
   .replace(saveCore, () => ['/* SAVE_SYSTEM_START */', saves, '/* SAVE_SYSTEM_END */'].join(eol));
 let out = replaceOnce(withRules, '<title>仙途追杀</title>', '<title>仙途追杀 · 调试版</title>');
