@@ -190,6 +190,8 @@ test('times out and aborts a stalled upstream response body', async t => {
 test('bounds exchange attempts globally rather than trusting forwarded IPs', async t => {
   let exchanges = 0;
   const send = await serve(t, { fetchImpl() { exchanges++; return upstreamSuccess(); } });
+  assert.equal((await send({ body: '{}' })).status, 400);
+  assert.equal((await send({ headers: { 'Content-Type': 'text/plain' } })).status, 415);
   for (let i = 1; i <= 60; i++) {
     assert.equal((await send({ headers: { 'X-Forwarded-For': `192.0.2.${i}` } })).status, 200);
   }

@@ -46,6 +46,30 @@ test('background invalidation rejects late native callbacks and late exchanges',
   assert.equal(identity.getVerifiedSession(), null);
 });
 
+test('a stalled fetch or response body cannot pin refresh or replace a newer session', async () => {
+  for (const stallBody of [false, true]) {
+    let finish, signal, calls = 0;
+    const identity = create({ endpoint, now:() => 1000, timeoutMs:10,
+      tap:{login:({success}) => success({code:'mock'})},
+      fetchImpl:(_url, options) => {
+        calls++;
+        if (calls > 1) return { ok:true, json:async () => result };
+        signal = options.signal;
+        const stalled = new Promise(resolve => { finish = resolve; });
+        return stallBody ? { ok:true, json:() => stalled } : stalled;
+      },
+    });
+    assert.equal(await identity.refresh(), null);
+    assert.equal(signal.aborted, true);
+    const verified = await identity.refresh();
+    assert.deepEqual(verified, { accountId:'acct-a', sessionId:'instance-a' });
+    const stale = { ...result, accountId:'acct-stale' };
+    finish(stallBody ? stale : { ok:true, json:async () => stale });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(identity.getVerifiedSession(), verified);
+  }
+});
+
 test('identity fails closed on invalid responses, unsafe URL and native timeout', async () => {
   assert.throws(() => create({ tap:{}, endpoint:'http://example.invalid/taptap/session' }));
   const base = { endpoint, now:() => 1000, timeoutMs:10 };

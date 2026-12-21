@@ -8,7 +8,7 @@ const XTZSSaveSync = (() => {
   }
 
   function createSync({ adapter, store, getOwner, owner, codec, validateCheckpoint,
-    canApply = () => true, onChange = () => {}, allowRead = true, allowWrite = true,
+    canApply = () => true, onChange = () => {}, allowRead = false, allowWrite = false,
     now = Date.now, schedule = setTimeout, cancel = clearTimeout }) {
     // Undefined remote means unknown; null means an authoritative empty list.
     let state = { status: 'idle', local: null, remote: undefined };
@@ -68,9 +68,9 @@ const XTZSSaveSync = (() => {
       return record;
     }
 
-    function persist(method, record) {
+    function persist(method, record, options) {
       guard();
-      store[method]({ ...record, owner });
+      store[method]({ ...record, owner }, options);
       guard();
       return method === 'commit' ? load() : undefined;
     }
@@ -174,9 +174,10 @@ const XTZSSaveSync = (() => {
       }
       const base = baseOf(remote);
       const attemptedAt = attemptStamp(local);
-      const record = { ...local, profile: remote.profile, base, dirty: false,
+      const { createUnconfirmed: ignored, ...previous } = local ?? {};
+      const record = { ...previous, profile: remote.profile, base, dirty: false,
         ...(attemptedAt === undefined ? {} : { attemptedAt }) };
-      const accepted = persist('commit', record);
+      const accepted = persist('commit', record, { clearUnconfirmedCreate: true });
       if (!accepted || accepted.dirty || !sameEntry(accepted.base, base) ||
           codec.encode(accepted.profile) !== remote.encoded) return refresh(accepted, remote);
       finish('synced', accepted, remote);
@@ -194,8 +195,10 @@ const XTZSSaveSync = (() => {
       const base = baseOf(remote);
       let record = local;
       const attemptedAt = attemptStamp(local);
-      if (local.dirty !== dirty || !sameEntry(local.base, base) || local.attemptedAt !== attemptedAt) {
-        record = persist('commit', { ...local, base, dirty, ...(attemptedAt === undefined ? {} : { attemptedAt }) });
+      if (local.dirty !== dirty || !sameEntry(local.base, base) || local.attemptedAt !== attemptedAt || local.createUnconfirmed) {
+        const { createUnconfirmed: ignored, ...previous } = local;
+        record = persist('commit', { ...previous, base, dirty, ...(attemptedAt === undefined ? {} : { attemptedAt }) },
+          { clearUnconfirmedCreate: true });
         if (record?.profile.revisionId !== local.profile.revisionId || record.dirty !== dirty ||
             !sameEntry(record.base, base)) return refresh(record, remote);
       }
@@ -243,7 +246,7 @@ const XTZSSaveSync = (() => {
     }
 
     async function upload(local, remote, resolving, context) {
-      if (!allowWrite) {
+      if (allowWrite !== true) {
         report('read-only', local, remote);
         return;
       }
@@ -253,16 +256,25 @@ const XTZSSaveSync = (() => {
         wake(nextAt, resolving ? 'local' : undefined, conflict);
         return;
       }
+      if (!remote && local.createUnconfirmed) {
+        context.stage = 'read';
+        throw Object.assign(new Error('Prior archive creation is still unconfirmed'), { code: 'UNCONFIRMED' });
+      }
       const encoded = codec.encode(local.profile);
       if (resolving && remote) {
         persist('backup', { profile: remote.profile, base: baseOf(remote), dirty: false });
         const latest = load();
         if (!latest || codec.encode(latest.profile) !== encoded || !sameEntry(latest.base, local.base) ||
-            latest.attemptedAt !== local.attemptedAt || latest.dirty !== local.dirty) return refresh(latest, remote);
+            latest.attemptedAt !== local.attemptedAt || latest.dirty !== local.dirty ||
+            latest.createUnconfirmed !== local.createUnconfirmed) return refresh(latest, remote);
       }
       const attemptedAt = now();
-      const record = persist('commit', { ...local, dirty: true, attemptedAt });
-      if (record?.attemptedAt !== attemptedAt || !record.dirty || !sameEntry(record.base, local.base) ||
+      // A lost callback or stale listing cannot prove that a create will never become visible.
+      const createUnconfirmed = !remote || local.createUnconfirmed;
+      const record = persist('commit', { ...local, dirty: true, attemptedAt,
+        ...(createUnconfirmed ? { createUnconfirmed } : {}) }, { markUnconfirmedCreate: !remote });
+      if (record?.attemptedAt !== attemptedAt || record.createUnconfirmed !== createUnconfirmed ||
+          !record.dirty || !sameEntry(record.base, local.base) ||
           codec.encode(record.profile) !== encoded) return refresh(record, remote);
       lastAttempt = attemptedAt;
       futureAttempt = undefined;
@@ -296,7 +308,7 @@ const XTZSSaveSync = (() => {
         clearTimer();
         if (manual) retries = 0;
         local = load();
-        if (!allowRead) return finish('read-disabled', local, undefined);
+        if (allowRead !== true) return finish('read-disabled', local, undefined);
         report('syncing', local, undefined);
         context.stage = 'read';
         remote = await readRemote();
@@ -333,8 +345,18 @@ const XTZSSaveSync = (() => {
             const limited = failure === 'upload' && errorCode(error) === '400001';
             if (limited) {
               lastAttempt = Math.max(attemptStamp(local) ?? 0, now());
-              if (local) local = persist('commit', { ...local, attemptedAt: lastAttempt });
               futureAttempt = undefined;
+            }
+            if (failure === 'upload' && (limited || error?.operation === 'writeFile')) {
+              // A throttled create or a failure during local staging did not create a slot.
+              const rejected = pending;
+              pending = undefined;
+              if (local && (limited || (rejected && !rejected.uuid && local.createUnconfirmed))) {
+                const { createUnconfirmed: ignored, ...previous } = local;
+                const clearUnconfirmedCreate = !!rejected && !rejected.uuid;
+                local = persist('commit', { ...(clearUnconfirmedCreate ? previous : local), attemptedAt: lastAttempt },
+                  { clearUnconfirmedCreate });
+              }
             }
             if (retryable(error) && retries < RETRY_DELAYS.length) {
               const nextAt = Math.max(now() + RETRY_DELAYS[retries++], limited ? cooldown(local) : 0);

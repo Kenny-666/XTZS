@@ -123,17 +123,6 @@ function createIdentityHandler({ env = process.env, fetchImpl = globalThis.fetch
       return send(405, { error: 'method_not_allowed' });
     }
 
-    const now = performance.now();
-    if (now - windowStart >= RATE_WINDOW_MS) {
-      windowStart = now;
-      requests = 0;
-    }
-    if (requests >= RATE_LIMIT) {
-      res.setHeader('Retry-After', String(Math.ceil((RATE_WINDOW_MS - (now - windowStart)) / 1000)));
-      return send(429, { error: 'rate_limited' });
-    }
-    requests++;
-
     if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?$/i.test(req.headers['content-type'] ?? '') ||
         req.headers['content-encoding'] !== undefined) {
       return send(415, { error: 'unsupported_body' });
@@ -154,6 +143,18 @@ function createIdentityHandler({ env = process.env, fetchImpl = globalThis.fetch
         !/^[\x21-\x7e]{1,512}$/.test(payload.code)) {
       return send(400, { error: 'invalid_body' });
     }
+
+    if (res.destroyed) return;
+    const now = performance.now();
+    if (now - windowStart >= RATE_WINDOW_MS) {
+      windowStart = now;
+      requests = 0;
+    }
+    if (requests >= RATE_LIMIT) {
+      res.setHeader('Retry-After', String(Math.ceil((RATE_WINDOW_MS - (now - windowStart)) / 1000)));
+      return send(429, { error: 'rate_limited' });
+    }
+    requests++;
 
     const result = await exchangeCode(config, payload.code, fetchImpl, timeoutMs);
     if (!result.openid) return send(result.status, { error: result.error });

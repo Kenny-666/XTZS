@@ -26,19 +26,23 @@ const XTZSTapIdentity = (() => {
       const current = ++generation;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      const cancelled = new Promise(resolve => controller.signal.addEventListener('abort', () => resolve(null), { once:true }));
+      const active = () => current === generation && !controller.signal.aborted;
+      async function exchange() {
+        const code = await new Promise(resolve => {
+          tap.login({ timeout:timeoutMs, success:result => resolve(result?.code), fail:() => resolve(null) });
+        });
+        if (!active() || typeof code !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(code)) return null;
+        const response = await fetchImpl(url.href, { method:'POST', mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
+          headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ code }), signal:controller.signal });
+        return active() && response.ok ? response.json() : null;
+      }
       const promise = (async () => {
         try {
-          const code = await new Promise((resolve, reject) => {
-            controller.signal.addEventListener('abort', () => reject(new Error('Login cancelled')), { once:true });
-            tap.login({ timeout:timeoutMs, success:result => resolve(result?.code), fail:() => reject(new Error('TapTap login failed')) });
-          });
-          if (current !== generation || controller.signal.aborted || typeof code !== 'string' || !code || code.length > 2048) return null;
-          const response = await fetchImpl(url.href, { method:'POST', mode:'cors', credentials:'omit', cache:'no-store', redirect:'error',
-            headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ code }), signal:controller.signal });
-          if (!response.ok || current !== generation || controller.signal.aborted) return null;
-          const result = await response.json();
-          if (current !== generation || controller.signal.aborted || !marker(result?.accountId) || !marker(result?.sessionId) ||
-              !Number.isSafeInteger(result.expiresAt) || result.expiresAt <= now() || result.expiresAt > now() + 300_000) return null;
+          const result = await Promise.race([cancelled, exchange()]);
+          const time = now();
+          if (!active() || !marker(result?.accountId) || !marker(result?.sessionId) ||
+              !Number.isSafeInteger(result.expiresAt) || result.expiresAt <= time || result.expiresAt > time + 300_000) return null;
           session = { accountId:result.accountId, sessionId:result.sessionId, expiresAt:result.expiresAt };
           return getVerifiedSession();
         } catch {

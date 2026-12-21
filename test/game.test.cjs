@@ -46,11 +46,20 @@ function element(className = '') {
         return force;
       },
     },
-    set innerHTML(value) { if (value === '') children.length = 0; },
+    set innerHTML(value) {
+      if (value === '') children.length = 0;
+      else if (value.includes('data-role="room-line"')) {
+        for (const [, tag, role] of value.matchAll(/<(\w+)\b[^>]*?\bdata-role="([\w-]+)"[^>]*>/g)) {
+          children.push(Object.assign(element(), { tagName:tag.toUpperCase(), role }));
+        }
+        children.push(Object.assign(element(), { tagName:'CANVAS' }));
+      }
+    },
     appendChild(child) { children.push(child); },
     setAttribute: noop,
     focus: noop,
-    querySelector: (selector) => children.find((child) => child.tagName === selector.toUpperCase()) ?? null,
+    querySelector: (selector) => children.find((child) => selector.startsWith('[data-role=')
+      ? selector === `[data-role="${child.role}"]` : child.tagName === selector.toUpperCase()) ?? null,
     getContext: () => canvas,
     addEventListener(type, listener) {
       if (!listeners.has(type)) listeners.set(type, []);
@@ -153,6 +162,112 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true, {
     },
   };
 }
+
+test('two embedded H5 clients relay guest controls, share an outcome and leave without writing saves', async () => {
+  const rooms = new Map(), snapshots = [], inputs = [];
+  const embedded = compileHtml(makeEmbeddedHtml(html, undefined, { coop:true }));
+  const sentInvites = [];
+  const makeClient = id => {
+    let listener, onShow, time = 1, writes = 0;
+    const frames = new Map(), events = new Map();
+    let nextFrame = 0;
+    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v1', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
+    const battle = {
+      registerListener(value) { listener = value; },
+      unregisterListener() { listener = null; },
+      connect({ success }) { success({ playerId:id }); },
+      disconnect({ success }) { success(); },
+      createRoom({ success }) { rooms.set(id, () => listener); success({ roomInfo:joinRoom() }); },
+      joinRoom({ success }) {
+        rooms.set(id, () => listener);
+        success({ roomInfo:joinRoom() });
+        rooms.get('host')()?.onPlayerEntered({ roomId:'r', playerInfo:{ id } });
+      },
+      sendCustomMessage({ data, success }) {
+        const packet = JSON.parse(data.msg);
+        if (id === 'host' && packet.kind === 'state') snapshots.push(packet.data);
+        if (id === 'guest' && packet.kind === 'input') inputs.push(packet.data);
+        for (const [peer, target] of rooms) if (peer !== id) target()?.onCustomMessageReceived({ playerId:id, msg:data.msg });
+        success();
+      },
+      leaveRoom({ success }) {
+        rooms.delete(id);
+        for (const target of rooms.values()) target()?.onPlayerLeft({ roomId:'r', playerId:id });
+        success();
+      },
+    };
+    const game = loadGame(42, '', { getItem:() => null, setItem:() => writes++ }, false, { ...embedded, realTimers:true, globals:{
+      tap:{ login({ success }) { success({ code:'fixture' }); }, getOnlineBattleManager:() => battle,
+        onShow:callback => { onShow = callback; },
+        getLaunchOptionsSync:() => id === 'guest' ? { query:{ roomId:'cold-room' } } : {},
+        getRelationManager: id === 'host' ? () => ({ inviteTeam({ roomId, extra, success }) {
+          sentInvites.push({ roomId, extra }); success();
+        } }) : undefined },
+      performance:{ now:() => time },
+      addEventListener:(type, callback) => events.set(type, callback),
+      requestAnimationFrame:fn => { frames.set(++nextFrame, fn); return nextFrame; },
+      cancelAnimationFrame:id => frames.delete(id),
+    } });
+    // The solo renderer already has independent coverage; retain only the co-op animation loop.
+    game.evalGame('draw = () => {}');
+    const baseline = writes;
+    const ui = expression => game.evalGame(`document.getElementById('stage').children.at(-1).${expression}`);
+    const control = (role, action = `fire('click')`) => ui(`querySelector('[data-role="${role}"]').${action}`);
+    const flush = () => new Promise(setImmediate);
+    const step = () => {
+      time += 33.3334;
+      const pending = [...frames.values()]; frames.clear();
+      for (const fn of pending) fn(time);
+    };
+    return { game, ui, control, flush, step, show:options => onShow(options), unchanged:() => assert.equal(writes, baseline), key(type, key) {
+      events.get(type)({ key, preventDefault:noop, stopImmediatePropagation:noop });
+    } };
+  };
+  const host = makeClient('host'), guest = makeClient('guest');
+  for (const player of [host, guest]) player.game.click('btnCoop');
+  host.control('create');
+  await host.flush();
+  assert.equal(guest.control('invite', 'value'), 'cold-room');
+  assert.equal(host.control('invite-friend', 'hidden'), false);
+  host.control('invite-friend');
+  assert.deepEqual(sentInvites.map(({ roomId, extra }) => [roomId, JSON.parse(extra)]), [['r', { mode:'xtzs-duo-v1', roomId:'r' }]]);
+  assert.match(host.control('invite-status', 'textContent'), /选择好友/);
+  guest.show({ query:{ roomId:'mismatch', extra:sentInvites[0].extra } });
+  assert.equal(guest.control('invite', 'value'), 'cold-room');
+  guest.show({ query:sentInvites[0] });
+  assert.equal(guest.control('invite', 'value'), 'r');
+  assert.equal(rooms.size, 1);
+  guest.control('join');
+  await guest.flush();
+  guest.step(); host.step();
+  assert.equal(host.control('invite-friend', 'hidden'), true);
+  assert.equal(guest.control('invite-friend', 'hidden'), true);
+  assert.equal(host.control('start', 'hidden'), false);
+  host.control('start');
+  host.step(); guest.step();
+  assert.equal(guest.control('match', 'hidden'), false);
+  guest.key('keydown', 'd');
+  for (let i = 0; i < 20; i++) { host.step(); guest.step(); await guest.flush(); }
+  guest.key('keyup', 'd');
+  assert.match(host.control('status', 'textContent'), /第 1 \/ 4 波/);
+  assert.equal(host.control('status', 'textContent'), guest.control('status', 'textContent'));
+  assert.ok(inputs.some(input => input.x === 1), JSON.stringify(inputs));
+  assert.ok(snapshots.at(-1).players[1].x > snapshots[0].players[1].x, JSON.stringify(snapshots.map(s => [s.tick,s.players[1].x])));
+  assert.equal(snapshots.at(-1).players[0].x, snapshots[0].players[0].x);
+  for (const player of [host, guest]) player.key('keydown', ' ');
+  for (let i = 0; i < 3700 && !/试炼(成功|失败)/.test(guest.control('status', 'textContent')); i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.ok(inputs.some(input => input.attack));
+  assert.match(guest.control('status', 'textContent'), /试炼(成功|失败)/);
+  assert.equal(host.control('status', 'textContent'), guest.control('status', 'textContent'));
+  guest.control('exit');
+  await guest.flush();
+  host.control('exit');
+  await host.flush();
+  assert.equal(rooms.size, 0);
+  for (const player of [host, guest]) { player.unchanged(); assert.equal(player.game.evalGame('G.state'), 'menu'); }
+});
 
 test('embedded H5 starts normally without fullscreen or debug URL overrides', () => {
   let fullscreenRequests = 0;

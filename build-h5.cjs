@@ -5,11 +5,16 @@ const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, 
 const { join } = require('node:path');
 const { gzipSync } = require('node:zlib');
 
-function makeEmbeddedHtml(source, verifiedCloudConfig) {
+function makeEmbeddedHtml(source, verifiedCloudConfig, { coop = false } = {}) {
   const marker = 'const embeddedH5 = false; // EMBEDDED_H5_BUILD';
   if (source.split(marker).length !== 2) throw new Error('Expected one embedded H5 build marker');
   let html = source.replace(marker, 'const embeddedH5 = true; // EMBEDDED_H5_BUILD')
     .replace('<link rel="prefetch" href="./dist/preview3d.js" as="script">', '');
+  if (coop) {
+    const gate = 'const coopRelease = false; // TAPTAP_COOP_RELEASE';
+    if (html.split(gate).length !== 2) throw new Error('Expected one multiplayer release marker');
+    html = html.replace(gate, 'const coopRelease = true; // TAPTAP_COOP_RELEASE');
+  }
   if (verifiedCloudConfig != null) {
     const gate = 'const cloudSaveRelease = null; // TAPTAP_CLOUD_RELEASE';
     if (html.split(gate).length !== 2 || typeof verifiedCloudConfig !== 'string' || !verifiedCloudConfig.trim() || /<\/?script\b/i.test(verifiedCloudConfig)) {
@@ -37,7 +42,9 @@ if (require.main === module) {
     }
     cloudConfig = JSON.stringify({ identityUrl:url.href, environment, read:true, write:mode === 'read-write' });
   }
-  const html = Buffer.from(makeEmbeddedHtml(source.toString('utf8'), cloudConfig));
+  const coopMode = process.env.XTZS_TAPTAP_COOP_MODE;
+  if(coopMode && !['off','test'].includes(coopMode)) throw new Error('Expected TapTap co-op mode off or test');
+  const html = Buffer.from(makeEmbeddedHtml(source.toString('utf8'), cloudConfig, { coop:coopMode === 'test' }));
   const hash = data => createHash('sha256').update(data).digest('hex');
   const bgmTable = source.toString('utf8').match(/const BGM_TABLE = \{([\s\S]*?)\n\};/);
   const tracks = [...(bgmTable?.[1] ?? '').matchAll(/\bf:'([a-z0-9_]+)'/g)].map(m => m[1]);

@@ -168,7 +168,7 @@ TapTap 文件也建议双槽加 manifest；只有真机确认平台 rename 的�
 - 记录最近请求/成功时间及持久待同步状态，重启后不立即盲目连发；时钟异常时保守等待，服务端 400001 为准。
 - 网络错误指数退避，例如 5/15/30/60 秒并加抖动，同时服从上传冷却。
 - 400001 延后重试；鉴权错误等待重新认证；参数/体积/损坏错误停止自动重试并报告。
-- 请求超时可能已在服务端成功，尤其 create：先重新列档核对，不能直接重复创建。重复槽按修订身份识别；不得随意删未知槽。
+- 请求超时可能已在服务端成功，尤其 create：发出创建前持久化未确认标记；恢复后先重新列档。只要没有确认，空列表也不证明创建未生效，即使过了冷却期也不再次创建。匹配档案出现后可完成确认，有不同已有档案则进入冲突处理；持续为空时保留本地档并等待后续核验。已知限流拒绝或本机文件暂存失败可解除此标记。发现重复槽时停止同步，不擅自删除。
 - 无网络、拒绝登录、不支持能力不应阻塞玩法；“本地可继续”不等于“换设备可恢复”。
 
 ## 7. 多设备与账号策略
@@ -269,7 +269,7 @@ TapTap 文件也建议双槽加 manifest；只有真机确认平台 rename 的�
 
 ### 灰度与回滚
 
-设置独立的云读取、云上传开关；上线先内部账号，再小范围灰度。记录结构化错误、上传/下载延迟、待同步时长、冲突次数和迁移失败率，不记录完整存档、令牌或真实账号明文。
+设置独立的云读取、云上传开关；同步模块默认两者关闭，仅接受显式布尔 `true`。上线先内部账号，再小范围灰度。记录结构化错误、上传/下载延迟、待同步时长、冲突次数和迁移失败率，不记录完整存档、令牌或真实账号明文。
 
 严重异常先关闭云上传，保留本地与备份。新版本须能读旧档；不要回退到只认识 v1、却可能覆盖 v2 的旧客户端。若无远程配置基础设施，开关通过构建版本管理，并明确发布关闭上传需要重新发布包。
 
@@ -287,7 +287,7 @@ TapTap 文件也建议双槽加 manifest；只有真机确认平台 rename 的�
 
 - [云存档教程](https://developer.taptap.cn/minigameapidoc/dev/tutorial/open-capabilities/cloud-save-tutorial/)：已读取，含 API 流程、限额、存档名、封面与冲突建议。
 - [H5 引擎适配](https://developer.taptap.cn/minigameapidoc/dev/engine/h5-adaptation/)：已读取，含 tap 注入、DOM/BOM 支持、登录流程与跨端支持。
-- 云 API 详情链接本次访问失败，因此认证前置、CAS、分页/档位上限与返回字段全契约仍以阶段 A 实测及可访问的官方 API 定义为准。
+- [云档管理器](https://developer.taptap.cn/minigameapidoc/dev/api/open-api/cloudsave/tap.getCloudSaveManager/)：基础库 2.0.0 起支持；[列表接口](https://developer.taptap.cn/minigameapidoc/dev/api/open-api/cloudsave/CloudSaveManager.getArchiveList/)文档定义返回所有存档，未给出分页参数；[更新接口](https://developer.taptap.cn/minigameapidoc/dev/api/open-api/cloudsave/CloudSaveManager.updateArchive/)不提供预期文件 ID 或条件修订参数。账号绑定、列表可见性和实际宿主响应仍须真机验收，读前检查不能避免并发覆盖。
 
 ## 13. 当前实现与开启步骤
 

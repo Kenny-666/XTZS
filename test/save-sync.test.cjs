@@ -41,7 +41,7 @@ function fixture({ local = null, remote = null, ...options } = {}) {
     backup(value) { backups.push(structuredClone(value)); },
   };
   const settings = {
-    adapter, store, getOwner: () => owner, owner,
+    adapter, store, getOwner: () => owner, owner, allowRead: true, allowWrite: true,
     codec: { encode: JSON.stringify, decode: (raw, validate) => validate(JSON.parse(raw)) },
     validateCheckpoint(value) {
       if (value.schemaVersion > 2) throw Object.assign(new Error('upgrade'), { code: 'NEWER_SAVE' });
@@ -216,12 +216,82 @@ test('timed-out create is first reconciled on restart, never immediately recreat
   assert.equal(uploads(f).length, 1);
 
   const g = fixture({ local: record(profile('local')) });
-  g.adapter.upload = async () => { throw new Error('timeout'); };
+  let creates = 0;
+  g.adapter.upload = async () => { creates++; throw new Error('timeout'); };
   await g.sync.sync();
+  assert.equal(g.local.createUnconfirmed, true);
   g.sync.dispose();
   const empty = createSync(g.settings);
   assert.equal((await empty.sync({ manual: true })).nextAt, g.time + 65_000);
-  assert.deepEqual(g.logs, ['list', 'list']);
+  g.advance(65_000);
+  g.fire();
+  assert.equal((await empty.sync()).status, 'retrying');
+  assert.equal(creates, 1);
+  assert.equal(g.local.dirty, true);
+  g.remote = cloud('late', g.local.profile);
+  assert.equal((await empty.sync({ manual: true })).status, 'synced');
+  assert.equal(g.local.createUnconfirmed, undefined);
+  assert.equal(creates, 1);
+});
+
+test('a cached gameplay commit cannot drop an in-flight create marker from the real store', async () => {
+  const codec = require('../save-system.js');
+  const data = new Map();
+  const store = codec.createStore({ key: 'xtzs-cloud-test', validateCheckpoint: value => value,
+    storage: { getItem: key => data.get(key), setItem: (key, value) => data.set(key, value) } });
+  const cached = record(codec.makeProfile(), null, { owner: 'owner' });
+  const attempted = deferred();
+  const callback = deferred();
+  store.commit(cached);
+  let creates = 0;
+  const settings = { codec, store, owner: 'owner', getOwner: () => 'owner', allowRead: true, allowWrite: true,
+    now: () => now, schedule: () => {}, adapter: {
+      list: async () => [],
+      async upload() { creates++; attempted.complete(); await callback.promise; throw new Error('timeout'); },
+    },
+  };
+  let now = 100_000;
+  const sync = createSync(settings);
+  const flight = sync.sync();
+  await attempted.promise;
+  const newest = codec.makeProfile({ previous: cached.profile });
+  store.commit({ ...cached, profile: newest });
+  callback.complete();
+  assert.equal((await flight).status, 'retrying');
+  sync.dispose();
+  now += 120_000;
+  assert.equal((await createSync(settings).sync()).status, 'retrying');
+  assert.equal(store.load().profile.revisionId, newest.revisionId);
+  assert.equal(creates, 1);
+});
+
+test('a create success callback with an empty listing requires reconciliation, not another create', async () => {
+  const f = fixture({ local: record(profile('local')) });
+  let creates = 0;
+  f.adapter.upload = async () => { creates++; };
+  assert.equal((await f.sync.sync()).status, 'retrying');
+  assert.equal(f.local.createUnconfirmed, true);
+  f.advance(120_000);
+  f.fire();
+  assert.equal((await f.sync.sync()).status, 'retrying');
+  assert.equal(creates, 1);
+  f.remote = cloud('existing', profile('other', null));
+  assert.equal((await f.sync.sync({ manual: true })).status, 'conflict');
+  assert.equal((await f.sync.resolve('cloud')).status, 'synced');
+  assert.equal(f.local.createUnconfirmed, undefined);
+  assert.equal(creates, 1);
+});
+
+test('a local staging failure does not permanently block the first create', async () => {
+  const f = fixture({ local: record(profile('local')) });
+  const upload = f.adapter.upload;
+  f.adapter.upload = async () => { throw Object.assign(new Error('staging failed'), { operation: 'writeFile' }); };
+  assert.equal((await f.sync.sync()).status, 'retrying');
+  assert.equal(f.local.createUnconfirmed, undefined);
+  f.adapter.upload = upload;
+  f.advance(65_000);
+  assert.equal((await f.sync.sync({ manual: true })).status, 'synced');
+  assert.equal(uploads(f).length, 1);
 });
 
 test('400001 extends persisted cooling down and manual sync cannot bypass it', async () => {
@@ -267,14 +337,18 @@ test('retries are bounded and a mismatched account abandons downloads, timers an
   assert.equal(g.timers.size, 0);
 });
 
-test('read disabled never calls the adapter; read-only and account mismatch cannot write', async () => {
+test('cloud gates require explicit booleans; account mismatch cannot write', async () => {
   const local = record(profile('local'));
-  const disabled = fixture({ local, allowRead: false });
-  assert.equal((await disabled.sync.sync()).status, 'read-disabled');
-  assert.deepEqual(disabled.logs, []);
-  const readOnly = fixture({ local, allowWrite: false });
-  assert.equal((await readOnly.sync.sync()).status, 'read-only');
-  assert.deepEqual(readOnly.logs, ['list']);
+  for (const allowRead of [undefined, false, 'true']) {
+    const disabled = fixture({ local, allowRead });
+    assert.equal((await disabled.sync.sync()).status, 'read-disabled');
+    assert.deepEqual(disabled.logs, []);
+  }
+  for (const allowWrite of [undefined, false, 'true']) {
+    const readOnly = fixture({ local, allowWrite });
+    assert.equal((await readOnly.sync.sync()).status, 'read-only');
+    assert.deepEqual(readOnly.logs, ['list']);
+  }
   const mismatch = fixture({ local: { ...local, owner: 'other' } });
   assert.equal((await mismatch.sync.sync()).error.code, 'OWNER_MISMATCH');
   assert.deepEqual(mismatch.logs, []);

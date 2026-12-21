@@ -153,7 +153,8 @@ const XTZSSave = (() => {
     const backupKey = `${key}:backup`;
 
     function validateRecord(record) {
-      if (!shape(record, ['profile', 'base', 'dirty'], ['attemptedAt', 'owner']) || typeof record.dirty !== 'boolean' ||
+      if (!shape(record, ['profile', 'base', 'dirty'], ['attemptedAt', 'owner', 'createUnconfirmed']) ||
+          typeof record.dirty !== 'boolean' || ('createUnconfirmed' in record && record.createUnconfirmed !== true) ||
           !(record.base === null || (shape(record.base, ['uuid', 'fileId']) && id(record.base.uuid) && id(record.base.fileId))) ||
           ('attemptedAt' in record && !integer(record.attemptedAt, 8640000000000000)) ||
           ('owner' in record && !id(record.owner))) fail('Invalid local save record');
@@ -217,10 +218,17 @@ const XTZSSave = (() => {
         if (exists) fail('No recoverable local save');
         return null;
       },
-      commit(record) {
+      commit(record, { clearUnconfirmedCreate = false, markUnconfirmedCreate = false } = {}) {
         const { current, exists, sequence } = scan();
         if (!current && exists) fail('No recoverable local save');
         if (!integer(sequence + 1)) fail('Local save sequence exhausted');
+        validateRecord(record);
+        const previous = current?.value.record;
+        const { createUnconfirmed: ignored, ...next } = record;
+        // Gameplay may commit from a cached record while the network call is in flight.
+        record = next;
+        if (markUnconfirmedCreate === true || (clearUnconfirmedCreate !== true &&
+            previous?.createUnconfirmed && previous.owner === record.owner)) record.createUnconfirmed = true;
         const slot = current ? 1 - current.slot : 0;
         write(slots[slot], snapshot(record, sequence + 1));
         write(headKey, JSON.stringify({ schemaVersion: VERSION, slot, sequence: sequence + 1 }));

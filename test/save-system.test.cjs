@@ -91,6 +91,21 @@ test('commits detached records and recovers from a corrupt head or record, but o
   assert.throws(() => store.commit(first), { code: 'INVALID_SAVE' });
 });
 
+test('an unresolved cloud create survives local revisions and a reopened store', () => {
+  const { reopen, store } = fixture();
+  const pending = record(2, { owner: 'player', attemptedAt: 42, createUnconfirmed: true });
+  store.commit(pending, { markUnconfirmedCreate: true });
+  assert.deepEqual(reopen().load(), pending);
+  const revised = record(3, { owner: 'player' });
+  reopen().commit(revised);
+  assert.deepEqual(reopen().load(), { ...revised, createUnconfirmed: true });
+  assert.throws(() => store.commit({ ...revised, createUnconfirmed: 'true' }), { code: 'INVALID_SAVE' });
+  const stale = reopen().load();
+  store.commit(revised, { clearUnconfirmedCreate: true });
+  store.commit(stale);
+  assert.deepEqual(reopen().load(), revised);
+});
+
 test('unverified slot or head writes do not publish over an existing valid head', () => {
   const { data, reopen, storage, store } = fixture();
   const first = record(2);

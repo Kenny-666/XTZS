@@ -526,7 +526,12 @@ const saveCore = /\/\* SAVE_SYSTEM_START \*\/[\s\S]*?\/\* SAVE_SYSTEM_END \*\//g
 if((base.match(saveCore) || []).length !== 1) throw new Error('Invalid save system markers');
 const saves = ['save-system.js', 'taptap-cloud-save.js', 'save-sync.js', 'taptap-identity-client.js']
   .map(file => normalize(fs.readFileSync(file, 'utf8').trimEnd())).join(eol);
-const withRules = base.replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol))
+const coopCore = /\/\* TAPTAP_COOP_START \*\/[\s\S]*?\/\* TAPTAP_COOP_END \*\//g;
+if((base.match(coopCore) || []).length !== 1) throw new Error('Invalid TapTap co-op markers');
+const coop = ['taptap-multiplayer.js', 'taptap-coop-arena.js', 'taptap-coop-ui.js']
+  .map(file => normalize(fs.readFileSync(file, 'utf8').trimEnd())).join(eol);
+const withRules = base.replace(coopCore, () => ['/* TAPTAP_COOP_START */', coop, '/* TAPTAP_COOP_END */'].join(eol))
+  .replace(core, () => ['/* GAME_RULES_START */', rules, '/* GAME_RULES_END */'].join(eol))
   .replace(motionCore, () => ['/* ACTOR_MOTION_START */', motion, '/* ACTOR_MOTION_END */'].join(eol))
   .replace(rigCore, () => ['/* HERO_RIG_START */', rig, '/* HERO_RIG_END */'].join(eol))
   .replace(saveCore, () => ['/* SAVE_SYSTEM_START */', saves, '/* SAVE_SYSTEM_END */'].join(eol));
