@@ -4,7 +4,7 @@
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = 5;
+  const VERSION = 6;
   const LIMIT = 2 * 1024 * 1024;
   const INITIAL_PART_SIZE = 1300;
   const LIVE_PART_SIZE = 700;
@@ -103,6 +103,7 @@
   function createSender() {
     let id = 0, acknowledged = 0, baseline = null, pending = null, part = 0;
     return {
+      get pending() { return pending !== null; },
       acknowledge(value) {
         if (pending && value === pending.id) {
           acknowledged = value; baseline = pending.state; pending = null; part = 0;

@@ -171,7 +171,7 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
     let listener, onShow, completeStartup, time = 1, writes = 0, logins = 0;
     const frames = new Map(), events = new Map();
     let nextFrame = 0;
-    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v5', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
+    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v6', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
     const battle = {
       registerListener(value) { listener = value; },
       unregisterListener() { listener = null; },
@@ -188,7 +188,7 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
         if (id === 'host' && packet.kind === 'state') {
           assert.ok(Buffer.byteLength(data.msg) <= 2048);
           snapshots.push(packet.data);
-          if (withholdWorld) delete packet.data.text;
+          if (withholdWorld && !packet.data.control) delete packet.data.text;
         }
         if (id === 'guest' && packet.kind === 'input') inputs.push(packet.data);
         for (const [peer, target] of rooms) if (peer !== id) target()?.onCustomMessageReceived({ playerId:id, msg:JSON.stringify(packet) });
@@ -326,8 +326,9 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
     host.step(); guest.step(); await guest.flush();
   }
   assert.equal(guest.game.evalGame('trialCoopBridge.status().pendingLevels'), 1);
+  withholdWorld = true;
   guest.game.click('upBtn');
-  for (let i = 0; i < 240 && !guest.game.evalGame('trialCoopBridge.offer()'); i++) {
+  for (let i = 0; i < 36 && !guest.game.evalGame('trialCoopBridge.offer()'); i++) {
     host.step(); guest.step(); await guest.flush();
   }
   const offer = guest.game.evalGame('trialCoopBridge.offer()');
@@ -335,12 +336,30 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
   const choice = offer.cards.findIndex(card => card.kind === 'up' || card.kind === 'new');
   assert.ok(choice >= 0);
   const card = offer.cards[choice], level = actor(host.game.evalGame('trialCoopBridge.snapshot()'), 1).weapons[card.ref] || 0;
+  guest.game.evalGame('window.upgradeCard = document.getElementById("cards").children[0]');
+  for (let i = 0; i < 18; i++) { host.step(); guest.step(); await guest.flush(); }
+  assert.equal(guest.game.evalGame('window.upgradeCard === document.getElementById("cards").children[0]'), true, 'card buttons survive frames and repeated packets');
   guest.game.click('cards', choice);
-  for (let i = 0; i < 240 && guest.game.evalGame('trialCoopBridge.offer()'); i++) {
+  for (let i = 0; i < 36 && guest.game.evalGame('trialCoopBridge.offer()'); i++) {
     host.step(); guest.step(); await guest.flush();
   }
   assert.equal(guest.game.evalGame('trialCoopBridge.offer()'), null);
   assert.equal(actor(host.game.evalGame('trialCoopBridge.snapshot()'), 1).weapons[card.ref], level + 1);
+  assert.equal(host.game.evalGame('G.state'), 'playing');
+
+  host.game.evalGame('G.pendingLevels = 1; syncUpBtn();');
+  host.game.click('upBtn');
+  host.game.evalGame('window.upgradeCard = document.getElementById("cards").children[0]');
+  for (let i = 0; i < 18; i++) { host.step(); guest.step(); await guest.flush(); }
+  assert.equal(host.game.evalGame('window.upgradeCard === document.getElementById("cards").children[0]'), true, 'host frames do not replace card buttons');
+  assert.equal(guest.game.evalGame('G.state'), 'levelup');
+  assert.equal(guest.game.evalGame('trialCoopBridge.offer()'), null, 'the other player waits without receiving the host cards');
+  host.game.click('cards', 0);
+  for (let i = 0; i < 36 && guest.game.evalGame('G.state') !== 'playing'; i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.equal(guest.game.evalGame('G.state'), 'playing');
+  withholdWorld = false;
 
   // Exercise the original boss death and altar rule, not a replacement wave counter.
   host.game.evalGame('spawnBoss(); killBoss(G.boss); G.player.x = G.altarX; G.player.y = G.altarY;');

@@ -8,7 +8,7 @@ const path = require('node:path');
 function harness(playerId = 'host') {
   const calls = [];
   let events, time = 0;
-  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v5', players:[{ id:'host' }] };
+  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v6', players:[{ id:'host' }] };
   const battle = {
     registerListener(listener) { calls.push('register'); events = listener; },
     unregisterListener(listener) { assert.equal(listener, events); calls.push('unregister'); },

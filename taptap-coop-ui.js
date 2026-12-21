@@ -1,6 +1,6 @@
 const XTZSTapCoopUi = (() => {
   const neutral = () => ({ x:0, y:0 });
-  const inviteMode = 'xtzs-duo-v5';
+  const inviteMode = 'xtzs-duo-v6';
   const validRoomId = value => typeof value === 'string' && value.length > 0 && value.length <= 128 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const paths = ['sword', 'talisman', 'frost', 'thunder', 'qi'];
 
@@ -82,6 +82,7 @@ const XTZSTapCoopUi = (() => {
     let frame, last, lastPeer, seq = 0, peerSeq = 0, remote = neutral(), peerPath = 'sword';
     let actionGeneration = 0, pendingInvite = '', commandId = 0, commandAck = 0;
     const commands = [];
+    let controlSender, controlReceiver, controlKey, controlTurn = false, receiverReady = false;
     const now = () => performance.now();
     const game = () => typeof bridge === 'function' ? bridge() : bridge;
     const terminal = () => !!lastState?.outcome || ['clear', 'over', 'win'].includes(lastState?.state);
@@ -135,6 +136,8 @@ const XTZSTapCoopUi = (() => {
     function closed(message) {
       if (matchStarted) game()?.stop();
       room = sender = receiver = init = lastState = null;
+      controlSender = controlReceiver = controlKey = null;
+      controlTurn = receiverReady = false;
       panel.classList.remove('coop-live'); panel.setAttribute('aria-modal', 'true');
       if (backdrop) backdrop.hidden = false;
       menu.inert = opened;
@@ -146,11 +149,16 @@ const XTZSTapCoopUi = (() => {
     const transport = XTZSTapMultiplayer.create({ tap, now, hasStartupLogin,
       onRoom(info) {
         room = info;
+        if (!controlReceiver) controlReceiver = arena.createReceiver(data => {
+          if (!matchStarted || !game().applyUpgrade(data)) return false;
+          updateStatus(game().status());
+          return true;
+        });
         if (!receiver) receiver = arena.createReceiver(data => {
           if (!data.init || !Array.isArray(data.init.paths) || data.init.paths.length !== 2 || !data.init.paths.every(p => paths.includes(p)) || typeof data.init.seed !== 'string' || data.init.seed.length > 128 || !data.state) return false;
           if (!matchStarted) begin(data.init);
           if (game().apply(data.state) === false) return false;
-          updateStatus(data.state); return true;
+          updateStatus(game().status()); return true;
         });
         if (!matchStarted) status.textContent = info.players.length === 1 ? '等待好友加入' : info.host ? '' : '等待房主开始';
         lobbyState();
@@ -163,6 +171,8 @@ const XTZSTapCoopUi = (() => {
           if (!input || !paths.includes(data.path) || !Number.isSafeInteger(data.ack) || data.ack < 0 || !Array.isArray(data.commands) || data.commands.length > 4) return;
           lastPeer = now(); peerSeq = packet.seq; remote = input; peerPath = data.path; ready = true;
           sender?.acknowledge(data.ack);
+          if (matchStarted && data.ack > 0) receiverReady = true;
+          if (Number.isSafeInteger(data.controlAck)) controlSender?.acknowledge(data.controlAck);
           if (matchStarted) for (const request of data.commands) {
             if (!request || request.id !== commandAck + 1 || !request.command || typeof request.command.kind !== 'string') continue;
             game().command(1, request.command); commandAck = request.id;
@@ -171,7 +181,7 @@ const XTZSTapCoopUi = (() => {
         } else if (!room.host && from === room.ownerId && packet.kind === 'state') {
           const data = packet.data;
           if (!data || data.v !== arena.VERSION) return;
-          const accepted = receiver.receive(data);
+          const accepted = (data.control === true ? controlReceiver : receiver).receive(data);
           if (packet.seq <= peerSeq) return;
           const moved = matchStarted && game().applyMotion(data.motion);
           const combat = matchStarted && game().applyCombat(data.combat);
@@ -198,10 +208,17 @@ const XTZSTapCoopUi = (() => {
         if (room.host && matchStarted) {
           game().step(dt, [game().input(), time - lastPeer <= 600 ? remote : neutral()]);
           if (!transport.canSend()) return;
-          const data = sender.next(() => ({ init, state:game().snapshot() }), commandAck);
-          const motion = game().motion(data.base === 0);
+          const upgrade = receiverReady ? game().upgradeState() : null;
+          const key = upgrade && JSON.stringify(upgrade);
+          const control = controlSender && upgrade && (controlSender.pending || key !== controlKey) && !controlTurn;
+          const channel = control ? controlSender : sender;
+          const data = control ? { ...channel.next(() => {
+            controlKey = key;
+            return game().stampUpgrade(upgrade);
+          }, commandAck), control:true } : channel.next(() => ({ init, state:game().snapshot() }), commandAck);
+          const motion = game().motion(!receiverReady);
           const packet = { ...data, motion };
-          if (data.base > 0) {
+          if (receiverReady) {
             // Keep players in the motion sample and give the combat renderer the remaining bytes.
             motion.e = [];
             const budget = transport.remaining('state', seq + 1, { ...packet, combat:0 }) + 1;
@@ -213,12 +230,15 @@ const XTZSTapCoopUi = (() => {
           } else {
             while (!transport.fits('state', seq + 1, packet) && motion.e.length) motion.e.pop();
           }
-          if (send('state', packet)) sender.sent();
+          if (send('state', packet)) {
+            channel.sent();
+            controlTurn = !!control;
+          }
           updateStatus(game().status());
         } else if (!room.host) {
           const input = matchStarted ? game().input() : neutral();
           if (matchStarted) game().visualStep(dt, input);
-          send('input', { input, path:path.value, ack:receiver.acknowledged, commands:commands.slice(0, 4) });
+          send('input', { input, path:path.value, ack:receiver.acknowledged, controlAck:controlReceiver.acknowledged, commands:commands.slice(0, 4) });
         }
       } catch (error) {
         console.warn('试炼同步失败', error);
@@ -288,7 +308,9 @@ const XTZSTapCoopUi = (() => {
     });
     start.addEventListener('click', () => {
       if (!room?.host || room.players.length !== 2 || !ready || matchStarted || !paths.includes(path.value)) return;
-      sender = arena.createSender(); begin({ seed:room.id, paths:[path.value, peerPath] });
+      sender = arena.createSender();
+      controlSender = arena.createSender();
+      begin({ seed:room.id, paths:[path.value, peerPath] });
     });
     window.addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });

@@ -1,5 +1,5 @@
 const XTZSTapMultiplayer = (() => {
-  const roomType = 'xtzs-duo-v5';
+  const roomType = 'xtzs-duo-v6';
   const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const bytes = text => encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length;
   const fits = text => typeof text === 'string' && text.length <= 2048 && bytes(text) <= 2048;
