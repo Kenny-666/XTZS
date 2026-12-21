@@ -1,6 +1,6 @@
 const XTZSTapCoopUi = (() => {
   const neutral = () => ({ x:0, y:0 });
-  const inviteMode = 'xtzs-duo-v4';
+  const inviteMode = 'xtzs-duo-v5';
   const validRoomId = value => typeof value === 'string' && value.length > 0 && value.length <= 128 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const paths = ['sword', 'talisman', 'frost', 'thunder', 'qi'];
 
@@ -174,7 +174,8 @@ const XTZSTapCoopUi = (() => {
           const accepted = receiver.receive(data);
           if (packet.seq <= peerSeq) return;
           const moved = matchStarted && game().applyMotion(data.motion);
-          if (!accepted && !moved) return;
+          const combat = matchStarted && game().applyCombat(data.combat);
+          if (!accepted && !moved && !combat) return;
           peerSeq = packet.seq; lastPeer = now();
           const ack = data.commandAck;
           if (Number.isSafeInteger(ack) && ack >= 0 && ack <= commandId) while (commands[0]?.id <= ack) commands.shift();
@@ -198,10 +199,20 @@ const XTZSTapCoopUi = (() => {
           game().step(dt, [game().input(), time - lastPeer <= 600 ? remote : neutral()]);
           if (!transport.canSend()) return;
           const data = sender.next(() => ({ init, state:game().snapshot() }), commandAck);
-          const motion = game().motion();
+          const motion = game().motion(data.base === 0);
           const packet = { ...data, motion };
-          // Position samples bypass fragment assembly; trim distant enemies, never players.
-          while (!transport.fits('state', seq + 1, packet) && motion.e.length) motion.e.pop();
+          if (data.base > 0) {
+            // Keep players in the motion sample and give the combat renderer the remaining bytes.
+            motion.e = [];
+            const budget = transport.remaining('state', seq + 1, { ...packet, combat:0 }) + 1;
+            const combat = game().combat(budget);
+            if (combat) {
+              packet.combat = combat;
+              if (!transport.fits('state', seq + 1, packet)) delete packet.combat;
+            }
+          } else {
+            while (!transport.fits('state', seq + 1, packet) && motion.e.length) motion.e.pop();
+          }
           if (send('state', packet)) sender.sent();
           updateStatus(game().status());
         } else if (!room.host) {

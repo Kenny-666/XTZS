@@ -171,7 +171,7 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
     let listener, onShow, completeStartup, time = 1, writes = 0, logins = 0;
     const frames = new Map(), events = new Map();
     let nextFrame = 0;
-    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v4', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
+    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v5', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
     const battle = {
       registerListener(value) { listener = value; },
       unregisterListener() { listener = null; },
@@ -284,6 +284,30 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
   assert.equal(guest.game.evalGame('trialCoopBridge.snapshot().world.time'), ghost.world.time, 'position traffic does not advance authoritative combat without a complete snapshot');
   assert.ok(actor(moved, 1).x > actor(initial, 1).x);
   assert.equal(actor(moved, 0).x, actor(initial, 0).x);
+  assert.ok(snapshots.some(packet => packet.base > 0 && packet.combat), 'live packets carry an independent combat sample');
+  host.game.evalGame(`{
+    const z = makeZ('walker', G.player.x + 265, G.player.y, { force:true });
+    if (!z) throw new Error('Expected an enemy on the entrance corridor');
+    z.hp = z.maxHp = 10000;
+    window.testCombatEnemy = z.id;
+    fireBullets('sword', WDEF.sword.stats(1), z);
+  }`);
+  const enemyId = host.game.evalGame('window.testCombatEnemy');
+  for (let i = 0; i < 12 && !guest.game.evalGame('coopVisual.combat.projectiles.size'); i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.ok(guest.game.evalGame(`coopVisual.combat.enemies.has(${enemyId})`), 'new enemies render before the world snapshot arrives');
+  assert.equal(guest.game.evalGame('trialCoopBridge.snapshot().world.zombies.length'), ghost.world.zombies.length, 'new combat presentation must not mutate authoritative enemies');
+  const projectilePosition = 'JSON.stringify([...coopVisual.combat.projectiles.values()].map(({x,y}) => [x,y]))';
+  const beforeFlight = guest.game.evalGame(projectilePosition);
+  assert.notEqual(beforeFlight, '[]');
+  guest.game.evalGame('trialCoopBridge.visualStep(1/120,{x:0,y:0})');
+  assert.notEqual(guest.game.evalGame(projectilePosition), beforeFlight, 'projectiles animate between packets');
+  host.game.evalGame(`{ const z = G.zombies.find(enemy => enemy.id === ${enemyId}); if (z) killZombie(z, G.zombies.indexOf(z)); }`);
+  for (let i = 0; i < 12 && guest.game.evalGame(`coopVisual.combat.enemies.has(${enemyId})`); i++) {
+    host.step(); guest.step(); await guest.flush();
+  }
+  assert.equal(guest.game.evalGame(`coopVisual.combat.enemies.has(${enemyId})`), false, 'death presentation does not wait for the world snapshot');
   const peerX = guest.game.evalGame('coopVisual.players[0].x');
   host.key('keydown', 'd');
   for (let i = 0; i < 18; i++) { host.step(); guest.step(); await guest.flush(); }

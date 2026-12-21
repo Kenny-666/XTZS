@@ -3119,9 +3119,10 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapIdenti
 /* SAVE_SYSTEM_END */
 /* TAPTAP_COOP_START */
 const XTZSTapMultiplayer = (() => {
-  const roomType = 'xtzs-duo-v4';
+  const roomType = 'xtzs-duo-v5';
   const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s|[\x00-\x1f\x7f]/.test(value);
-  const fits = text => typeof text === 'string' && text.length <= 2048 && encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length <= 2048;
+  const bytes = text => encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length;
+  const fits = text => typeof text === 'string' && text.length <= 2048 && bytes(text) <= 2048;
   const message = (room, kind, seq, data) => JSON.stringify({ v:1, room, kind, seq, data });
 
   function create({ tap, hasStartupLogin = () => false, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
@@ -3248,7 +3249,9 @@ const XTZSTapMultiplayer = (() => {
       return true;
     }
 
-    return { open, close, canSend, send, fits:(kind, seq, data) => !!room && fits(message(room.id, kind, seq, data)) };
+    return { open, close, canSend, send,
+      remaining:(kind, seq, data) => room ? Math.max(0, 2048 - bytes(message(room.id, kind, seq, data))) : 0,
+      fits:(kind, seq, data) => !!room && fits(message(room.id, kind, seq, data)) };
   }
 
   return { create };
@@ -3261,10 +3264,12 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = 4;
+  const VERSION = 5;
   const LIMIT = 2 * 1024 * 1024;
-  const PART_SIZE = 1300;
-  const MAX_PARTS = 512;
+  const INITIAL_PART_SIZE = 1300;
+  const LIVE_PART_SIZE = 700;
+  const MAX_PARTS = 1024;
+  const partSize = base => base === 0 ? INITIAL_PART_SIZE : LIVE_PART_SIZE;
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const safeKey = key => !['__proto__', 'prototype', 'constructor'].includes(String(key));
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -3302,7 +3307,7 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
   }
 
   function unpack(text) {
-    if (typeof text !== 'string' || text.length > MAX_PARTS * PART_SIZE || text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
+    if (typeof text !== 'string' || text.length > MAX_PARTS * INITIAL_PART_SIZE || text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
     const bytes = [];
     for (let i = 0; i < text.length; i += 4) {
       const n = (alphabet.indexOf(text[i]) << 18) | (alphabet.indexOf(text[i + 1]) << 12) | (Math.max(0, alphabet.indexOf(text[i + 2])) << 6) | Math.max(0, alphabet.indexOf(text[i + 3]));
@@ -3369,12 +3374,13 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
             typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)
               ? Math.round(value * 1000) / 1000 : value));
           const text = pack(baseline === null ? { full:clean } : { changes:diff(baseline, clean) });
-          const total = Math.ceil(text.length / PART_SIZE);
+          const total = Math.ceil(text.length / partSize(acknowledged));
           if (total > MAX_PARTS) throw new Error('试炼状态超过联机容量。');
           pending = { id:++id, state:clean, text, total };
         }
+        const size = partSize(acknowledged);
         return { v:VERSION, id:pending.id, base:acknowledged, part, total:pending.total,
-          text:pending.text.slice(part * PART_SIZE, (part + 1) * PART_SIZE), commandAck };
+          text:pending.text.slice(part * size, (part + 1) * size), commandAck };
       },
       sent() { if (pending) part = (part + 1) % pending.total; },
     };
@@ -3385,7 +3391,7 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
     return {
       get acknowledged() { return acknowledged; },
       receive(raw) {
-        if (!record(raw) || raw.v !== VERSION || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !Number.isSafeInteger(raw.base) || raw.base < 0 || !Number.isInteger(raw.total) || raw.total < 1 || raw.total > MAX_PARTS || !Number.isInteger(raw.part) || raw.part < 0 || raw.part >= raw.total || typeof raw.text !== 'string' || raw.text.length > PART_SIZE) return false;
+        if (!record(raw) || raw.v !== VERSION || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !Number.isSafeInteger(raw.base) || raw.base < 0 || !Number.isInteger(raw.total) || raw.total < 1 || raw.total > MAX_PARTS || !Number.isInteger(raw.part) || raw.part < 0 || raw.part >= raw.total || typeof raw.text !== 'string' || raw.text.length > partSize(raw.base)) return false;
         if (raw.id <= acknowledged) return raw.id === acknowledged;
         if (raw.base !== acknowledged || pending && raw.id < pending.id) return false;
         if (!pending || pending.id !== raw.id) pending = { id:raw.id, total:raw.total, parts:new Map() };
@@ -3405,7 +3411,7 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
 });
 const XTZSTapCoopUi = (() => {
   const neutral = () => ({ x:0, y:0 });
-  const inviteMode = 'xtzs-duo-v4';
+  const inviteMode = 'xtzs-duo-v5';
   const validRoomId = value => typeof value === 'string' && value.length > 0 && value.length <= 128 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const paths = ['sword', 'talisman', 'frost', 'thunder', 'qi'];
 
@@ -3579,7 +3585,8 @@ const XTZSTapCoopUi = (() => {
           const accepted = receiver.receive(data);
           if (packet.seq <= peerSeq) return;
           const moved = matchStarted && game().applyMotion(data.motion);
-          if (!accepted && !moved) return;
+          const combat = matchStarted && game().applyCombat(data.combat);
+          if (!accepted && !moved && !combat) return;
           peerSeq = packet.seq; lastPeer = now();
           const ack = data.commandAck;
           if (Number.isSafeInteger(ack) && ack >= 0 && ack <= commandId) while (commands[0]?.id <= ack) commands.shift();
@@ -3603,10 +3610,20 @@ const XTZSTapCoopUi = (() => {
           game().step(dt, [game().input(), time - lastPeer <= 600 ? remote : neutral()]);
           if (!transport.canSend()) return;
           const data = sender.next(() => ({ init, state:game().snapshot() }), commandAck);
-          const motion = game().motion();
+          const motion = game().motion(data.base === 0);
           const packet = { ...data, motion };
-          // Position samples bypass fragment assembly; trim distant enemies, never players.
-          while (!transport.fits('state', seq + 1, packet) && motion.e.length) motion.e.pop();
+          if (data.base > 0) {
+            // Keep players in the motion sample and give the combat renderer the remaining bytes.
+            motion.e = [];
+            const budget = transport.remaining('state', seq + 1, { ...packet, combat:0 }) + 1;
+            const combat = game().combat(budget);
+            if (combat) {
+              packet.combat = combat;
+              if (!transport.fits('state', seq + 1, packet)) delete packet.combat;
+            }
+          } else {
+            while (!transport.fits('state', seq + 1, packet) && motion.e.length) motion.e.pop();
+          }
           if (send('state', packet)) sender.sent();
           updateStatus(game().status());
         } else if (!room.host) {
@@ -5735,7 +5752,7 @@ function drawIceVeins(){
 }
 /* v0.29 霜波：三层同心外扩 */
 function drawFrostWaves(){
-  const list = G.fxWaves;
+  const list = coopCombatList('fxWaves');
   if(!list || !list.length) return;
   for(let i = 0; i < list.length; i++){
     const w = list[i];
@@ -6395,7 +6412,9 @@ function addParticles(x, y, n, color, spd, size){
 
 /* ---- 命中迸溅：短命光环 + 光刺 ---- */
 function addImpact(x, y, color, size){
-  G.impacts.push({ x:x, y:y, c:color || '#FFFFFF', r:size || 1, t:0, ttl:0.2 });
+  const impact = {x,y,c:color || '#FFFFFF',r:size || 1,t:0,ttl:0.2};
+  G.impacts.push(impact);
+  if(coopCombatHost) coopRecordCombatImpact(impact);
   if(G.impacts.length > 64) G.impacts.splice(0, G.impacts.length - 64);
 }
 /* ---- 弹道拖尾：历史点连成渐细光带 ---- */
@@ -6960,6 +6979,7 @@ function update(dt){
         hurtPlayer(b.dmg, b.source || '敌方弹幕');
         if(b.chill) target.chillT = Math.max(target.chillT, 1.8);
         addParticles(b.x, b.y, 8, b.color, 150, 2.5);
+        if(coopCombatHost) coopRecordCombatImpact({x:b.x,y:b.y,c:b.color,r:1.15,ttl:0.2});
       }
     } finally { restoreCoop(); }
   }
@@ -7891,6 +7911,7 @@ function bossCast(z, cast){
 }
 
 function killBoss(z){
+  coopCombatDeath(z);
   Sfx.elderDown();
   if(z.dead || !G.bosses.includes(z)) return;
   z.dead = true;
@@ -7967,7 +7988,7 @@ function killBoss(z){
 function fireBullets(id, st, target){
   const p = G.player;
   const base = Math.atan2(target.y - p.y, target.x - p.x);
-  if(animatedActors && id === 'sword') heroMotion.cast(p,id,base,G.time);
+  if(id === 'sword') coopHeroCast(p,id,base);
   let count = (st.count || 1) + (id === 'sword' ? G.mods.swordextra : 0) + (id === 'frost' && sB('frost') === 'ice_full' ? 1 : 0);
   const splitUsed = [];
   for(let i = 0; i < count; i++){
@@ -8054,7 +8075,7 @@ function castChain(st){
     if(tg) fireBullets('sword', WDEF.sword.stats(G.player.weapons.sword), tg);
   }
   if(pts.length > 1){
-    if(animatedActors) heroMotion.cast(p,'thunder',Math.atan2(pts[1].y-p.y,pts[1].x-p.x),G.time);
+    coopHeroCast(p,'thunder',Math.atan2(pts[1].y-p.y,pts[1].x-p.x));
     G.bolts.push({ pts: pts, ttl: 0.2 + 0.1 * k, t: 0, k: k, hits: hits.slice(0, 1 + Math.round(2 * k)) });
     G.shake = Math.max(G.shake, 2 + 5 * k);
     /* 紫电回归：恢复紫色电弧，但仍不做全屏闪光（用户明确要求不要满屏闪） */
@@ -8131,7 +8152,7 @@ function updateQiAura(st, dt){
     }
   }
   if(hits > 0){
-    if(animatedActors) heroMotion.cast(p,'qi',0,G.time);
+    coopHeroCast(p,'qi',0);
     if(G.mods.novaheal > 0) healPlayer(G.mods.novaheal * Math.min(hits, 3));
     G.qiSnd = (G.qiSnd || 0) - dt;
     if(G.qiSnd <= 0){ G.qiSnd = 0.11; Sfx.hit(); }
@@ -8218,7 +8239,7 @@ function updateFu(st, dt){
       home:0, turnLeft:0, tgtId:null, curving:0,
       blast:fuBlast(st), burn:st.burn, kind:'talisman'
     });
-    if(animatedActors) heroMotion.cast(p,'talisman',a,G.time);
+    coopHeroCast(p,'talisman',a);
     f.cd = schoolInterval('talisman', cdMax);
     f.flash = 1;
     skillCastMark('talisman', f.cd);
@@ -8555,7 +8576,7 @@ function castFrostVein(st){
               deep:bB('frost') === 'ice_world',
               lv:lv };
   G.iceVeins.push(v);
-  if(animatedActors) heroMotion.cast(p,'frost',ang,G.time);
+  coopHeroCast(p,'frost',ang);
   Sfx.shoot();
   if(fxCount('shard') < 90) FX.shard(p.x, p.y, 3, '#DCF4FF');
   if(fxCount('ring') < 8) FX.ring(p.x, p.y, 26, '#CFE9FF', { ttl:0.22, w:0.9, fill:false });
@@ -9260,6 +9281,8 @@ function damageZombie(z, dmg, kx, ky, col, school){
   const realDmg = subtractEnemyHp(z, dmg, school);
   dpsAdd(school, realDmg);
   z.hitT = 0.12;
+  if(coopCombatHost && !z.boss && G.time - (coopCombatHost.actions.get(z)?.at ?? -1) > 0.12)
+    coopCombatHost.actions.set(z,{kind:'hit',at:G.time,flip:G.player.x < z.x ? -1 : 1});
   markEnemySpriteAction(z, 'hit', (G.player?.x ?? z.x) - z.x);
   /* 伤害飘字：同一只怪 0.16 秒内的伤害合并成一次，避免刷屏 */
   z.dmgAcc = (z.dmgAcc || 0) + realDmg;
@@ -9281,6 +9304,7 @@ function damageZombie(z, dmg, kx, ky, col, school){
 }
 
 function killZombie(z, idx){
+  coopCombatDeath(z);
   /* 道果·万剑朝宗：击杀从尸体爆出一把追踪飞剑（55ms 节流） */
   if(G.player && G.player.br && G.player.br.dao && G.player.br.dao.sword && G.state === 'playing'){
     const nowT = G.time;
@@ -11108,8 +11132,10 @@ function walkerAtlas(image){
 }
 
 function markEnemySpriteAction(enemy, kind, targetDx){
-  if(enemy.boss || !animatedActors || reducedMotion || !enemyArtForSect(G.sect?.name)) return;
-  enemySpriteActions.set(enemy, { kind, at:G.time, flip:targetDx < 0 ? -1 : 1, released:kind !== 'hit' });
+  if(enemy.boss) return;
+  const event = {kind,at:G.time,flip:targetDx < 0 ? -1 : 1,released:kind !== 'hit'};
+  if(coopCombatHost) coopCombatHost.actions.set(enemy,event);
+  if(animatedActors && !reducedMotion && enemyArtForSect(G.sect?.name)) enemySpriteActions.set(enemy,event);
 }
 
 function enemySpriteHeight(enemy, sect){
@@ -11119,11 +11145,12 @@ function enemySpriteHeight(enemy, sect){
 function drawAnimatedEnemy(enemy, art, height){
   if(!art?.[enemy.type]?.move) return false;
   const stopped = enemy.frozen || enemy.idle || enemy.stun > 0;
-  const motion = enemySpriteTracker.sample(enemy, G.time, stopped);
+  const time = coopCombatDrawTime();
+  const motion = enemySpriteTracker.sample(enemy,time,stopped);
   const moving = animatedActors && !reducedMotion && motion.moving;
   const event = enemySpriteActions.get(enemy);
   let action = animatedActors && !reducedMotion && !enemy.frozen
-    ? EnemySprites.actionFrame(event, G.time) : null;
+    ? EnemySprites.actionFrame(event,time) : null;
   let flip = action ? event.flip : moving ? motion.flip : G.player.x < enemy.x ? -1 : 1;
   if(!action && animatedActors && !reducedMotion && !stopped){
     const dx = G.player.x - enemy.x, dy = G.player.y - enemy.y;
@@ -11145,10 +11172,12 @@ function drawAnimatedEnemy(enemy, art, height){
 }
 
 function drawFallenEnemies(){
-  while(fallenEnemies.length && G.time - fallenEnemies[0].at >= EnemySprites.deathLength) fallenEnemies.shift();
+  const combat = coopVisual?.combat, time = coopCombatDrawTime();
+  const fast = combat?.t >= 0;
+  if(!fast) while(fallenEnemies.length && G.time - fallenEnemies[0].at >= EnemySprites.deathLength) fallenEnemies.shift();
   if(reducedMotion) return;
-  for(const enemy of fallenEnemies){
-    const action = EnemySprites.actionFrame(enemy, G.time);
+  for(const enemy of fast ? combat.fallen.values() : fallenEnemies){
+    const action = EnemySprites.actionFrame(enemy,time);
     EnemySprites.draw(ctx, enemy.art, enemy.type, { ...enemy, action });
   }
 }
@@ -11173,7 +11202,7 @@ function drawEnemy(z, s){
   const H = height;
   const W = H * (img.width / img.height);
   const walking = animatedActors && s === SECTS[0] && t === 'walker';
-  const pose = walking ? actorTracker.sample(z,G.time,z.frozen || z.idle || z.stun > 0) : null;
+  const pose = walking ? actorTracker.sample(z,coopCombatDrawTime(),z.frozen || z.idle || z.stun > 0) : null;
   const bob = walking ? 0 : Math.sin(G.time * 9 + z.wob) * 1.2;
   ctx.save();
   if(z.born < 1) ctx.globalAlpha = 0.12 + 0.88 * z.born;
@@ -12123,7 +12152,7 @@ function drawHero(p){
     view = 'side';
     flip = (p.face < 0) ? -1 : 1;   // 侧图朝右
   }
-  const motion = animatedActors ? heroMotion.sample(p,G.time) : null;
+  const motion = animatedActors ? heroMotion.sample(p,coopCombatDrawTime()) : null;
   if(motion){ view=motion.view; flip=motion.flip; }
   const img = HERO[view];
   if(!img) return;
@@ -12212,9 +12241,9 @@ function draw(){
   if(!in3d) drawSwordTrial();
 
   /* 特效地面层：地裂、法阵底座 */
-  if(!lowGraphics) drawFxFloor();
+  if(!lowGraphics && !(coopVisual?.combat.t >= 0)) drawFxFloor();
   /* 冰派：冰河与霜地 */
-  if(!lowGraphics) drawVeinScars();
+  if(!lowGraphics && !(coopVisual?.combat.t >= 0)) drawVeinScars();
 
   /* 罡派常驻法阵 */
   if(trialCoopBridge?.isActive()) coopDrawPlayers(drawQiAura);
@@ -12228,7 +12257,7 @@ function draw(){
   }
 
   /* 雷池 / 冰面 */
-  if(G.zones){
+  if(G.zones && !(coopVisual?.combat.t >= 0)){
     for(let i = 0; i < G.zones.length; i++){
       const zn = G.zones[i];
       const fade = 1 - zn.t / zn.ttl;
@@ -12396,8 +12425,7 @@ function draw(){
   }
 
   /* 预警圈 */
-  for(let i = 0; i < G.warns.length; i++){
-    const w = G.warns[i];
+  for(const w of coopCombatList('warns')){
     const k = Math.min(1, w.t / w.delay);
     ctx.fillStyle = hexA(w.color, 0.10 + k * 0.14);
     drawEncounterArea(w); ctx.fill("evenodd");
@@ -12406,8 +12434,7 @@ function draw(){
     drawEncounterArea(w); ctx.stroke();
     drawWarnIcon(w, k);
   }
-  for(let i = 0; i < G.blasts.length; i++){
-    const b = G.blasts[i];
+  for(const b of coopCombatList('blasts')){
     const k = b.t / 0.45;
     const rr = b.r * (0.84 + k * 0.26);
     const gr = ctx.createRadialGradient(b.x, b.y, rr * 0.05, b.x, b.y, rr);
@@ -12430,8 +12457,7 @@ function draw(){
   }
 
   /* 冲击波 */
-  for(let i = 0; i < G.novae.length; i++){
-    const n = G.novae[i];
+  for(const n of coopCombatList('novae')){
     const pr = n.t / 0.4;
     const R = n.r * (0.55 + pr * 0.6);
     const nc = n.c || '#F0A6FF';
@@ -12580,8 +12606,8 @@ function drawIceOn(z, in3d){
 
   /* 追兵 */
   if(!in3d) drawFallenEnemies();
-  for(let i = 0; i < G.zombies.length; i++){
-    const z = coopDrawEnemy(G.zombies[i]);
+  for(const enemy of coopCombatEnemies()){
+    const z = coopDrawEnemy(enemy);
     if(Math.abs(z.x - viewer.x) > vwW) continue;
     if(z.boss){ drawBoss(z, z.sect || s, in3d); continue; }
     if(!in3d){
@@ -12604,8 +12630,7 @@ function drawIceOn(z, in3d){
   }
 
   /* 敌方法术 */
-  for(let i = 0; i < G.ebull.length; i++){
-    const b = G.ebull[i];
+  for(const b of coopCombatList('ebull')){
     /* 深色垫底 + 白核，浅色地面上也看得清 */
     ctx.fillStyle = 'rgba(12,20,32,0.5)';
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2.6, 0, Math.PI * 2); ctx.fill();
@@ -12618,8 +12643,7 @@ function drawIceOn(z, in3d){
   }
 
   /* 命中迸溅 */
-  for(let i = 0; i < G.impacts.length; i++){
-    const im = G.impacts[i];
+  for(const im of coopCombatList('impacts')){
     const k = im.t / im.ttl, v = 1 - k;
     const rr = (4 + k * 11) * im.r;
     ctx.strokeStyle = hexA(im.c, v * 0.9);
@@ -12637,8 +12661,7 @@ function drawIceOn(z, in3d){
   }
 
   /* 飞剑 / 符 / 冰棱 */
-  for(let i = 0; i < G.bullets.length; i++){
-    const b = G.bullets[i];
+  for(const b of coopCombatList('bullets')){
     if(in3d && b.kind === 'sword'){
       ctx.fillStyle = 'rgba(159,232,255,0.66)';
       ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI * 2); ctx.fill();
@@ -12707,8 +12730,7 @@ function drawIceOn(z, in3d){
   }
 
   /* 雷链：按技能等级分档（细弧 → 分叉粗电 → 雷域天降） */
-  for(let i = 0; i < G.bolts.length; i++){
-    const bo = G.bolts[i];
+  for(const bo of coopCombatList('bolts')){
     const k = bo.k || 0;
     const al = Math.min(1, bo.ttl / (0.2 + 0.1 * k));
     const p2 = new Path2D();
@@ -12797,8 +12819,8 @@ function drawIceOn(z, in3d){
   }
 
   /* 粒子 */
-  for(let i = 0; i < G.particles.length; i++){
-    const pa = G.particles[i];
+  const particles = coopVisual?.combat.t >= 0 ? [] : G.particles;
+  for(const pa of particles){
     ctx.globalAlpha = Math.max(0, pa.life / pa.max);
     ctx.fillStyle = pa.color;
     ctx.beginPath(); ctx.arc(pa.x, pa.y, pa.r, 0, Math.PI * 2); ctx.fill();
@@ -12806,8 +12828,9 @@ function drawIceOn(z, in3d){
   ctx.globalAlpha = 1;
 
   /* 特效前景层：环、火花、斩击、光柱、余烬、碎冰 */
-  if(!lowGraphics) drawFx();
-  drawIceVeins();
+  if(!lowGraphics && !(coopVisual?.combat.t >= 0)) drawFx();
+  if(coopVisual?.combat.t >= 0) coopDrawCombatIce();
+  else drawIceVeins();
   if(!lowGraphics) drawFrostWaves();
 
   const drawPlayer = () => {
@@ -13019,7 +13042,7 @@ function drawBoss(z, s, in3d){
       const W = H * (img.width / img.height);
       ctx.save();
       ctx.translate(z.x, z.y + z.r * 0.78);
-      const elder = animatedActors && s === SECTS[0] ? ActorMotion.elderPose(z.cast,elderReleases.get(z),G.time) : null;
+      const elder = animatedActors && s === SECTS[0] ? ActorMotion.elderPose(z.cast,elderReleases.get(z),coopCombatDrawTime()) : null;
       if(G.player && G.player.x < z.x) ctx.scale(-1, 1);
       if(elder && (elder.windup || elder.recovery)){
         const top = Math.round(img.height * 0.68), upper = H * top / img.height;
@@ -13627,7 +13650,333 @@ function coopControls(value){
 }
 const COOP_MOTION_BUDGET = 650;
 const COOP_MOTION_SNAP = TILE * 2;
-let coopMotionTick = -1, coopVisual = null;
+let coopMotionTick = -1, coopVisual = null, coopCombatHost = null;
+const COOP_COMBAT_BUDGET = 1000;
+const COOP_COMBAT_LEASE = 1.8;
+const COOP_PROJECTILE_LEASE = 0.65;
+const coopEnemyTypes = [...EnemySprites.types,'boss'];
+const coopEnemyActions = [null,'attack','cast','hit'];
+const coopProjectileKinds = ['sword','talisman','frost','enemy'];
+function coopCombatInt(value, lo, hi){
+  return Math.max(lo,Math.min(hi,Math.round(Number.isFinite(value) ? value : 0)));
+}
+function coopCombatColor(color){
+  if(/^#[0-9a-f]{3}$/i.test(color)) color = '#' + [...color.slice(1)].map(c => c + c).join('');
+  return /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1),16) : 0xffffff;
+}
+function coopCombatHex(color){ return '#' + color.toString(16).padStart(6,'0'); }
+function coopCombatId(object){
+  const host = coopCombatHost;
+  if(!host.ids.has(object)) host.ids.set(object,++host.sequence);
+  return host.ids.get(object);
+}
+function coopHeroCast(player, kind, angle){
+  if(animatedActors) heroMotion.cast(player,kind,angle,G.time);
+  if(!coopCombatHost) return;
+  const host = coopCombatHost, at = Math.round(G.time * 1000);
+  const key = coopSlot * SKILL_ORDER.length + SKILL_ORDER.indexOf(kind);
+  host.casts.set(key,[++host.sequence,0,coopSlot,SKILL_ORDER.indexOf(kind),Math.round(angle * 100),at]);
+}
+function coopRecordCombatImpact(impact){
+  const host = coopCombatHost;
+  host.impacts.set(coopCombatId(impact),{impact,at:Math.round(G.time * 1000)});
+  if(host.impacts.size > 32) host.impacts.delete(host.impacts.keys().next().value);
+}
+function coopCombatDeath(enemy){
+  if(!coopCombatHost) return;
+  const flip = enemySpriteActions.get(enemy)?.flip ?? (G.player.x < enemy.x ? -1 : 1);
+  coopCombatHost.deaths.set(enemy.id,[enemy.id,coopEnemyTypes.indexOf(enemy.type),Math.round(enemy.x),
+    Math.round(enemy.y),Math.round(enemy.r),flip,Math.round(G.time * 1000)]);
+  if(coopCombatHost.deaths.size > 128) coopCombatHost.deaths.delete(coopCombatHost.deaths.keys().next().value);
+}
+function coopCombatEnemyRow(z, now){
+  const event = coopCombatHost.actions.get(z);
+  const age = event ? now - Math.round(event.at * 1000) : 999;
+  const kind = age <= 360 ? Math.max(0,coopEnemyActions.indexOf(event?.kind)) * (event?.flip || 1) : 0;
+  const mask = (z.frozen ? 1 : 0) | (z.idle || z.stun > 0 ? 2 : 0) | (z.slow > 0 ? 4 : 0) |
+    (z.burn > 0 ? 8 : 0) | (z.ampT > 0 ? 16 : 0);
+  const bossCast = z.boss ? coopCombatInt((z.cast?.remaining || 0) * 1000,0,2000) : 0;
+  const row = [z.id,coopEnemyTypes.indexOf(z.type),Math.round(z.x),Math.round(z.y),Math.round(z.r),
+    coopCombatInt(z.hp / z.maxHp * 100,0,100),coopCombatInt((z.born ?? 1) * 100,0,100),mask];
+  if(kind || bossCast) row.push(kind,kind ? Math.max(0,age) : 0,bossCast);
+  if(bossCast && z.cast.volley) row.push(...z.cast.volley.map(angle => Math.round(angle * 100)));
+  return row;
+}
+function coopCombatEffectRows(g){
+  const ms = v => coopCombatInt(v * 1000,0,60000);
+  const rows = [...coopCombatHost.casts.values()].filter(row => g - row[5] <= 320);
+  const add = (list, kind, ttl, radius, color, extra) => {
+    for(const o of list){
+      const age = ms(o.t), span = ms(ttl(o));
+      if(age >= span) continue;
+      rows.push([coopCombatId(o),kind,Math.round(o.x),Math.round(o.y),Math.round(radius(o)),
+        coopCombatColor(color(o)),g - age,span,extra ? extra(o) : 0]);
+    }
+  };
+  const captured = new Set();
+  for(const [id,{impact:o,at}] of coopCombatHost.impacts){
+    if(g - at >= 240){coopCombatHost.impacts.delete(id); continue;}
+    captured.add(o);
+    rows.push([id,1,Math.round(o.x),Math.round(o.y),Math.round(o.r * 100),coopCombatColor(o.c),at,Math.max(240,ms(o.ttl)),0]);
+  }
+  add(G.impacts.filter(o => !captured.has(o)),1,o => o.ttl,o => o.r * 100,o => o.c);
+  add(G.blasts,2,() => 0.45,o => o.r,o => o.color);
+  add(G.novae,3,() => 0.4,o => o.r,o => o.c);
+  add(G.fxWaves,4,o => o.ttl,o => o.rMax,() => '#beecff');
+  add(G.warns,6,o => o.delay,o => o.r,o => o.color,o => Math.round(o.inner || 0));
+  for(const b of G.bolts){
+    const pts = b.pts.slice(0,5).flatMap(({x,y}) => [Math.round(x),Math.round(y)]);
+    if(pts.length >= 4) rows.push([coopCombatId(b),5,g + ms(b.ttl),coopCombatInt(b.k * 100,0,100),...pts]);
+  }
+  for(const v of G.iceVeins){
+    const pts = v.main.nodes;
+    const first = pts[0], last = pts.at(-1);
+    const angle = pts.length > 1 ? Math.atan2(last.y - first.y,last.x - first.x) : v.main.ang;
+    rows.push([coopCombatId(v),7,Math.round(first.x),Math.round(first.y),Math.round(v.main.len),
+      Math.round(angle * 100),g - ms(v.t),ms(0.7),Math.round(v.wid)]);
+  }
+  return rows;
+}
+function coopBuildCombat(budget){
+  const host = coopCombatHost, data = {t:coopMotionTime(),g:Math.round(G.time * 1000),f:coopMotionFlags(),e:[],x:[],p:[],c:[]};
+  const {g} = data, enemies = G.zombies.filter(z => !z.dead), present = new Set(enemies.map(z => z.id));
+  const remove = (id,row = id) => host.removals.set(id,{row,left:6});
+  for(const id of host.enemies) if(!present.has(id)) remove(id,host.deaths.get(id));
+  for(const [id, row] of host.deaths) if(!host.removals.has(id)) remove(id,row);
+  host.deaths.clear(); host.enemies = present;
+  const projectiles = [...G.bullets,...G.ebull].filter(b => b.life > 0);
+  const projectileIds = new Set(projectiles.map(coopCombatId));
+  for(const id of host.projectiles) if(!projectileIds.has(id)){
+    remove(-id); host.projectiles.delete(id);
+  }
+  while(host.removals.size > 128) host.removals.delete(host.removals.keys().next().value);
+  const distance = o => Math.min(...coopPlayers.map(({player:p}) => dist2(o.x,o.y,p.x,p.y)));
+  const hostile = new Set(G.ebull);
+  const lists = {
+    x:[...host.removals.values()].reverse().map(({row}) => Array.isArray(row) && g - row[6] >= 480 ? row[0] : row),
+    e:enemies.sort((a,b) => Number(!!b.boss) - Number(!!a.boss) || distance(a) - distance(b)).map(z => coopCombatEnemyRow(z,g)),
+    p:projectiles.sort((a,b) => Number(hostile.has(b)) - Number(hostile.has(a)) || distance(a) - distance(b)).map(b => [coopCombatId(b),hostile.has(b) ? 3 : Math.max(0,coopProjectileKinds.indexOf(b.kind)),
+      Math.round(b.x),Math.round(b.y),Math.round(b.vx),Math.round(b.vy),coopCombatInt(b.r * 10,1,500),
+      coopCombatColor(b.color),coopCombatInt(b.life * 1000,1,10000)]),
+    c:coopCombatEffectRows(g)
+  };
+  let size = JSON.stringify(data).length;
+  if(size > budget) return null;
+  const caps = {x:48,e:48,p:32,c:32};
+  const used = {x:new Set(),e:new Set(),p:new Set(),c:new Set()};
+  const push = (key, i, limit) => {
+    if(used[key].has(i) || data[key].length >= caps[key]) return false;
+    const row = lists[key][i], bytes = JSON.stringify(row).length + (data[key].length ? 1 : 0);
+    if(size + bytes > limit) return false;
+    data[key].push(row); size += bytes; used[key].add(i);
+    if(key === 'p') host.projectiles.add(row[0]);
+    if(key === 'x'){
+      const id = Array.isArray(row) ? row[0] : row;
+      if(--host.removals.get(id).left === 0) host.removals.delete(id);
+    }
+    return true;
+  };
+  // Prioritize recent removals, casts and bosses, then rotate through each capped list.
+  for(let i = 0; i < Math.min(2,lists.x.length); i++) push('x',i,Math.min(budget,size + 60));
+  for(let i = 0; i < lists.c.length && lists.c[i][1] === 0 && i < 4; i++) push('c',i,Math.min(budget,size + 45));
+  if(lists.e[0]?.[1] === 4) push('e',0,budget);
+  if(lists.p[0]?.[1] === 3) push('p',0,budget);
+  const add = (key, limit) => {
+    const list = lists[key], count = list.length;
+    if(!count) return;
+    const start = host.cursor[key] % count;
+    for(let offset = 0; offset < count; offset++){
+      const i = (start + offset) % count;
+      if(used[key].has(i)) continue;
+      if(!push(key,i,limit)) break;
+      host.cursor[key] = i + 1;
+    }
+  };
+  const remaining = budget - size;
+  for(const [key,fraction] of [['x',0.07],['p',0.27],['c',0.20]]) add(key,size + Math.floor(remaining * fraction));
+  for(const key of ['e','p','c','x']) add(key,budget);
+  return data;
+}
+function coopCombatValid(data){
+  const int = (n,lo,hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
+  const id = n => int(n,1,Number.MAX_SAFE_INTEGER);
+  const pos = (x,y) => int(x,-1024,W + 1024) && int(y,-1024,H + 1024);
+  const color = n => int(n,0,0xffffff);
+  const rows = (value,max,check) => Array.isArray(value) && value.length <= max && value.every(check);
+  const row = (r,n) => Array.isArray(r) && r.length === n;
+  return id(data?.t) && int(data.g,0,Number.MAX_SAFE_INTEGER) && int(data.f,0,3) &&
+    rows(data.e,48,r => Array.isArray(r) && id(r[0]) && int(r[1],0,4) && pos(r[2],r[3]) &&
+      int(r[4],1,300) && int(r[5],0,100) && int(r[6],0,100) && int(r[7],0,31) &&
+      (r.length === 8 || (r.length >= 11 && r.length <= (r[1] === 4 ? 22 : 11) &&
+        int(r[8],-3,3) && int(r[9],0,360) && int(r[10],0,2000) && r.slice(11).every(n => int(n,-600,600))))) &&
+    rows(data.x,48,r => (Number.isSafeInteger(r) && r !== 0) || (row(r,7) && id(r[0]) && int(r[1],0,4) &&
+      pos(r[2],r[3]) && int(r[4],1,300) && (r[5] === -1 || r[5] === 1) && int(r[6],0,data.g))) &&
+    rows(data.p,32,r => row(r,9) && id(r[0]) && int(r[1],0,3) && pos(r[2],r[3]) &&
+      int(r[4],-3600,3600) && int(r[5],-3600,3600) && int(r[6],1,500) && color(r[7]) && int(r[8],1,10000)) &&
+    rows(data.c,32,r => {
+      if(!Array.isArray(r) || !id(r[0]) || !int(r[1],0,7)) return false;
+      if(r[1] === 0) return row(r,6) && int(r[2],0,1) && int(r[3],0,4) && int(r[4],-1000,1000) && int(r[5],0,data.g);
+      if(r[1] === 5){
+        if(r.length < 8 || r.length > 14 || r.length % 2 || !int(r[2],data.g,data.g + 60000) || !int(r[3],0,100)) return false;
+        for(let i = 4; i < r.length; i += 2) if(!pos(r[i],r[i + 1])) return false;
+        return true;
+      }
+      return row(r,9) && pos(r[2],r[3]) && int(r[4],0,3000) &&
+        (r[1] === 7 ? int(r[5],-1000,1000) : color(r[5])) && int(r[6],-1000,data.g) &&
+        int(r[7],1,60000) && int(r[8],0,3000);
+    });
+}
+function coopCombatGuest(){
+  return {t:-1,time:0,hostTime:-1,flags:0,enemies:new Map(),projectiles:new Map(),effects:new Map(),
+    fallen:new Map(),casts:new Map()};
+}
+function coopCombatDrawTime(){
+  const combat = coopVisual?.combat;
+  return combat?.t >= 0 ? combat.time : G.time;
+}
+function coopCombatEnemyDisplay(track, enemy){
+  const display = Object.assign(track.display,enemy,{x:track.x,y:track.y});
+  const action = enemySpriteActions.get(enemy);
+  if(action) enemySpriteActions.set(display,action); else enemySpriteActions.delete(display);
+  const release = elderReleases.get(enemy);
+  if(release !== undefined) elderReleases.set(display,release); else elderReleases.delete(display);
+  return display;
+}
+function coopCombatEnemies(){
+  const combat = coopVisual?.combat;
+  return combat?.t >= 0 ? [...combat.enemies.values()] : G.zombies;
+}
+function coopCombatList(key){
+  const combat = coopVisual?.combat;
+  if(!(combat?.t >= 0)) return G[key];
+  if(key === 'bullets' || key === 'ebull') return [...combat.projectiles.values()].filter(p => p.hostile === (key === 'ebull'));
+  return [...combat.effects.values()].filter(f => f.key === key);
+}
+function coopDrawCombatIce(){
+  ctx.save();
+  ctx.lineCap = 'round';
+  for(const v of coopCombatList('iceVeins')){
+    const length = Math.min(v.r,v.t * 1400);
+    const fade = Math.min(1,(v.ttl - v.t) * 4);
+    ctx.strokeStyle = hexA(v.c,fade * 0.45); ctx.lineWidth = v.wid;
+    ctx.beginPath(); ctx.moveTo(v.x,v.y);
+    ctx.lineTo(v.x + Math.cos(v.angle) * length,v.y + Math.sin(v.angle) * length); ctx.stroke();
+    ctx.strokeStyle = hexA('#effcff',fade * 0.85); ctx.lineWidth = Math.max(1,v.wid * 0.18); ctx.stroke();
+  }
+  ctx.restore();
+}
+function coopDecodeCombatEffect(row){
+  const [id,k,x,y,r,c,at,ttl,extra] = row;
+  if(k === 5){
+    const pts = [];
+    for(let i = 4; i < row.length; i += 2) pts.push({x:row[i],y:row[i + 1]});
+    return {key:'bolts',end:x / 1000,k:y / 100,pts};
+  }
+  const key = ['', 'impacts','blasts','novae','fxWaves','','warns','iceVeins'][k];
+  const color = k === 7 ? '#beecff' : coopCombatHex(c);
+  return {key,x,y,r:k === 1 ? r / 100 : k === 4 ? 0 : r,rMax:r,c:color,color,inner:extra,
+    at:at / 1000,ttl:ttl / 1000,delay:ttl / 1000,end:(at + ttl) / 1000,angle:c / 100,wid:extra,t:0};
+}
+function coopAcceptCombat({t,g,f,e,x,p,c}){
+  const combat = coopVisual.combat;
+  if(t <= Math.max(combat.t,coopVisual.snapshotTick) || g < combat.hostTime || (combat.flags & 2 && !(f & 2))) return false;
+  if(combat.t < 0){
+    for(const z of G.zombies) if(!z.dead) combat.enemies.set(z.id,{...z,lease:g / 1000 + COOP_COMBAT_LEASE});
+  }
+  const now = g / 1000;
+  const duration = combat.hostTime < 0 ? 0.12 : Math.max(0.08,Math.min(0.32,(g - combat.hostTime) / 1000));
+  combat.t = t; combat.hostTime = g; combat.flags = f;
+  combat.time = Math.max(now,combat.time);
+  for(const item of x){
+    const id = Array.isArray(item) ? item[0] : item;
+    if(id < 0){combat.projectiles.delete(-id); continue;}
+    combat.enemies.delete(id); coopVisual.enemies.delete(id);
+    if(!Array.isArray(item)) continue;
+    const [,type,x,y,r,flip,at] = item;
+    if(type === 4 || combat.time - at / 1000 >= EnemySprites.deathLength || combat.fallen.has(id)) continue;
+    const sect = G.sect || SECTS[0], z = {r,type:coopEnemyTypes[type]};
+    combat.fallen.set(id,{ type:z.type, x,y:y + r * 0.8, height:enemySpriteHeight(z,sect),
+      art:enemyArtForSect(sect.name), flip, at:at / 1000, kind:'death' });
+  }
+  for(const [id,type,x,y,r,hp,born,mask,action = 0,age = 0,cast = 0,...volley] of e){
+    const z = combat.enemies.get(id) || {id};
+    const sect = G.sect || SECTS[0];
+    Object.assign(z,{x,y,r,hp,maxHp:100,born:born / 100,type:coopEnemyTypes[type],boss:type === 4,
+      color:type === 2 ? sect.dark : type === 1 || type === 3 ? sect.accent : sect.color,
+      dark:sect.dark,wob:id % 13,frozen:!!(mask & 1),idle:!!(mask & 2),
+      slow:mask & 4,burn:mask & 8,ampT:mask & 16,stun:0,cold:0,hitT:0,
+      cast:cast ? {remaining:cast / 1000,volley:volley.length ? volley.map(angle => angle / 100) : null} : null,
+      castEnd:now + cast / 1000,lease:now + COOP_COMBAT_LEASE});
+    if(action) enemySpriteActions.set(z,{kind:coopEnemyActions[Math.abs(action)],at:(g - age) / 1000,
+      flip:Math.sign(action),released:Math.abs(action) !== 3});
+    else enemySpriteActions.delete(z);
+    combat.enemies.set(id,z);
+    coopVisualEnemy(id,x,y,t,duration,!!f);
+  }
+  for(const [id,k,x,y,vx,vy,r,color,life] of p){
+    const b = combat.projectiles.get(id) || {id,x,y,tr:[]};
+    const correctionX = x - b.x, correctionY = y - b.y;
+    if(Math.hypot(correctionX,correctionY) > COOP_MOTION_SNAP || f){
+      b.x = x; b.y = y; b.tr.length = 0; b.fixX = b.fixY = 0;
+    }else{ b.fixX = correctionX; b.fixY = correctionY; }
+    Object.assign(b,{kind:coopProjectileKinds[k],hostile:k === 3,vx,vy,r:r / 10,color:coopCombatHex(color),
+      life:life / 1000,age:0});
+    combat.projectiles.set(id,b);
+  }
+  for(const row of c){
+    if(row[1] === 0){
+      const [id,,slot,skill,angle,at] = row;
+      if(combat.casts.has(id)) continue;
+      combat.casts.set(id,at / 1000);
+      heroMotion.cast(coopVisual.players[slot],SKILL_ORDER[skill],angle / 100,at / 1000);
+    }else{
+      const effect = coopDecodeCombatEffect(row);
+      const previous = combat.effects.get(row[0]);
+      if(previous && effect.at !== undefined) effect.at = previous.at;
+      if(effect.end > combat.time) combat.effects.set(row[0],effect);
+    }
+  }
+  if(f & 2) {combat.projectiles.clear(); combat.effects.clear();}
+  coopStepCombat(0);
+  return true;
+}
+function coopVisualFlags(){
+  const {combat,t,flags} = coopVisual;
+  return (combat.flags | flags) & 2 ? 3 : combat.t > t ? combat.flags : flags;
+}
+function coopStepCombat(dt){
+  const combat = coopVisual.combat;
+  if(combat.t < 0) return;
+  const flags = coopVisualFlags();
+  if(flags & 2) {combat.projectiles.clear(); combat.effects.clear();}
+  if(!flags) combat.time = Math.max(combat.time,Math.min(combat.time + dt,combat.hostTime / 1000 + 0.4));
+  const now = combat.time;
+  for(const [id,z] of combat.enemies){
+    if(z.lease <= now){ combat.enemies.delete(id); coopVisual.enemies.delete(id); continue; }
+    if(z.cast && z.castEnd !== undefined) z.cast.remaining = Math.max(0,z.castEnd - now);
+    if(z.cast?.remaining === 0) z.cast = null;
+  }
+  for(const [id,b] of combat.projectiles){
+    const step = flags ? 0 : dt;
+    b.age += step; b.life -= step;
+    if(b.life <= 0 || b.age >= COOP_PROJECTILE_LEASE){ combat.projectiles.delete(id); continue; }
+    if(step <= 0 || b.age > 0.26) continue;
+    const a = Math.min(1,step * 18);
+    b.x += b.vx * step + b.fixX * a; b.y += b.vy * step + b.fixY * a;
+    b.fixX *= 1 - a; b.fixY *= 1 - a;
+    if(!b.hostile && (!b.tr.length || Math.hypot(b.x - b.tr[0].x,b.y - b.tr[0].y) > 7)){
+      b.tr.unshift({x:b.x,y:b.y}); if(b.tr.length > 8) b.tr.pop();
+    }
+  }
+  for(const [id,f] of combat.effects){
+    if(f.end <= now){ combat.effects.delete(id); continue; }
+    if(f.key === 'bolts'){ f.ttl = f.end - now; continue; }
+    f.t = Math.max(0,now - f.at);
+    if(f.key === 'fxWaves') f.r = f.rMax * Math.min(1,f.t / f.ttl);
+  }
+  for(const [id,z] of combat.fallen) if(now - z.at >= EnemySprites.deathLength) combat.fallen.delete(id);
+  for(const [id,at] of combat.casts) if(now - at > 0.5) combat.casts.delete(id);
+}
 function coopMotionTime(){
   return coopMotionTick = Math.max(coopMotionTick + 1, Math.floor(performance.now()));
 }
@@ -13676,14 +14025,7 @@ function coopDrawPlayers(drawActor){
 function coopDrawEnemy(enemy){
   const track = coopVisual?.enemies.get(enemy.id);
   if(!track) return enemy;
-  const display = Object.assign(track.display, enemy, { x:track.x, y:track.y });
-  const action = enemySpriteActions.get(enemy);
-  if(action) enemySpriteActions.set(display,action); else enemySpriteActions.delete(display);
-  if(enemy.boss){
-    const release = elderReleases.get(enemy);
-    if(release !== undefined) elderReleases.set(display,release); else elderReleases.delete(display);
-  }
-  return display;
+  return coopCombatEnemyDisplay(track,enemy);
 }
 function coopMotionTarget(actor, x, y, t, duration, snap){
   actor.t = t;
@@ -13734,7 +14076,8 @@ function coopAcceptMotion({t,p,e,f = 0,d}, fromSnapshot = false){
   for(const [id,x,y] of e) coopVisualEnemy(id,x,y,t,duration,frozen);
   // The enemy list is capped, so absence is not a removal. Snapshots own life cycles.
   if(!fromSnapshot){
-    const known = new Set(G.zombies.map(enemy => enemy.id));
+    const combat = visual.combat;
+    const known = combat.t >= 0 ? combat.enemies : new Set(G.zombies.map(enemy => enemy.id));
     for(const [id,actor] of visual.enemies) if(!known.has(id) && t - actor.t > 1000) visual.enemies.delete(id);
   }
   return true;
@@ -13774,7 +14117,9 @@ trialCoopBridge = {
     });
     coopSlot = coopSelf; coopLoad(coopSelf); coopInputs = [{x:0,y:0},{x:0,y:0}];
     coopMotionTick = -1;
-    coopVisual = coopHost ? null : { t:-1, snapshotTick:-1, flags:0, down:0, age:0, hasSample:false, predicted:false,
+    coopCombatHost = coopHost ? {sequence:0,ids:new WeakMap(),actions:new WeakMap(),casts:new Map(),deaths:new Map(),impacts:new Map(),
+      removals:new Map(),enemies:new Set(),projectiles:new Set(),cursor:{x:0,e:0,p:0,c:0}} : null;
+    coopVisual = coopHost ? null : { combat:coopCombatGuest(), t:-1, snapshotTick:-1, flags:0, down:0, age:0, hasSample:false, predicted:false,
       players:coopPlayers.map(actor => coopVisualActor(actor.player)), enemies:new Map(), cam:{...G.cam} };
     coopOwnEntities(); simulationClock.reset(); last = null;
     coopSyncUI(); return true;
@@ -13783,7 +14128,7 @@ trialCoopBridge = {
     if(!coopActive) return;
     coopCapture(coopSlot); coopLoad(coopSelf);
     coopActive = false; coopHost = false; coopPlayers = []; coopInputs = []; coopPaused = false; coopSender = null;
-    coopVisual = null;
+    coopVisual = null; coopCombatHost = null;
     runMode = coopPreviousMode; simulationClock.reset(); last = null;
     pendingCards = []; levelSource = null; batchUpgrades = false; parkedOffer = null;
     resetInput(); hideAllOverlays(); G.state = 'menu'; Bgm.stop();
@@ -13804,6 +14149,7 @@ trialCoopBridge = {
   snapshot(){
     if(!coopActive) return null;
     coopCapture(coopSlot);
+    if(coopCombatHost) for(const z of G.zombies) if(!z.dead) coopCombatHost.enemies.add(z.id);
     const state = {...G}; delete state.player; delete state.mods; delete state.cam;
     // Cosmetic particles are sampled for bandwidth; all damaging entities remain complete.
     state.particles = G.particles.slice(-96);
@@ -13821,6 +14167,8 @@ trialCoopBridge = {
       !Array.isArray(data.map?.grid) || data.map.grid.length !== COLS * ROWS) return false;
     let incoming;
     try { incoming = coopPlain(data); } catch { return false; }
+    const stamped = Number.isSafeInteger(incoming.mt) && incoming.mt >= 0;
+    if(coopVisual.snapshotTick >= 0 && (!stamped || incoming.mt <= coopVisual.snapshotTick)) return false;
     Object.assign(G,incoming.world);
     coopPlayers = incoming.players.map(actor => ({...actor, cards:actor.offer?.cards || [],
       offerId:actor.offer?.offerId || 0, source:actor.offer?.source || null, batch:false, parked:null,
@@ -13841,14 +14189,24 @@ trialCoopBridge = {
     const p = G.player;
     G.cam.x = clampCam(p.x - vw / scale * CAM_FRAC,W - vw / scale,0);
     G.cam.y = clampCam(p.y - vh / (2 * scale),H - vh / scale,0);
-    const stamped = Number.isSafeInteger(incoming.mt) && incoming.mt >= 0;
     const previous = coopVisual.t;
     const t = stamped ? incoming.mt : previous < 0 ? 0 : -1;
     const flags = coopMotionFlags();
     coopVisual.snapshotTick = stamped ? incoming.mt : -1;
     const accepted = t > previous && coopAcceptMotion({ t, p:coopPlayers.map(({player:p}) => [p.x,p.y,p.face]),
       e:[], f:flags, d:coopMotionDown() }, true);
-    if(t >= 0){
+    const combat = coopVisual.combat;
+    if(t >= 0 && t > combat.t){
+      if(combat.t >= 0){
+        for(const id of combat.enemies.keys()) if(!enemies.has(id)) combat.enemies.delete(id);
+        for(const z of G.zombies){
+          if(z.dead) {combat.enemies.delete(z.id); continue;}
+          const current = combat.enemies.get(z.id);
+          if(current) current.lease = combat.time + COOP_COMBAT_LEASE;
+          else combat.enemies.set(z.id,{...z,lease:combat.time + COOP_COMBAT_LEASE});
+        }
+        if(flags & 2){combat.projectiles.clear(); combat.effects.clear();}
+      }
       for(const [id,track] of coopVisual.enemies) if(track.t <= t && !enemies.has(id)) coopVisual.enemies.delete(id);
       for(const enemy of G.zombies) coopVisualEnemy(enemy.id, enemy.x, enemy.y, t, 0.15, !!flags && accepted);
     }
@@ -13859,11 +14217,12 @@ trialCoopBridge = {
     }
     coopSyncUI(); draw(); return true;
   },
-  motion(){
+  motion(includeEnemies = true){
     if(!coopActive || !coopHost) return null;
     const data = { t:coopMotionTime(), p:coopPlayers.map(actor => coopMotionPlayer(actor.player)), e:[], d:coopMotionDown() };
     const flags = coopMotionFlags();
     if(flags) data.f = flags;
+    if(!includeEnemies) return data;
     const distance = enemy => Math.min(...coopPlayers.map(({player:p}) => dist2(enemy.x,enemy.y,p.x,p.y)));
     const enemies = G.zombies.filter(enemy => !enemy.dead).map(enemy => ({enemy, d:distance(enemy)})).sort((a,b) => a.d - b.d);
     let length = JSON.stringify(data).length;
@@ -13875,6 +14234,13 @@ trialCoopBridge = {
     }
     return data;
   },
+  combat(budget = COOP_COMBAT_BUDGET){
+    if(!coopCombatHost || !Number.isFinite(budget) || budget < 64) return null;
+    return coopBuildCombat(Math.min(COOP_COMBAT_BUDGET,Math.floor(budget)));
+  },
+  applyCombat(data){
+    return !!coopVisual && coopCombatValid(data) && coopAcceptCombat(data);
+  },
   applyMotion(data){
     return !!coopVisual && coopMotionValid(data) && coopAcceptMotion(data);
   },
@@ -13883,7 +14249,8 @@ trialCoopBridge = {
     const visual = coopVisual;
     visual.age += dt;
     dt = Math.min(dt, 0.05);
-    if(visual.flags) return;
+    coopStepCombat(dt);
+    if(coopVisualFlags()) return;
     const self = visual.players[coopSelf], remote = visual.players[1 - coopSelf];
     const ox = remote.x, oy = remote.y;
     coopStepTrack(remote,dt);

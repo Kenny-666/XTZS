@@ -61,6 +61,20 @@ test('fragments tolerate loss, repeats and reordering, and apply only complete s
   assert.equal(receiver.receive(delta), true);
   assert.deepEqual(applied.at(-1), moved);
   assert.equal(receiver.receive({ ...delta, id:delta.id + 1, base:0 }), false);
+
+  sender.acknowledge(receiver.acknowledged);
+  moved.state.zombies = Array.from({ length:120 }, (_, id) => ({ id, x:id * 17, y:id * 31, hp:137 - id }));
+  let battle = sender.next(moved);
+  assert.ok(battle.total > 1);
+  const total = battle.total;
+  assert.equal(receiver.receive({ ...battle, text:'a'.repeat(701) }), false, 'live fragments reserve room for combat');
+  for (let i = 0; i < total; i++) {
+    battle = sender.next(moved);
+    assert.ok(battle.text.length <= 700);
+    assert.equal(receiver.receive(battle), true);
+    sender.sent();
+  }
+  assert.deepEqual(applied.at(-1), moved);
 });
 
 test('pending snapshots cannot change before acknowledgement; receiver rejects invalid complete states', () => {

@@ -4,10 +4,12 @@
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = 4;
+  const VERSION = 5;
   const LIMIT = 2 * 1024 * 1024;
-  const PART_SIZE = 1300;
-  const MAX_PARTS = 512;
+  const INITIAL_PART_SIZE = 1300;
+  const LIVE_PART_SIZE = 700;
+  const MAX_PARTS = 1024;
+  const partSize = base => base === 0 ? INITIAL_PART_SIZE : LIVE_PART_SIZE;
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const safeKey = key => !['__proto__', 'prototype', 'constructor'].includes(String(key));
   const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -45,7 +47,7 @@
   }
 
   function unpack(text) {
-    if (typeof text !== 'string' || text.length > MAX_PARTS * PART_SIZE || text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
+    if (typeof text !== 'string' || text.length > MAX_PARTS * INITIAL_PART_SIZE || text.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) return null;
     const bytes = [];
     for (let i = 0; i < text.length; i += 4) {
       const n = (alphabet.indexOf(text[i]) << 18) | (alphabet.indexOf(text[i + 1]) << 12) | (Math.max(0, alphabet.indexOf(text[i + 2])) << 6) | Math.max(0, alphabet.indexOf(text[i + 3]));
@@ -112,12 +114,13 @@
             typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)
               ? Math.round(value * 1000) / 1000 : value));
           const text = pack(baseline === null ? { full:clean } : { changes:diff(baseline, clean) });
-          const total = Math.ceil(text.length / PART_SIZE);
+          const total = Math.ceil(text.length / partSize(acknowledged));
           if (total > MAX_PARTS) throw new Error('试炼状态超过联机容量。');
           pending = { id:++id, state:clean, text, total };
         }
+        const size = partSize(acknowledged);
         return { v:VERSION, id:pending.id, base:acknowledged, part, total:pending.total,
-          text:pending.text.slice(part * PART_SIZE, (part + 1) * PART_SIZE), commandAck };
+          text:pending.text.slice(part * size, (part + 1) * size), commandAck };
       },
       sent() { if (pending) part = (part + 1) % pending.total; },
     };
@@ -128,7 +131,7 @@
     return {
       get acknowledged() { return acknowledged; },
       receive(raw) {
-        if (!record(raw) || raw.v !== VERSION || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !Number.isSafeInteger(raw.base) || raw.base < 0 || !Number.isInteger(raw.total) || raw.total < 1 || raw.total > MAX_PARTS || !Number.isInteger(raw.part) || raw.part < 0 || raw.part >= raw.total || typeof raw.text !== 'string' || raw.text.length > PART_SIZE) return false;
+        if (!record(raw) || raw.v !== VERSION || !Number.isSafeInteger(raw.id) || raw.id <= 0 || !Number.isSafeInteger(raw.base) || raw.base < 0 || !Number.isInteger(raw.total) || raw.total < 1 || raw.total > MAX_PARTS || !Number.isInteger(raw.part) || raw.part < 0 || raw.part >= raw.total || typeof raw.text !== 'string' || raw.text.length > partSize(raw.base)) return false;
         if (raw.id <= acknowledged) return raw.id === acknowledged;
         if (raw.base !== acknowledged || pending && raw.id < pending.id) return false;
         if (!pending || pending.id !== raw.id) pending = { id:raw.id, total:raw.total, parts:new Map() };

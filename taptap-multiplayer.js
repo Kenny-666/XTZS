@@ -1,7 +1,8 @@
 const XTZSTapMultiplayer = (() => {
-  const roomType = 'xtzs-duo-v4';
+  const roomType = 'xtzs-duo-v5';
   const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s|[\x00-\x1f\x7f]/.test(value);
-  const fits = text => typeof text === 'string' && text.length <= 2048 && encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length <= 2048;
+  const bytes = text => encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length;
+  const fits = text => typeof text === 'string' && text.length <= 2048 && bytes(text) <= 2048;
   const message = (room, kind, seq, data) => JSON.stringify({ v:1, room, kind, seq, data });
 
   function create({ tap, hasStartupLogin = () => false, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
@@ -128,7 +129,9 @@ const XTZSTapMultiplayer = (() => {
       return true;
     }
 
-    return { open, close, canSend, send, fits:(kind, seq, data) => !!room && fits(message(room.id, kind, seq, data)) };
+    return { open, close, canSend, send,
+      remaining:(kind, seq, data) => room ? Math.max(0, 2048 - bytes(message(room.id, kind, seq, data))) : 0,
+      fits:(kind, seq, data) => !!room && fits(message(room.id, kind, seq, data)) };
   }
 
   return { create };

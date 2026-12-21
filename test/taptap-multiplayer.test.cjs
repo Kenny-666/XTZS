@@ -8,7 +8,7 @@ const path = require('node:path');
 function harness(playerId = 'host') {
   const calls = [];
   let events, time = 0;
-  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v4', players:[{ id:'host' }] };
+  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v5', players:[{ id:'host' }] };
   const battle = {
     registerListener(listener) { calls.push('register'); events = listener; },
     unregisterListener(listener) { assert.equal(listener, events); calls.push('unregister'); },
@@ -45,7 +45,11 @@ test('registers before connecting, tracks player entering, filters messages and 
   assert.deepEqual(h.messages, [msg,msg]);
   assert.equal(h.client.canSend(), true);
   assert.equal(h.client.fits('state', 1, '坏'.repeat(800)), false);
-  assert.equal(h.client.fits('state', 1, { text:'a'.repeat(1300), motion:{ t:10, p:[[200,100,1],[240,100,-1]], e:[] } }), true);
+  const packet = { text:'a'.repeat(700), motion:{ t:10, p:[[200,100,1],[240,100,-1]], e:[] }, combat:'' };
+  const remaining = h.client.remaining('state', 1, packet);
+  packet.combat = '战'.repeat(Math.floor(remaining / 3)) + 'x'.repeat(remaining % 3);
+  assert.equal(h.client.fits('state', 1, packet), true);
+  assert.equal(h.client.fits('state', 1, { ...packet, combat:packet.combat + 'x' }), false);
   assert.equal(h.client.send('state', 1, {}), true);
   assert.equal(h.client.canSend(), false);
   assert.equal(h.client.send('state', 2, {}), false);
