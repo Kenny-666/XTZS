@@ -3,7 +3,7 @@ const XTZSTapMultiplayer = (() => {
   const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s/.test(value);
   const fits = text => typeof text === 'string' && text.length <= 2048 && encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length <= 2048;
 
-  function create({ tap, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
+  function create({ tap, hasStartupLogin = () => false, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
     let battle, listener, operation, closing, room, playerId, nextSend = 0, pendingSend, entered;
     let generation = 0;
 
@@ -45,9 +45,11 @@ const XTZSTapMultiplayer = (() => {
       const token = ++generation;
       const current = () => { if (token !== generation) throw new Error('联机已取消。'); };
       const flight = (async () => {
-        const login = await call(tap, 'login');
-        current();
-        if (typeof login?.code !== 'string' || !login.code) throw new Error('TapTap 未返回登录凭据。');
+        if (!hasStartupLogin()) {
+          const login = await call(tap, 'login');
+          current();
+          if (typeof login?.code !== 'string' || !login.code) throw new Error('TapTap 未返回登录凭据。');
+        }
         const target = tap.getOnlineBattleManager?.();
         if (!target) throw new Error('当前 TapTap 客户端不支持多人联机。');
         battle = target;

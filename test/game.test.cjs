@@ -165,10 +165,9 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true, {
 
 test('two embedded H5 clients relay guest controls, share an outcome and leave without writing saves', async () => {
   const rooms = new Map(), snapshots = [], inputs = [];
-  const embedded = compileHtml(makeEmbeddedHtml(html, undefined, { coop:true }));
-  const sentInvites = [];
+  const embedded = compileHtml(makeEmbeddedHtml(html, undefined, { coop:true, startupLogin:true }));
   const makeClient = id => {
-    let listener, onShow, time = 1, writes = 0;
+    let listener, onShow, completeStartup, time = 1, writes = 0, logins = 0;
     const frames = new Map(), events = new Map();
     let nextFrame = 0;
     const joinRoom = () => ({ id:'r', type:'xtzs-duo-v1', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
@@ -197,13 +196,11 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
       },
     };
     const game = loadGame(42, '', { getItem:() => null, setItem:() => writes++ }, false, { ...embedded, realTimers:true, globals:{
-      tap:{ login({ success }) { success({ code:'fixture' }); }, getOnlineBattleManager:() => battle,
+      tap:{ login({ success }) { logins++; success({ code:'fixture' }); }, getOnlineBattleManager:() => battle,
         onShow:callback => { onShow = callback; },
-        getLaunchOptionsSync:() => id === 'guest' ? { query:{ roomId:'cold-room' } } : {},
-        getRelationManager: id === 'host' ? () => ({ inviteTeam({ roomId, extra, success }) {
-          sentInvites.push({ roomId, extra }); success();
-        } }) : undefined },
+        getLaunchOptionsSync:() => id === 'guest' ? { query:{ roomId:'cold-room' } } : {} },
       performance:{ now:() => time },
+      setTimeout:(fn, delay) => delay === 650 ? (completeStartup = fn, undefined) : setTimeout(fn, delay),
       addEventListener:(type, callback) => events.set(type, callback),
       requestAnimationFrame:fn => { frames.set(++nextFrame, fn); return nextFrame; },
       cancelAnimationFrame:id => frames.delete(id),
@@ -219,29 +216,36 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
       const pending = [...frames.values()]; frames.clear();
       for (const fn of pending) fn(time);
     };
-    return { game, ui, control, flush, step, show:options => onShow(options), unchanged:() => assert.equal(writes, baseline), key(type, key) {
+    return { game, ui, control, flush, step, completeStartup:() => completeStartup(), countLogins:() => logins, show:options => onShow(options),
+      unchanged:() => assert.equal(writes, baseline), key(type, key) {
       events.get(type)({ key, preventDefault:noop, stopImmediatePropagation:noop });
     } };
   };
   const host = makeClient('host'), guest = makeClient('guest');
-  for (const player of [host, guest]) player.game.click('btnCoop');
+  for (const player of [host, guest]) {
+    player.game.click('btnCoop');
+    assert.equal(player.game.evalGame('coopUi.isOpen()'), false);
+    player.game.click('btnTapStartupLogin');
+    player.completeStartup();
+    player.game.click('btnCoop');
+  }
   host.control('create');
   await host.flush();
   assert.equal(guest.control('invite', 'value'), 'cold-room');
-  assert.equal(host.control('invite-friend', 'hidden'), false);
-  host.control('invite-friend');
-  assert.deepEqual(sentInvites.map(({ roomId, extra }) => [roomId, JSON.parse(extra)]), [['r', { mode:'xtzs-duo-v1', roomId:'r' }]]);
-  assert.match(host.control('invite-status', 'textContent'), /选择好友/);
-  guest.show({ query:{ roomId:'mismatch', extra:sentInvites[0].extra } });
-  assert.equal(guest.control('invite', 'value'), 'cold-room');
-  guest.show({ query:sentInvites[0] });
-  assert.equal(guest.control('invite', 'value'), 'r');
+  assert.equal(guest.control('entry', 'hidden'), false);
+  assert.equal(guest.control('join', 'disabled'), false);
+  assert.equal(host.control('entry', 'hidden'), true);
+  assert.equal(host.control('room-line', 'hidden'), false);
+  assert.equal(host.control('room', 'value'), 'r');
+  assert.match(host.control('occupancy', 'textContent'), /1 \/ 2.*房主/);
+  assert.equal(host.ui(`querySelector('[data-role="invite-friend"]')`), null);
+  assert.match(host.control('status', 'textContent'), /把房间号发给好友/);
   assert.equal(rooms.size, 1);
+  guest.control('invite', `value = 'r'`);
+  guest.control('invite', `fire('input')`);
   guest.control('join');
   await guest.flush();
   guest.step(); host.step();
-  assert.equal(host.control('invite-friend', 'hidden'), true);
-  assert.equal(guest.control('invite-friend', 'hidden'), true);
   assert.equal(host.control('start', 'hidden'), false);
   host.control('start');
   host.step(); guest.step();
@@ -266,7 +270,11 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
   host.control('exit');
   await host.flush();
   assert.equal(rooms.size, 0);
-  for (const player of [host, guest]) { player.unchanged(); assert.equal(player.game.evalGame('G.state'), 'menu'); }
+  for (const player of [host, guest]) {
+    player.unchanged();
+    assert.equal(player.countLogins(), 1);
+    assert.equal(player.game.evalGame('G.state'), 'menu');
+  }
 });
 
 test('embedded H5 starts normally without fullscreen or debug URL overrides', () => {

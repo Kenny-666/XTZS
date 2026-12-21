@@ -35,6 +35,34 @@
     background:#0c1014;container-type:size;}
   #stage.rot{transform:rotate(90deg) translateY(-100%);}
   #stage.rot-ccw{transform:rotate(-90deg) translateX(-100%);}
+  /* TapTap 启动登录 */
+  #stage.taptap-login-pending{visibility:hidden;}
+  #tapStartup{position:fixed;inset:0;z-index:101;display:grid;align-items:end;justify-items:center;
+    isolation:isolate;background:#0c1014 url('./taptap-startup/cover.jpg') center top/cover no-repeat;
+    padding:0 16px calc(clamp(12px,4vh,36px) + env(safe-area-inset-bottom,0px));}
+  #tapStartup::before{content:"";position:absolute;inset:58% 0 0;z-index:-1;pointer-events:none;
+    background:linear-gradient(transparent,rgba(8,11,16,.72));}
+  #tapStartup .tap-actions{display:grid;justify-items:center;gap:8px;}
+  #btnTapStartupLogin{display:grid;place-items:center;width:min(270px,calc(100vw - 32px));min-height:50px;
+    padding:0;border:0;border-radius:8px;color:#06171b;background:transparent;cursor:pointer;font:inherit;font-weight:700;}
+  #btnTapStartupLogin:active{transform:scale(.98);}
+  #btnTapStartupLogin:disabled{cursor:default;opacity:.68;}
+  #tapStartupBrand{grid-area:1/1;width:100%;height:auto;display:block;position:relative;}
+  #btnTapStartupLogin span{grid-area:1/1;padding:0 20px;line-height:50px;border-radius:6px;background:#00D9C5;}
+  #btnTapStartupCancel.btn{width:auto;height:auto;min-height:44px;color:#e8edf3;background:#182128;}
+  #tapStartupStatus{max-width:calc(100vw - 32px);color:#fff;text-align:center;font-size:13px;
+    text-shadow:0 1px 4px #000;}
+  #tapStartupStatus:empty{display:none;}
+  #tapStartup.entering{animation:tap-startup-exit 440ms cubic-bezier(.22,.61,.36,1) 160ms both;}
+  #tapStartup.entering #tapStartupStatus{padding:7px 16px;border:1px solid #a58b58;border-radius:3px;
+    color:#f4dda6;background:#111b22e8;}
+  #stage.taptap-menu-entering #startOv .mn-col{animation:tap-menu-enter 440ms cubic-bezier(.22,.61,.36,1) 200ms both;}
+  @keyframes tap-startup-exit{to{opacity:0;}}
+  @keyframes tap-menu-enter{from{opacity:0;transform:translateY(9px);}to{opacity:1;transform:translateY(0);}}
+  @media (prefers-reduced-motion:reduce){
+    #tapStartup.entering,#stage.taptap-menu-entering #startOv .mn-col{animation:none;}
+  }
+  @media (orientation:portrait){#tapStartup{background-size:contain;}}
   /* 手动转屏：方向不对时点一下，画面转 90° */
   #rotFlip{position:absolute;right:calc(6px + var(--safe-right, 0px));bottom:calc(6px + var(--safe-bottom, 0px));width:44px;height:44px;border-radius:50%;
     z-index:65;background:rgba(18,24,34,.75);border:1px solid #2c3546;color:#9aa7b8;
@@ -699,6 +727,66 @@
   #startOv .mn-it{min-height:44px;}
   #startOv #saveMenu{line-height:1.45;overflow-wrap:anywhere;}
   #startOv #saveMenu button{min-height:44px;margin-right:8px;}
+  #coopPanel{position:absolute;inset:0;z-index:100;overflow:auto;overscroll-behavior:contain;
+    --coop-gold:#e4c47a;--coop-muted:#a8b8bf;--coop-top:8px;
+    padding:max(var(--coop-top),var(--safe-top,0px)) max(12px,var(--safe-right,0px))
+      max(10px,var(--safe-bottom,0px)) max(12px,var(--safe-left,0px));
+    color:#e8efed;background:radial-gradient(ellipse at 50% 25%,#213039,#0b1116 72%);}
+  #stage.taptap-host #coopPanel{--coop-top:32px;}
+  #coopPanel [hidden]{display:none!important;}
+  #coopPanel .coop-shell{width:min(100%,38rem);margin:0 auto;}
+  #coopPanel .coop-back{margin-bottom:8px;}
+  #coopPanel .coop-card{border:1px solid #746142;border-top-color:var(--coop-gold);
+    background:linear-gradient(145deg,#1a242b,#10171d 74%);box-shadow:0 14px 35px #060b1090;}
+  #coopPanel .coop-head{display:flex;align-items:center;gap:12px;border-bottom:1px solid #75644780;
+    padding:clamp(9px,2.5cqh,20px) clamp(12px,3.1cqw,26px);}
+  #coopPanel .coop-kicker{color:var(--coop-muted);font-size:12px;letter-spacing:.18em;}
+  #coopPanel h2{margin-top:3px;color:var(--coop-gold);font:700 clamp(24px,5cqh,40px)/1.12
+    'Noto Serif CJK SC', 'Songti SC', 'Microsoft YaHei',serif;letter-spacing:.16em;}
+  #coopPanel .coop-seal{display:grid;place-items:center;width:34px;height:34px;flex:none;
+    border:1px solid #a45a50;color:#f2a294;background:#402828;font:700 19px 'KaiTi',serif;}
+  #coopPanel .coop-card-body{padding:clamp(10px,2.6cqh,22px) clamp(12px,3.1cqw,26px);}
+  #coopPanel .coop-note{color:var(--coop-muted);font-size:13px;line-height:1.4;overflow-wrap:anywhere;}
+  #coopPanel .coop-entry{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:end;
+    gap:clamp(8px,2.2cqw,20px);margin-top:8px;}
+  #coopPanel :is(label,.coop-eyebrow){display:block;margin-bottom:3px;color:#c4d0d4;font-size:12px;}
+  #coopPanel .coop-field-row{display:flex;gap:6px;}
+  #coopPanel :is(.coop-btn,input){appearance:none;-webkit-appearance:none;min-height:44px;
+    border:1px solid #687983;border-radius:2px;font-family:inherit;font-size:14px;font-weight:600;line-height:1.2;}
+  #coopPanel .coop-btn{padding:6px clamp(9px,2cqw,16px);color:#e6eeee;background:#25333b;
+    text-align:center;white-space:nowrap;cursor:pointer;}
+  #coopPanel .coop-primary{color:#f4d99b;background:#3b3023;border-color:#b39258;}
+  #coopPanel .coop-btn:hover:not(:disabled){border-color:var(--coop-gold);background:#353d3d;}
+  #coopPanel .coop-btn:disabled{opacity:.52;cursor:default;}
+  #coopPanel :is(.coop-btn,input):focus-visible{outline:2px solid #f4d99b;outline-offset:2px;}
+  #coopPanel input{width:100%;min-width:0;padding:4px 9px;color:#ecf1f3;background:#10181f;
+    user-select:text;-webkit-user-select:text;}
+  #coopPanel input::placeholder{color:#a4b2b9;}
+  #coopPanel .coop-room{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 14px;margin-top:8px;}
+  #coopPanel .coop-room-code input{color:var(--coop-gold);font-family:ui-monospace,monospace;font-size:20px;font-weight:700;}
+  #coopPanel .coop-room-meta p{min-height:44px;display:flex;align-items:center;font-size:13px;color:#b7e3d4;}
+  #coopPanel .coop-room-actions{grid-column:1/-1;}
+  #coopPanel .coop-room-actions{display:flex;gap:8px;flex-wrap:wrap;}
+  #coopPanel .coop-room-actions:not(:has(button:not([hidden]))){display:none;}
+  #coopPanel .coop-status:empty{display:none;}
+  @container (max-height:360px) and (min-width:420px){
+    #coopPanel .coop-shell:has(.coop-card:not([hidden])){position:relative;}
+    #coopPanel .coop-shell:has(.coop-card:not([hidden])) .coop-back{position:absolute;top:6px;right:8px;margin:0;}
+    #coopPanel .coop-head{padding-right:118px;}
+    #coopPanel .coop-room{grid-template-columns:minmax(0,1fr) auto auto;gap:6px 9px;}
+    #coopPanel .coop-room-actions{grid-column:auto;}
+    #coopPanel .coop-room-meta p{white-space:nowrap;}
+  }
+  #coopPanel .coop-status{padding:6px 0 0;color:#d4c49f;font-size:13px;line-height:1.4;overflow-wrap:anywhere;}
+  #coopPanel .coop-match{text-align:center;}
+  #coopPanel .coop-match canvas{display:block;width:auto;height:auto;max-width:100%;max-height:max(80px,calc(100cqh - 136px));
+    margin:6px auto;background:#172936;touch-action:none;}
+  #coopPanel [data-role="attack"]{touch-action:none;}
+  #coopPanel .coop-match small{color:var(--coop-muted);}
+  @container (max-width:360px){
+    #coopPanel .coop-entry{grid-template-columns:minmax(0,1fr);}
+    #coopPanel .coop-room{grid-template-columns:minmax(0,1fr);}
+  }
   @container (max-height: 520px){
     #startOv.mn-root{--u:clamp(9px,min(2.4cqw,3cqh),16px);}
     #startOv .mn-col{width:min(calc(var(--u)*28), calc(100% - 78px - var(--safe-left,0px) - var(--safe-right,0px)));}
@@ -715,6 +803,16 @@
 <link rel="prefetch" href="./dist/preview3d.js" as="script">
 </head>
 <body>
+<section id="tapStartup" role="dialog" aria-modal="true" aria-label="仙途追杀 · TapTap 登录" hidden>
+  <div class="tap-actions">
+    <p id="tapStartupStatus" role="status"></p>
+    <button id="btnTapStartupLogin" type="button" aria-label="TapTap 登录">
+      <span id="tapStartupLabel" aria-hidden="true">TapTap 登录</span>
+      <img id="tapStartupBrand" alt="" hidden>
+    </button>
+    <button id="btnTapStartupCancel" class="btn ghost" type="button" hidden>取消登录</button>
+  </div>
+</section>
 <div id="stage">
 <svg id="icoDefs" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute"><defs>
 <!-- 底盘只分两档：主动=青，被动=金 -->
@@ -1323,6 +1421,89 @@ document.addEventListener('DOMContentLoaded', function(){
 </script>
 <script>
 'use strict';
+
+const tapStartupGate = (() => {
+  const release = false; // TAPTAP_STARTUP_LOGIN
+  if(!release || !window.tap) return null;
+  const stage = document.getElementById('stage');
+  const screen = document.getElementById('tapStartup');
+  const login = document.getElementById('btnTapStartupLogin');
+  const cancel = document.getElementById('btnTapStartupCancel');
+  const status = document.getElementById('tapStartupStatus');
+  const label = document.getElementById('tapStartupLabel');
+  const brand = document.getElementById('tapStartupBrand');
+  const timeout = 15000;
+  let pending = true, entering = false, attempt = null, onContinue;
+  screen.tabIndex = -1;
+  stage.inert = true;
+  stage.classList.add('taptap-login-pending');
+  brand.addEventListener('load', () => { brand.hidden = false; label.hidden = true; });
+  brand.src = './taptap-startup/login.svg';
+  screen.hidden = false;
+  login.focus({ preventScroll:true });
+
+  function cancelAttempt(){
+    attempt?.('已取消 TapTap 登录，可重新登录。');
+  }
+  cancel.addEventListener('click', cancelAttempt);
+  screen.addEventListener('keydown', event => {
+    if(event.key === 'Escape' && attempt){ event.preventDefault(); cancelAttempt(); }
+    if(event.key === 'Tab'){
+      event.preventDefault();
+      (entering ? screen : attempt ? cancel : login).focus({ preventScroll:true });
+    }
+  });
+  login.addEventListener('click', () => {
+    if(!pending || attempt || entering) return;
+    const tap = window.tap;
+    if(typeof tap?.login !== 'function'){
+      status.textContent = 'TapTap 登录暂不可用，请稍后重试。';
+      return;
+    }
+    status.textContent = '正在登录 TapTap…';
+    login.disabled = true;
+    cancel.hidden = false;
+    cancel.focus({ preventScroll:true });
+    const failed = 'TapTap 登录失败，请重试。';
+    const finish = message => {
+      if(attempt !== finish) return;
+      attempt = null;
+      clearTimeout(timer);
+      cancel.hidden = true;
+      status.textContent = message;
+      if(message){ login.disabled = false; login.focus({ preventScroll:true }); return; }
+      entering = true;
+      status.textContent = 'TapTap 登录成功';
+      screen.focus({ preventScroll:true });
+      login.hidden = true;
+      stage.classList.remove('taptap-login-pending');
+      const complete = () => {
+        if(!pending) return;
+        pending = false;
+        screen.hidden = true;
+        screen.classList.remove('entering');
+        stage.classList.remove('taptap-menu-entering');
+        stage.inert = false;
+        onContinue?.();
+      };
+      if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || (typeof reducedMotion !== 'undefined' && reducedMotion)){
+        setTimeout(complete, 250);
+      }else{
+        screen.classList.add('entering');
+        stage.classList.add('taptap-menu-entering');
+        setTimeout(complete, 650);
+      }
+    };
+    attempt = finish;
+    const timer = setTimeout(() => finish('TapTap 登录超时，请重试。'), timeout);
+    try{
+      tap.login({ timeout,
+        success:result => finish(typeof result?.code === 'string' && result.code.trim() ? '' : failed),
+        fail:error => finish(/cancel|取消/i.test(error?.errMsg ?? error?.message ?? '') ? '已取消 TapTap 登录，可重新登录。' : failed) });
+    }catch(err){ finish(failed); }
+  });
+  return { get pending(){ return pending; }, afterLogin(callback){ if(pending) onContinue = callback; else callback(); } };
+})();
 
 /* GAME_RULES_START */
 const GameRules = (() => {
@@ -2789,7 +2970,7 @@ const XTZSTapMultiplayer = (() => {
   const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s/.test(value);
   const fits = text => typeof text === 'string' && text.length <= 2048 && encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length <= 2048;
 
-  function create({ tap, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
+  function create({ tap, hasStartupLogin = () => false, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
     let battle, listener, operation, closing, room, playerId, nextSend = 0, pendingSend, entered;
     let generation = 0;
 
@@ -2831,9 +3012,11 @@ const XTZSTapMultiplayer = (() => {
       const token = ++generation;
       const current = () => { if (token !== generation) throw new Error('联机已取消。'); };
       const flight = (async () => {
-        const login = await call(tap, 'login');
-        current();
-        if (typeof login?.code !== 'string' || !login.code) throw new Error('TapTap 未返回登录凭据。');
+        if (!hasStartupLogin()) {
+          const login = await call(tap, 'login');
+          current();
+          if (typeof login?.code !== 'string' || !login.code) throw new Error('TapTap 未返回登录凭据。');
+        }
         const target = tap.getOnlineBattleManager?.();
         if (!target) throw new Error('当前 TapTap 客户端不支持多人联机。');
         battle = target;
@@ -3124,43 +3307,68 @@ const XTZSTapCoopUi = (() => {
     return scene.get('mode') === inviteMode && scene.getAll('roomId').length === 1 && validRoomId(roomId) ? roomId : '';
   }
 
-  function mount({ tap, stage, menu, button, stagePoint, canOpen, onEnter, onExit }) {
+  function mount({ tap, stage, menu, button, stagePoint, hasStartupLogin, canOpen, onEnter, onExit }) {
     const arena = XTZSTapCoopArena;
     const panel = document.createElement('section');
     panel.hidden = true;
+    panel.id = 'coopPanel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', '双人试炼');
-    panel.style.cssText = 'position:absolute;inset:0;z-index:100;background:#101922;color:#e8edf3;overflow:auto;padding:12px;box-sizing:border-box;text-align:center;overscroll-behavior:contain';
     panel.innerHTML = `
-      <button class="btn" type="button" data-role="exit">返回主页</button>
-      <div data-role="lobby">
-        <h2>双人试炼</h2><p>与好友击退四波敌人。本局不影响单人存档。</p>
-        <label>好友房间号 <input data-role="invite" maxlength="128" autocomplete="off" spellcheck="false"></label>
-        <button class="btn" type="button" data-role="join">加入</button>
-        <button class="btn" type="button" data-role="create">创建房间</button>
-        <div data-role="room-line" hidden><label>分享此房间号 <input data-role="room" readonly></label></div>
-        <button class="btn" type="button" data-role="invite-friend" hidden>邀请 TapTap 好友</button>
-        <p data-role="invite-status" role="status"></p>
-        <button class="btn" type="button" data-role="start" hidden>开始试炼</button>
-      </div>
-      <p data-role="status" role="status" style="margin:6px 0"></p>
-      <div data-role="match" hidden>
-        <canvas width="960" height="540" aria-label="双人试炼战场" style="display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 128px);margin:auto;background:#172936;touch-action:none"></canvas>
-        <button class="btn" type="button" data-role="attack" style="touch-action:none">出剑 · 按住连击</button>
-        <small>方向键／WASD／拖动战场移动，空格出剑</small>
+      <div class="coop-shell">
+        <button class="coop-btn coop-back" type="button" data-role="exit">‹　返回主页</button>
+        <div class="coop-card" data-role="lobby">
+          <header class="coop-head">
+            <span class="coop-seal" aria-hidden="true">合</span>
+            <div><p class="coop-kicker">玄剑宗 · 双人协作</p><h2>双人试炼</h2></div>
+          </header>
+          <div class="coop-card-body">
+            <p class="coop-note">与好友并肩迎战四波敌人，不影响单人存档。</p>
+            <div class="coop-entry" data-role="entry">
+              <button class="coop-btn coop-primary" type="button" data-role="create">创建房间</button>
+              <div class="coop-join">
+                <label for="coopInvite">好友房间号</label>
+                <div class="coop-field-row">
+                  <input id="coopInvite" data-role="invite" placeholder="输入房间号" maxlength="128" autocomplete="off" spellcheck="false">
+                  <button class="coop-btn" type="button" data-role="join">加入</button>
+                </div>
+              </div>
+            </div>
+            <div class="coop-room" data-role="room-line" hidden>
+              <div class="coop-room-code">
+                <label for="coopRoomCode">房间号</label>
+                <input id="coopRoomCode" data-role="room" readonly>
+              </div>
+              <div class="coop-room-meta">
+                <span class="coop-eyebrow">房间成员</span>
+                <p data-role="occupancy"></p>
+              </div>
+              <div class="coop-room-actions">
+                <button class="coop-btn coop-primary" type="button" data-role="start" hidden>开始试炼</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="coop-status" data-role="status" role="status"></p>
+        <div class="coop-match" data-role="match" hidden>
+          <canvas width="960" height="540" aria-label="双人试炼战场"></canvas>
+          <button class="coop-btn coop-primary" type="button" data-role="attack">出剑 · 按住连击</button>
+          <small>方向键／WASD／拖动战场移动，空格出剑</small>
+        </div>
       </div>`;
     stage.appendChild(panel);
     const get = role => panel.querySelector(`[data-role="${role}"]`);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
     const status = get('status'), lobby = get('lobby'), match = get('match'), exit = get('exit');
     const invite = get('invite'), roomCode = get('room'), start = get('start'), create = get('create'), join = get('join');
-    const attackButton = get('attack'), friendButton = get('invite-friend'), inviteStatus = get('invite-status');
-    let relation, friendRequest, inviteGraceTimer, inviteGraceUntil = 0, pendingInvite = '';
+    const attackButton = get('attack');
+    let pendingInvite = '';
     const inviteBadge = document.createElement('small');
     inviteBadge.textContent = '有邀请';
     inviteBadge.hidden = true;
     button.appendChild(inviteBadge);
-    friendButton.style.display = 'none';
-    try { relation = tap.getRelationManager?.(); } catch {}
+    const entry = get('entry'), occupancy = get('occupancy');
     let room, sim, snapshot, previous, shownAt, opened = false, busy = false, ready = false, matchStarted = false;
     let frame, last, lastPeer, seq = 0, peerSeq = 0, finishedAt, remote = neutral(), drag, attackPointer;
     let actionGeneration = 0, attackUntil = 0;
@@ -3176,39 +3384,13 @@ const XTZSTapCoopUi = (() => {
 
     function resetControls() { keys.clear(); drag = null; attackPointer = null; attackUntil = 0; }
     function lobbyState() {
-      create.disabled = join.disabled = invite.disabled = busy || !!room;
+      entry.hidden = !!room;
+      create.disabled = invite.disabled = busy || !!room;
+      join.disabled = create.disabled || !validRoomId(invite.value?.trim());
       get('room-line').hidden = !room;
       roomCode.value = room?.id ?? '';
+      occupancy.textContent = room ? `${room.players.length} / 2 · ${room.host ? '你是房主' : '你是队友'}` : '';
       start.hidden = !room?.host || room.players.length !== 2 || !ready;
-      friendButton.hidden = typeof relation?.inviteTeam !== 'function' || !room?.host || room.players.length !== 1;
-      friendButton.style.display = friendButton.hidden ? 'none' : '';
-      friendButton.disabled = !!friendRequest;
-    }
-
-    function inviteFriend() {
-      if (friendButton.hidden || friendRequest || !opened) return;
-      const roomId = room.id;
-      const request = { timer:null };
-      friendRequest = request;
-      inviteGraceUntil = now() + 30000;
-      clearTimeout(inviteGraceTimer);
-      inviteGraceTimer = setTimeout(() => { if (document.hidden) leave(); }, 30000);
-      lobbyState();
-      inviteStatus.textContent = '';
-      const finish = (message, unavailable = false) => {
-        if (friendRequest !== request) return;
-        clearTimeout(request.timer);
-        friendRequest = null;
-        if (unavailable) relation = null;
-        lobbyState();
-        if (room?.id === roomId) inviteStatus.textContent = message;
-      };
-      request.timer = setTimeout(() => finish('好友面板未响应，仍可把房间号发给好友。'), 30000);
-      try {
-        relation.inviteTeam({ roomId, extra:JSON.stringify({ mode:inviteMode, roomId }),
-          success:() => finish('请在 TapTap 好友面板选择好友，并确认发送。'),
-          fail:error => finish('未能打开好友邀请，仍可把房间号发给好友。', String(error?.errno ?? error?.code) === '1100019') });
-      } catch { finish('未能打开好友邀请，仍可把房间号发给好友。'); }
     }
 
     function updateSnapshot(next) {
@@ -3258,11 +3440,6 @@ const XTZSTapCoopUi = (() => {
     }
 
     function closed(message) {
-      if (friendRequest) clearTimeout(friendRequest.timer);
-      friendRequest = null;
-      clearTimeout(inviteGraceTimer);
-      inviteGraceUntil = 0;
-      inviteStatus.textContent = '';
       room = sim = snapshot = previous = null;
       ready = matchStarted = false;
       finishedAt = null;
@@ -3273,11 +3450,13 @@ const XTZSTapCoopUi = (() => {
       status.textContent = message;
     }
 
-    const transport = XTZSTapMultiplayer.create({ tap, now,
+    const transport = XTZSTapMultiplayer.create({ tap, now, hasStartupLogin,
       onRoom(info) {
+        const entered = !room;
         room = info;
-        if (!matchStarted) status.textContent = info.players.length === 2 ? '两人已入房，等待房主开始。' : '等待好友加入。';
+        if (!matchStarted) status.textContent = info.players.length === 2 ? '两人已入房，等待房主开始。' : '等待好友加入 · 可把房间号发给好友。';
         lobbyState();
+        if (entered) exit.focus();
       },
       onMessage(packet, sender) {
         if (!Number.isSafeInteger(packet.seq) || packet.seq <= peerSeq) return;
@@ -3287,7 +3466,11 @@ const XTZSTapCoopUi = (() => {
           lastPeer = now();
           peerSeq = packet.seq;
           if (input) remote = input;
-          else if (!ready) { ready = true; lobbyState(); }
+          else if (!ready) {
+            ready = true;
+            lobbyState();
+            if (document.activeElement === document.body || document.activeElement === exit) start.focus();
+          }
         } else if (!room.host && sender === room.ownerId && packet.kind === 'state') {
           const state = arena.readSnapshot(packet.data);
           if (!state || (snapshot && state.tick < snapshot.tick) || (finishedAt != null && state.status !== snapshot.status)) return;
@@ -3363,7 +3546,7 @@ const XTZSTapCoopUi = (() => {
       if (code && code !== room?.id) {
         pendingInvite = code;
         inviteBadge.hidden = false;
-        if (opened && !room && !busy) offerInvite();
+        if (opened && !room && !busy) { offerInvite(); lobbyState(); }
       }
     }
     function offerInvite() {
@@ -3382,17 +3565,33 @@ const XTZSTapCoopUi = (() => {
       menu.inert = true;
       panel.hidden = false;
       offerInvite();
-      exit.focus();
+      lobbyState();
+      (validRoomId(invite.value?.trim()) ? join : create).focus();
       last = null;
       frame = requestAnimationFrame(loop);
     });
     exit.addEventListener('click', leave);
-    friendButton.addEventListener('click', inviteFriend);
     try { receiveInvite(tap.getLaunchOptionsSync?.()); } catch {}
     try { tap.onShow?.(receiveInvite); } catch {}
     create.addEventListener('click', () => void enter(''));
     join.addEventListener('click', () => { if (invite.value.trim()) void enter(invite.value.trim()); });
-    invite.addEventListener('keydown', event => { if (event.key === 'Enter') join.click(); });
+    invite.addEventListener('input', lobbyState);
+    invite.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) join.click(); });
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        leave();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const controls = [...panel.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+        .filter(control => !control.closest('[hidden], [inert]'));
+      const first = controls[0], last = controls.at(-1);
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    });
     roomCode.addEventListener('focus', () => roomCode.select());
     start.addEventListener('click', () => {
       if (!room?.host || room.players.length !== 2 || !ready || sim) return;
@@ -3431,10 +3630,7 @@ const XTZSTapCoopUi = (() => {
     }
     window.addEventListener('blur', resetControls);
     window.addEventListener('pagehide', leave);
-    document.addEventListener('visibilitychange', () => {
-      // The native friend picker can briefly cover the game while the host waits alone.
-      if (document.hidden && !(room?.host && room.players.length === 1 && !matchStarted && now() < inviteGraceUntil)) leave();
-    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
     return { isOpen:() => opened };
   }
 
@@ -4451,6 +4647,7 @@ function xpNeedOf(lv){
 }
 
 function startPrologue(){
+  if(tapStartupGate?.pending) return;
   prologueMode = true;
   runMode = 'campaign';
   G.pickWeapon = 'sword';
@@ -4472,6 +4669,7 @@ function startPrologue(){
 }
 
 function startRun(seed){
+  if(tapStartupGate?.pending) return;
   simulationClock.reset();
   G.seed = seed === undefined || seed === null ? Math.floor(Math.random() * 4294967296).toString(36) : String(seed);
   G.cardDraws = 0;
@@ -4613,7 +4811,7 @@ function saveOwnerActive(context){
   return current?.accountId === context.session.accountId && current.sessionId === context.session.sessionId;
 }
 function saveMenuSafe(){
-  return G.state === 'menu' && !coopUi?.isOpen() && !document.hidden && (!activeOverlay || activeOverlay.id === 'startOv') &&
+  return !tapStartupGate?.pending && G.state === 'menu' && !coopUi?.isOpen() && !document.hidden && (!activeOverlay || activeOverlay.id === 'startOv') &&
     !document.getElementById('startOv').classList.contains('hidden');
 }
 function refreshCloudContext(){
@@ -9516,6 +9714,7 @@ function finishLevelUp(free, continueBatch = true){
 
 /* ================= 开局择道（选起始流派） ================= */
 function openPathPick(){
+  if(tapStartupGate?.pending) return;
   G.state = 'pick';
   document.getElementById('pathSub').textContent = runMode === 'endless' ? '无尽生存 · 剑冰、火雷自动配对 · 阵眼可跳过' : isSwordTrial() ? '先选起手功法 · 剑冰、火雷自动配对 · 阵眼可跳过' : '先选一门起手，其他功法可在升级时继续修习';
   const box = document.getElementById('pathCards');
@@ -12591,6 +12790,7 @@ function renderDiffCards(){
   });
 }
 function openDiffPick(){
+  if(tapStartupGate?.pending) return;
   if(!G.diff){ try{ const d = localStorage.getItem('xtzs-diff'); if(DIFF[d]) G.diff = d; }catch(e){} }
   G.diff = G.diff || 'normal';
   renderDiffCards();
@@ -12600,6 +12800,7 @@ function openDiffPick(){
   if(so) so.classList.remove('hidden');
 }
 function confirmDiff(key){
+  if(tapStartupGate?.pending) return;
   G.diff = DIFF[key] ? key : 'normal';
   try{ localStorage.setItem('xtzs-diff', G.diff); }catch(e){}
   hideOverlay('diffOv');
@@ -12625,7 +12826,7 @@ function backToMainMenu(){
 }
 document.getElementById('btnPauseHome').addEventListener('click', backToMainMenu);
 function openMenuSettings(){
-  if(!document.getElementById('pauseOv')) return;
+  if(tapStartupGate?.pending || !document.getElementById('pauseOv')) return;
   settingsFromMenu = true;
   hideOverlay('startOv');
   showOverlay('pauseOv', 'btnResume');
@@ -12883,7 +13084,7 @@ G.player = newPlayer();
 G.player.inv = 0;
 G.cam.x = clampCam(G.player.x - (vw / scale) * CAM_FRAC, W - vw / scale, 0);
 G.cam.y = clampCam(G.player.y - vh / (2 * scale), H - vh / scale, 0);
-requestAnimationFrame(loop);
+if(!tapStartupGate?.pending) requestAnimationFrame(loop);
 
 /* 调试参数：?auto=1 直接开打，&stage=N 跳到第 N 关（只用于截图/自测） */
 (function(){
@@ -12968,11 +13169,18 @@ if(embeddedH5 && cloudSaveRelease?.read === true && cloudSaveRelease.identityUrl
 if(embeddedH5 && coopRelease && typeof window.tap?.getOnlineBattleManager === 'function' && typeof window.tap?.login === 'function'){
   coopUi = XTZSTapCoopUi.mount({ tap:window.tap, stage:document.getElementById('stage'),
     menu:document.getElementById('startOv'), button:document.getElementById('btnCoop'), stagePoint,
+    hasStartupLogin:() => !!tapStartupGate && !tapStartupGate.pending,
     canOpen:() => saveMenuSafe() && !identityRefreshing,
     onEnter:() => { resetInput(); tapIdentity?.invalidate(); },
     onExit:checkCloudAtMenu });
 }
-checkCloudAtMenu();
+if(tapStartupGate?.pending){
+  tapStartupGate.afterLogin(() => {
+    checkCloudAtMenu();
+    document.getElementById('btnStart').focus({ preventScroll:true });
+    requestAnimationFrame(loop);
+  });
+}else checkCloudAtMenu();
 if(preview3dRequested){
   const status = document.getElementById('preview3dStatus');
   status.hidden = false;

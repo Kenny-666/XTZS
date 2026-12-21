@@ -5,11 +5,16 @@ const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, 
 const { join } = require('node:path');
 const { gzipSync } = require('node:zlib');
 
-function makeEmbeddedHtml(source, verifiedCloudConfig, { coop = false } = {}) {
+function makeEmbeddedHtml(source, verifiedCloudConfig, { coop = false, startupLogin = false } = {}) {
   const marker = 'const embeddedH5 = false; // EMBEDDED_H5_BUILD';
   if (source.split(marker).length !== 2) throw new Error('Expected one embedded H5 build marker');
   let html = source.replace(marker, 'const embeddedH5 = true; // EMBEDDED_H5_BUILD')
     .replace('<link rel="prefetch" href="./dist/preview3d.js" as="script">', '');
+  if (startupLogin) {
+    const gate = 'const release = false; // TAPTAP_STARTUP_LOGIN';
+    if (html.split(gate).length !== 2) throw new Error('Expected one TapTap startup login build marker');
+    html = html.replace(gate, 'const release = true; // TAPTAP_STARTUP_LOGIN');
+  }
   if (coop) {
     const gate = 'const coopRelease = false; // TAPTAP_COOP_RELEASE';
     if (html.split(gate).length !== 2) throw new Error('Expected one multiplayer release marker');
@@ -44,7 +49,7 @@ if (require.main === module) {
   }
   const coopMode = process.env.XTZS_TAPTAP_COOP_MODE;
   if(coopMode && !['off','test'].includes(coopMode)) throw new Error('Expected TapTap co-op mode off or test');
-  const html = Buffer.from(makeEmbeddedHtml(source.toString('utf8'), cloudConfig, { coop:coopMode === 'test' }));
+  const html = Buffer.from(makeEmbeddedHtml(source.toString('utf8'), cloudConfig, { coop:coopMode === 'test', startupLogin:true }));
   const hash = data => createHash('sha256').update(data).digest('hex');
   const bgmTable = source.toString('utf8').match(/const BGM_TABLE = \{([\s\S]*?)\n\};/);
   const tracks = [...(bgmTable?.[1] ?? '').matchAll(/\bf:'([a-z0-9_]+)'/g)].map(m => m[1]);
@@ -54,6 +59,11 @@ if (require.main === module) {
   const staging = mkdtempSync(join(dist, '.h5-qa-'));
   try {
     writeFileSync(join(staging, 'index.html'), html);
+    const startupAssets = 'taptap-startup';
+    mkdirSync(join(staging, startupAssets));
+    for (const asset of ['cover.jpg', 'login.svg']) {
+      copyFileSync(join(__dirname, startupAssets, asset), join(staging, startupAssets, asset));
+    }
     mkdirSync(join(staging, 'game-audio', 'bgm'), { recursive: true });
     for (const asset of ['sfx-sprite.wav', ...tracks.map(track => join('bgm', track + '.m4a'))]) {
       copyFileSync(join(__dirname, 'game-audio', asset), join(staging, 'game-audio', asset));

@@ -18,43 +18,68 @@ const XTZSTapCoopUi = (() => {
     return scene.get('mode') === inviteMode && scene.getAll('roomId').length === 1 && validRoomId(roomId) ? roomId : '';
   }
 
-  function mount({ tap, stage, menu, button, stagePoint, canOpen, onEnter, onExit }) {
+  function mount({ tap, stage, menu, button, stagePoint, hasStartupLogin, canOpen, onEnter, onExit }) {
     const arena = XTZSTapCoopArena;
     const panel = document.createElement('section');
     panel.hidden = true;
+    panel.id = 'coopPanel';
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
     panel.setAttribute('aria-label', '双人试炼');
-    panel.style.cssText = 'position:absolute;inset:0;z-index:100;background:#101922;color:#e8edf3;overflow:auto;padding:12px;box-sizing:border-box;text-align:center;overscroll-behavior:contain';
     panel.innerHTML = `
-      <button class="btn" type="button" data-role="exit">返回主页</button>
-      <div data-role="lobby">
-        <h2>双人试炼</h2><p>与好友击退四波敌人。本局不影响单人存档。</p>
-        <label>好友房间号 <input data-role="invite" maxlength="128" autocomplete="off" spellcheck="false"></label>
-        <button class="btn" type="button" data-role="join">加入</button>
-        <button class="btn" type="button" data-role="create">创建房间</button>
-        <div data-role="room-line" hidden><label>分享此房间号 <input data-role="room" readonly></label></div>
-        <button class="btn" type="button" data-role="invite-friend" hidden>邀请 TapTap 好友</button>
-        <p data-role="invite-status" role="status"></p>
-        <button class="btn" type="button" data-role="start" hidden>开始试炼</button>
-      </div>
-      <p data-role="status" role="status" style="margin:6px 0"></p>
-      <div data-role="match" hidden>
-        <canvas width="960" height="540" aria-label="双人试炼战场" style="display:block;width:auto;height:auto;max-width:100%;max-height:calc(100vh - 128px);margin:auto;background:#172936;touch-action:none"></canvas>
-        <button class="btn" type="button" data-role="attack" style="touch-action:none">出剑 · 按住连击</button>
-        <small>方向键／WASD／拖动战场移动，空格出剑</small>
+      <div class="coop-shell">
+        <button class="coop-btn coop-back" type="button" data-role="exit">‹　返回主页</button>
+        <div class="coop-card" data-role="lobby">
+          <header class="coop-head">
+            <span class="coop-seal" aria-hidden="true">合</span>
+            <div><p class="coop-kicker">玄剑宗 · 双人协作</p><h2>双人试炼</h2></div>
+          </header>
+          <div class="coop-card-body">
+            <p class="coop-note">与好友并肩迎战四波敌人，不影响单人存档。</p>
+            <div class="coop-entry" data-role="entry">
+              <button class="coop-btn coop-primary" type="button" data-role="create">创建房间</button>
+              <div class="coop-join">
+                <label for="coopInvite">好友房间号</label>
+                <div class="coop-field-row">
+                  <input id="coopInvite" data-role="invite" placeholder="输入房间号" maxlength="128" autocomplete="off" spellcheck="false">
+                  <button class="coop-btn" type="button" data-role="join">加入</button>
+                </div>
+              </div>
+            </div>
+            <div class="coop-room" data-role="room-line" hidden>
+              <div class="coop-room-code">
+                <label for="coopRoomCode">房间号</label>
+                <input id="coopRoomCode" data-role="room" readonly>
+              </div>
+              <div class="coop-room-meta">
+                <span class="coop-eyebrow">房间成员</span>
+                <p data-role="occupancy"></p>
+              </div>
+              <div class="coop-room-actions">
+                <button class="coop-btn coop-primary" type="button" data-role="start" hidden>开始试炼</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="coop-status" data-role="status" role="status"></p>
+        <div class="coop-match" data-role="match" hidden>
+          <canvas width="960" height="540" aria-label="双人试炼战场"></canvas>
+          <button class="coop-btn coop-primary" type="button" data-role="attack">出剑 · 按住连击</button>
+          <small>方向键／WASD／拖动战场移动，空格出剑</small>
+        </div>
       </div>`;
     stage.appendChild(panel);
     const get = role => panel.querySelector(`[data-role="${role}"]`);
     const canvas = panel.querySelector('canvas'), ctx = canvas.getContext('2d');
     const status = get('status'), lobby = get('lobby'), match = get('match'), exit = get('exit');
     const invite = get('invite'), roomCode = get('room'), start = get('start'), create = get('create'), join = get('join');
-    const attackButton = get('attack'), friendButton = get('invite-friend'), inviteStatus = get('invite-status');
-    let relation, friendRequest, inviteGraceTimer, inviteGraceUntil = 0, pendingInvite = '';
+    const attackButton = get('attack');
+    let pendingInvite = '';
     const inviteBadge = document.createElement('small');
     inviteBadge.textContent = '有邀请';
     inviteBadge.hidden = true;
     button.appendChild(inviteBadge);
-    friendButton.style.display = 'none';
-    try { relation = tap.getRelationManager?.(); } catch {}
+    const entry = get('entry'), occupancy = get('occupancy');
     let room, sim, snapshot, previous, shownAt, opened = false, busy = false, ready = false, matchStarted = false;
     let frame, last, lastPeer, seq = 0, peerSeq = 0, finishedAt, remote = neutral(), drag, attackPointer;
     let actionGeneration = 0, attackUntil = 0;
@@ -70,39 +95,13 @@ const XTZSTapCoopUi = (() => {
 
     function resetControls() { keys.clear(); drag = null; attackPointer = null; attackUntil = 0; }
     function lobbyState() {
-      create.disabled = join.disabled = invite.disabled = busy || !!room;
+      entry.hidden = !!room;
+      create.disabled = invite.disabled = busy || !!room;
+      join.disabled = create.disabled || !validRoomId(invite.value?.trim());
       get('room-line').hidden = !room;
       roomCode.value = room?.id ?? '';
+      occupancy.textContent = room ? `${room.players.length} / 2 · ${room.host ? '你是房主' : '你是队友'}` : '';
       start.hidden = !room?.host || room.players.length !== 2 || !ready;
-      friendButton.hidden = typeof relation?.inviteTeam !== 'function' || !room?.host || room.players.length !== 1;
-      friendButton.style.display = friendButton.hidden ? 'none' : '';
-      friendButton.disabled = !!friendRequest;
-    }
-
-    function inviteFriend() {
-      if (friendButton.hidden || friendRequest || !opened) return;
-      const roomId = room.id;
-      const request = { timer:null };
-      friendRequest = request;
-      inviteGraceUntil = now() + 30000;
-      clearTimeout(inviteGraceTimer);
-      inviteGraceTimer = setTimeout(() => { if (document.hidden) leave(); }, 30000);
-      lobbyState();
-      inviteStatus.textContent = '';
-      const finish = (message, unavailable = false) => {
-        if (friendRequest !== request) return;
-        clearTimeout(request.timer);
-        friendRequest = null;
-        if (unavailable) relation = null;
-        lobbyState();
-        if (room?.id === roomId) inviteStatus.textContent = message;
-      };
-      request.timer = setTimeout(() => finish('好友面板未响应，仍可把房间号发给好友。'), 30000);
-      try {
-        relation.inviteTeam({ roomId, extra:JSON.stringify({ mode:inviteMode, roomId }),
-          success:() => finish('请在 TapTap 好友面板选择好友，并确认发送。'),
-          fail:error => finish('未能打开好友邀请，仍可把房间号发给好友。', String(error?.errno ?? error?.code) === '1100019') });
-      } catch { finish('未能打开好友邀请，仍可把房间号发给好友。'); }
     }
 
     function updateSnapshot(next) {
@@ -152,11 +151,6 @@ const XTZSTapCoopUi = (() => {
     }
 
     function closed(message) {
-      if (friendRequest) clearTimeout(friendRequest.timer);
-      friendRequest = null;
-      clearTimeout(inviteGraceTimer);
-      inviteGraceUntil = 0;
-      inviteStatus.textContent = '';
       room = sim = snapshot = previous = null;
       ready = matchStarted = false;
       finishedAt = null;
@@ -167,11 +161,13 @@ const XTZSTapCoopUi = (() => {
       status.textContent = message;
     }
 
-    const transport = XTZSTapMultiplayer.create({ tap, now,
+    const transport = XTZSTapMultiplayer.create({ tap, now, hasStartupLogin,
       onRoom(info) {
+        const entered = !room;
         room = info;
-        if (!matchStarted) status.textContent = info.players.length === 2 ? '两人已入房，等待房主开始。' : '等待好友加入。';
+        if (!matchStarted) status.textContent = info.players.length === 2 ? '两人已入房，等待房主开始。' : '等待好友加入 · 可把房间号发给好友。';
         lobbyState();
+        if (entered) exit.focus();
       },
       onMessage(packet, sender) {
         if (!Number.isSafeInteger(packet.seq) || packet.seq <= peerSeq) return;
@@ -181,7 +177,11 @@ const XTZSTapCoopUi = (() => {
           lastPeer = now();
           peerSeq = packet.seq;
           if (input) remote = input;
-          else if (!ready) { ready = true; lobbyState(); }
+          else if (!ready) {
+            ready = true;
+            lobbyState();
+            if (document.activeElement === document.body || document.activeElement === exit) start.focus();
+          }
         } else if (!room.host && sender === room.ownerId && packet.kind === 'state') {
           const state = arena.readSnapshot(packet.data);
           if (!state || (snapshot && state.tick < snapshot.tick) || (finishedAt != null && state.status !== snapshot.status)) return;
@@ -257,7 +257,7 @@ const XTZSTapCoopUi = (() => {
       if (code && code !== room?.id) {
         pendingInvite = code;
         inviteBadge.hidden = false;
-        if (opened && !room && !busy) offerInvite();
+        if (opened && !room && !busy) { offerInvite(); lobbyState(); }
       }
     }
     function offerInvite() {
@@ -276,17 +276,33 @@ const XTZSTapCoopUi = (() => {
       menu.inert = true;
       panel.hidden = false;
       offerInvite();
-      exit.focus();
+      lobbyState();
+      (validRoomId(invite.value?.trim()) ? join : create).focus();
       last = null;
       frame = requestAnimationFrame(loop);
     });
     exit.addEventListener('click', leave);
-    friendButton.addEventListener('click', inviteFriend);
     try { receiveInvite(tap.getLaunchOptionsSync?.()); } catch {}
     try { tap.onShow?.(receiveInvite); } catch {}
     create.addEventListener('click', () => void enter(''));
     join.addEventListener('click', () => { if (invite.value.trim()) void enter(invite.value.trim()); });
-    invite.addEventListener('keydown', event => { if (event.key === 'Enter') join.click(); });
+    invite.addEventListener('input', lobbyState);
+    invite.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) join.click(); });
+    panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        leave();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const controls = [...panel.querySelectorAll('button:not(:disabled), input:not(:disabled)')]
+        .filter(control => !control.closest('[hidden], [inert]'));
+      const first = controls[0], last = controls.at(-1);
+      if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    });
     roomCode.addEventListener('focus', () => roomCode.select());
     start.addEventListener('click', () => {
       if (!room?.host || room.players.length !== 2 || !ready || sim) return;
@@ -325,10 +341,7 @@ const XTZSTapCoopUi = (() => {
     }
     window.addEventListener('blur', resetControls);
     window.addEventListener('pagehide', leave);
-    document.addEventListener('visibilitychange', () => {
-      // The native friend picker can briefly cover the game while the host waits alone.
-      if (document.hidden && !(room?.host && room.players.length === 1 && !matchStarted && now() < inviteGraceUntil)) leave();
-    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
     return { isOpen:() => opened };
   }
 
