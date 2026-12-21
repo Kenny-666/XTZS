@@ -1,6 +1,6 @@
 const XTZSTapCoopUi = (() => {
   const neutral = () => ({ x:0, y:0 });
-  const inviteMode = 'xtzs-duo-v3';
+  const inviteMode = 'xtzs-duo-v4';
   const validRoomId = value => typeof value === 'string' && value.length > 0 && value.length <= 128 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const paths = ['sword', 'talisman', 'frost', 'thunder', 'qi'];
 
@@ -78,13 +78,13 @@ const XTZSTapCoopUi = (() => {
     const entry = get('entry'), occupancy = get('occupancy');
     const inviteBadge = document.createElement('small');
     inviteBadge.textContent = '有邀请'; inviteBadge.hidden = true; button.appendChild(inviteBadge);
-    let room, sender, receiver, init, snapshot, opened = false, busy = false, ready = false, matchStarted = false;
+    let room, sender, receiver, init, lastState, opened = false, busy = false, ready = false, matchStarted = false;
     let frame, last, lastPeer, seq = 0, peerSeq = 0, remote = neutral(), peerPath = 'sword';
     let actionGeneration = 0, pendingInvite = '', commandId = 0, commandAck = 0;
     const commands = [];
     const now = () => performance.now();
     const game = () => typeof bridge === 'function' ? bridge() : bridge;
-    const terminal = () => ['clear', 'over', 'win'].includes(snapshot?.state?.state);
+    const terminal = () => !!lastState?.outcome || ['clear', 'over', 'win'].includes(lastState?.state);
 
     function lobbyState() {
       entry.hidden = !!room;
@@ -109,10 +109,10 @@ const XTZSTapCoopUi = (() => {
       lobbyState();
     }
 
-    function updateStatus() {
-      const state = snapshot?.state;
+    function updateStatus(state) {
+      lastState = state;
       if (!state) return;
-      status.textContent = state.state === 'clear' || state.state === 'win' ? '试炼成功' : state.state === 'over' ? '全队倒下' : state.state === 'levelup' || state.state === 'paused' || state.paused ? '等待功法选择 / 暂停' : '玄剑宗试炼 · 功法自动施放';
+      status.textContent = state.outcome === 'won' || state.state === 'clear' || state.state === 'win' ? '试炼成功' : state.outcome === 'lost' || state.state === 'over' ? '全队倒下' : state.state === 'levelup' || state.state === 'paused' || state.paused ? '等待功法选择 / 暂停' : '玄剑宗试炼 · 功法自动施放';
       const players = state.players;
       if (Array.isArray(players) && players.length === 2) {
         const self = room?.host ? 0 : 1;
@@ -134,7 +134,7 @@ const XTZSTapCoopUi = (() => {
 
     function closed(message) {
       if (matchStarted) game()?.stop();
-      room = sender = receiver = init = snapshot = null;
+      room = sender = receiver = init = lastState = null;
       panel.classList.remove('coop-live'); panel.setAttribute('aria-modal', 'true');
       if (backdrop) backdrop.hidden = false;
       menu.inert = opened;
@@ -150,14 +150,15 @@ const XTZSTapCoopUi = (() => {
           if (!data.init || !Array.isArray(data.init.paths) || data.init.paths.length !== 2 || !data.init.paths.every(p => paths.includes(p)) || typeof data.init.seed !== 'string' || data.init.seed.length > 128 || !data.state) return false;
           if (!matchStarted) begin(data.init);
           if (game().apply(data.state) === false) return false;
-          snapshot = data; updateStatus(); return true;
+          updateStatus(data.state); return true;
         });
         if (!matchStarted) status.textContent = info.players.length === 1 ? '等待好友加入' : info.host ? '' : '等待房主开始';
         lobbyState();
       },
       onMessage(packet, from) {
-        if (!room || !Number.isSafeInteger(packet.seq) || packet.seq <= peerSeq) return;
+        if (!room || !Number.isSafeInteger(packet.seq) || packet.seq <= 0) return;
         if (room.host && from !== room.ownerId && packet.kind === 'input') {
+          if (packet.seq <= peerSeq) return;
           const data = packet.data, input = arena.readInput(data?.input);
           if (!input || !paths.includes(data.path) || !Number.isSafeInteger(data.ack) || data.ack < 0 || !Array.isArray(data.commands) || data.commands.length > 4) return;
           lastPeer = now(); peerSeq = packet.seq; remote = input; peerPath = data.path; ready = true;
@@ -168,9 +169,14 @@ const XTZSTapCoopUi = (() => {
           }
           lobbyState();
         } else if (!room.host && from === room.ownerId && packet.kind === 'state') {
-          if (!receiver.receive(packet.data)) return;
+          const data = packet.data;
+          if (!data || data.v !== arena.VERSION) return;
+          const accepted = receiver.receive(data);
+          if (packet.seq <= peerSeq) return;
+          const moved = matchStarted && game().applyMotion(data.motion);
+          if (!accepted && !moved) return;
           peerSeq = packet.seq; lastPeer = now();
-          const ack = packet.data.commandAck;
+          const ack = data.commandAck;
           if (Number.isSafeInteger(ack) && ack >= 0 && ack <= commandId) while (commands[0]?.id <= ack) commands.shift();
         }
       },
@@ -190,12 +196,19 @@ const XTZSTapCoopUi = (() => {
       try {
         if (room.host && matchStarted) {
           game().step(dt, [game().input(), time - lastPeer <= 600 ? remote : neutral()]);
-          snapshot = { init, state:game().snapshot() };
-          const data = sender.next(snapshot, commandAck);
-          if (send('state', data)) sender.sent();
-          updateStatus();
-        } else if (!room.host) send('input', { input:matchStarted ? game().input() : neutral(), path:path.value,
-          ack:receiver.acknowledged, commands:commands.slice(0, 4) });
+          if (!transport.canSend()) return;
+          const data = sender.next(() => ({ init, state:game().snapshot() }), commandAck);
+          const motion = game().motion();
+          const packet = { ...data, motion };
+          // Position samples bypass fragment assembly; trim distant enemies, never players.
+          while (!transport.fits('state', seq + 1, packet) && motion.e.length) motion.e.pop();
+          if (send('state', packet)) sender.sent();
+          updateStatus(game().status());
+        } else if (!room.host) {
+          const input = matchStarted ? game().input() : neutral();
+          if (matchStarted) game().visualStep(dt, input);
+          send('input', { input, path:path.value, ack:receiver.acknowledged, commands:commands.slice(0, 4) });
+        }
       } catch (error) {
         console.warn('试炼同步失败', error);
         void transport.close('试炼状态无法同步，请返回主页重开房间。');

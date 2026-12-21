@@ -67,7 +67,10 @@ test('pending snapshots cannot change before acknowledgement; receiver rejects i
   const sender = arena.createSender(), original = state();
   const first = sender.next(original);
   const changed = state(); changed.state.players[0].hp = 0;
-  assert.deepEqual(sender.next(changed), first);
+  let captures = 0;
+  const capture = () => { captures++; return changed; };
+  assert.deepEqual(sender.next(capture), first);
+  assert.equal(captures, 0, 'a pending fragmented snapshot should not recapture the world');
   sender.acknowledge(999);
   assert.deepEqual(sender.next(changed), first);
   const receiver = arena.createReceiver(() => false);

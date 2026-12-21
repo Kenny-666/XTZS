@@ -1,7 +1,8 @@
 const XTZSTapMultiplayer = (() => {
-  const roomType = 'xtzs-duo-v3';
-  const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s/.test(value);
+  const roomType = 'xtzs-duo-v4';
+  const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const fits = text => typeof text === 'string' && text.length <= 2048 && encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length <= 2048;
+  const message = (room, kind, seq, data) => JSON.stringify({ v:1, room, kind, seq, data });
 
   function create({ tap, hasStartupLogin = () => false, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
     let battle, listener, operation, closing, room, playerId, nextSend = 0, pendingSend, entered;
@@ -110,10 +111,14 @@ const XTZSTapMultiplayer = (() => {
       });
     }
 
+    function canSend() {
+      return !!room && room.players.length === 2 && !pendingSend && now() >= nextSend;
+    }
+
     function send(kind, seq, data) {
+      if (!canSend()) return false;
       const time = now();
-      if (!room || room.players.length !== 2 || pendingSend || time < nextSend) return false;
-      const msg = JSON.stringify({ v:1, room:room.id, kind, seq, data });
+      const msg = message(room.id, kind, seq, data);
       if (!fits(msg)) throw new Error('联机消息超过 2048 字节。');
       const token = generation;
       nextSend = time + 150;
@@ -123,7 +128,7 @@ const XTZSTapMultiplayer = (() => {
       return true;
     }
 
-    return { open, close, send };
+    return { open, close, canSend, send, fits:(kind, seq, data) => !!room && fits(message(room.id, kind, seq, data)) };
   }
 
   return { create };

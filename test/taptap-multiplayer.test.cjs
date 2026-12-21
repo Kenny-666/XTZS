@@ -8,7 +8,7 @@ const path = require('node:path');
 function harness(playerId = 'host') {
   const calls = [];
   let events, time = 0;
-  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v3', players:[{ id:'host' }] };
+  const info = { id:'room_1', ownerId:'host', type:'xtzs-duo-v4', players:[{ id:'host' }] };
   const battle = {
     registerListener(listener) { calls.push('register'); events = listener; },
     unregisterListener(listener) { assert.equal(listener, events); calls.push('unregister'); },
@@ -43,7 +43,11 @@ test('registers before connecting, tracks player entering, filters messages and 
   listener.onCustomMessageReceived({ playerId:'guest', msg:JSON.stringify(msg) });
   listener.onCustomMessageReceived({ playerId:'guest', message:msg });
   assert.deepEqual(h.messages, [msg,msg]);
+  assert.equal(h.client.canSend(), true);
+  assert.equal(h.client.fits('state', 1, '坏'.repeat(800)), false);
+  assert.equal(h.client.fits('state', 1, { text:'a'.repeat(1300), motion:{ t:10, p:[[200,100,1],[240,100,-1]], e:[] } }), true);
   assert.equal(h.client.send('state', 1, {}), true);
+  assert.equal(h.client.canSend(), false);
   assert.equal(h.client.send('state', 2, {}), false);
   await new Promise(setImmediate);
   h.advance(150);

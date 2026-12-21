@@ -4,9 +4,9 @@
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = 3;
+  const VERSION = 4;
   const LIMIT = 2 * 1024 * 1024;
-  const PART_SIZE = 1600;
+  const PART_SIZE = 1300;
   const MAX_PARTS = 512;
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const safeKey = key => !['__proto__', 'prototype', 'constructor'].includes(String(key));
@@ -108,7 +108,7 @@
       },
       next(state, commandAck = 0) {
         if (!pending) {
-          const clean = JSON.parse(JSON.stringify(state, (_key, value) =>
+          const clean = JSON.parse(JSON.stringify(typeof state === 'function' ? state() : state, (_key, value) =>
             typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)
               ? Math.round(value * 1000) / 1000 : value));
           const text = pack(baseline === null ? { full:clean } : { changes:diff(baseline, clean) });

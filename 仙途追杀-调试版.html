@@ -3119,9 +3119,10 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapIdenti
 /* SAVE_SYSTEM_END */
 /* TAPTAP_COOP_START */
 const XTZSTapMultiplayer = (() => {
-  const roomType = 'xtzs-duo-v3';
-  const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s/.test(value);
+  const roomType = 'xtzs-duo-v4';
+  const id = value => typeof value === 'string' && value.length <= 128 && value.length > 0 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const fits = text => typeof text === 'string' && text.length <= 2048 && encodeURIComponent(text).replace(/%[0-9A-F]{2}/g, 'x').length <= 2048;
+  const message = (room, kind, seq, data) => JSON.stringify({ v:1, room, kind, seq, data });
 
   function create({ tap, hasStartupLogin = () => false, onRoom = () => {}, onMessage = () => {}, onClosed = () => {}, now = Date.now, timeoutMs = 8000 }) {
     let battle, listener, operation, closing, room, playerId, nextSend = 0, pendingSend, entered;
@@ -3230,10 +3231,14 @@ const XTZSTapMultiplayer = (() => {
       });
     }
 
+    function canSend() {
+      return !!room && room.players.length === 2 && !pendingSend && now() >= nextSend;
+    }
+
     function send(kind, seq, data) {
+      if (!canSend()) return false;
       const time = now();
-      if (!room || room.players.length !== 2 || pendingSend || time < nextSend) return false;
-      const msg = JSON.stringify({ v:1, room:room.id, kind, seq, data });
+      const msg = message(room.id, kind, seq, data);
       if (!fits(msg)) throw new Error('联机消息超过 2048 字节。');
       const token = generation;
       nextSend = time + 150;
@@ -3243,7 +3248,7 @@ const XTZSTapMultiplayer = (() => {
       return true;
     }
 
-    return { open, close, send };
+    return { open, close, canSend, send, fits:(kind, seq, data) => !!room && fits(message(room.id, kind, seq, data)) };
   }
 
   return { create };
@@ -3256,9 +3261,9 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
 })(typeof globalThis === 'object' ? globalThis : this, function () {
   'use strict';
 
-  const VERSION = 3;
+  const VERSION = 4;
   const LIMIT = 2 * 1024 * 1024;
-  const PART_SIZE = 1600;
+  const PART_SIZE = 1300;
   const MAX_PARTS = 512;
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const safeKey = key => !['__proto__', 'prototype', 'constructor'].includes(String(key));
@@ -3360,7 +3365,7 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
       },
       next(state, commandAck = 0) {
         if (!pending) {
-          const clean = JSON.parse(JSON.stringify(state, (_key, value) =>
+          const clean = JSON.parse(JSON.stringify(typeof state === 'function' ? state() : state, (_key, value) =>
             typeof value === 'number' && Number.isFinite(value) && !Number.isInteger(value)
               ? Math.round(value * 1000) / 1000 : value));
           const text = pack(baseline === null ? { full:clean } : { changes:diff(baseline, clean) });
@@ -3400,7 +3405,7 @@ if (typeof module === 'object' && module.exports) module.exports = XTZSTapMultip
 });
 const XTZSTapCoopUi = (() => {
   const neutral = () => ({ x:0, y:0 });
-  const inviteMode = 'xtzs-duo-v3';
+  const inviteMode = 'xtzs-duo-v4';
   const validRoomId = value => typeof value === 'string' && value.length > 0 && value.length <= 128 && !/\s|[\x00-\x1f\x7f]/.test(value);
   const paths = ['sword', 'talisman', 'frost', 'thunder', 'qi'];
 
@@ -3478,13 +3483,13 @@ const XTZSTapCoopUi = (() => {
     const entry = get('entry'), occupancy = get('occupancy');
     const inviteBadge = document.createElement('small');
     inviteBadge.textContent = '有邀请'; inviteBadge.hidden = true; button.appendChild(inviteBadge);
-    let room, sender, receiver, init, snapshot, opened = false, busy = false, ready = false, matchStarted = false;
+    let room, sender, receiver, init, lastState, opened = false, busy = false, ready = false, matchStarted = false;
     let frame, last, lastPeer, seq = 0, peerSeq = 0, remote = neutral(), peerPath = 'sword';
     let actionGeneration = 0, pendingInvite = '', commandId = 0, commandAck = 0;
     const commands = [];
     const now = () => performance.now();
     const game = () => typeof bridge === 'function' ? bridge() : bridge;
-    const terminal = () => ['clear', 'over', 'win'].includes(snapshot?.state?.state);
+    const terminal = () => !!lastState?.outcome || ['clear', 'over', 'win'].includes(lastState?.state);
 
     function lobbyState() {
       entry.hidden = !!room;
@@ -3509,10 +3514,10 @@ const XTZSTapCoopUi = (() => {
       lobbyState();
     }
 
-    function updateStatus() {
-      const state = snapshot?.state;
+    function updateStatus(state) {
+      lastState = state;
       if (!state) return;
-      status.textContent = state.state === 'clear' || state.state === 'win' ? '试炼成功' : state.state === 'over' ? '全队倒下' : state.state === 'levelup' || state.state === 'paused' || state.paused ? '等待功法选择 / 暂停' : '玄剑宗试炼 · 功法自动施放';
+      status.textContent = state.outcome === 'won' || state.state === 'clear' || state.state === 'win' ? '试炼成功' : state.outcome === 'lost' || state.state === 'over' ? '全队倒下' : state.state === 'levelup' || state.state === 'paused' || state.paused ? '等待功法选择 / 暂停' : '玄剑宗试炼 · 功法自动施放';
       const players = state.players;
       if (Array.isArray(players) && players.length === 2) {
         const self = room?.host ? 0 : 1;
@@ -3534,7 +3539,7 @@ const XTZSTapCoopUi = (() => {
 
     function closed(message) {
       if (matchStarted) game()?.stop();
-      room = sender = receiver = init = snapshot = null;
+      room = sender = receiver = init = lastState = null;
       panel.classList.remove('coop-live'); panel.setAttribute('aria-modal', 'true');
       if (backdrop) backdrop.hidden = false;
       menu.inert = opened;
@@ -3550,14 +3555,15 @@ const XTZSTapCoopUi = (() => {
           if (!data.init || !Array.isArray(data.init.paths) || data.init.paths.length !== 2 || !data.init.paths.every(p => paths.includes(p)) || typeof data.init.seed !== 'string' || data.init.seed.length > 128 || !data.state) return false;
           if (!matchStarted) begin(data.init);
           if (game().apply(data.state) === false) return false;
-          snapshot = data; updateStatus(); return true;
+          updateStatus(data.state); return true;
         });
         if (!matchStarted) status.textContent = info.players.length === 1 ? '等待好友加入' : info.host ? '' : '等待房主开始';
         lobbyState();
       },
       onMessage(packet, from) {
-        if (!room || !Number.isSafeInteger(packet.seq) || packet.seq <= peerSeq) return;
+        if (!room || !Number.isSafeInteger(packet.seq) || packet.seq <= 0) return;
         if (room.host && from !== room.ownerId && packet.kind === 'input') {
+          if (packet.seq <= peerSeq) return;
           const data = packet.data, input = arena.readInput(data?.input);
           if (!input || !paths.includes(data.path) || !Number.isSafeInteger(data.ack) || data.ack < 0 || !Array.isArray(data.commands) || data.commands.length > 4) return;
           lastPeer = now(); peerSeq = packet.seq; remote = input; peerPath = data.path; ready = true;
@@ -3568,9 +3574,14 @@ const XTZSTapCoopUi = (() => {
           }
           lobbyState();
         } else if (!room.host && from === room.ownerId && packet.kind === 'state') {
-          if (!receiver.receive(packet.data)) return;
+          const data = packet.data;
+          if (!data || data.v !== arena.VERSION) return;
+          const accepted = receiver.receive(data);
+          if (packet.seq <= peerSeq) return;
+          const moved = matchStarted && game().applyMotion(data.motion);
+          if (!accepted && !moved) return;
           peerSeq = packet.seq; lastPeer = now();
-          const ack = packet.data.commandAck;
+          const ack = data.commandAck;
           if (Number.isSafeInteger(ack) && ack >= 0 && ack <= commandId) while (commands[0]?.id <= ack) commands.shift();
         }
       },
@@ -3590,12 +3601,19 @@ const XTZSTapCoopUi = (() => {
       try {
         if (room.host && matchStarted) {
           game().step(dt, [game().input(), time - lastPeer <= 600 ? remote : neutral()]);
-          snapshot = { init, state:game().snapshot() };
-          const data = sender.next(snapshot, commandAck);
-          if (send('state', data)) sender.sent();
-          updateStatus();
-        } else if (!room.host) send('input', { input:matchStarted ? game().input() : neutral(), path:path.value,
-          ack:receiver.acknowledged, commands:commands.slice(0, 4) });
+          if (!transport.canSend()) return;
+          const data = sender.next(() => ({ init, state:game().snapshot() }), commandAck);
+          const motion = game().motion();
+          const packet = { ...data, motion };
+          // Position samples bypass fragment assembly; trim distant enemies, never players.
+          while (!transport.fits('state', seq + 1, packet) && motion.e.length) motion.e.pop();
+          if (send('state', packet)) sender.sent();
+          updateStatus(game().status());
+        } else if (!room.host) {
+          const input = matchStarted ? game().input() : neutral();
+          if (matchStarted) game().visualStep(dt, input);
+          send('input', { input, path:path.value, ack:receiver.acknowledged, commands:commands.slice(0, 4) });
+        }
       } catch (error) {
         console.warn('试炼同步失败', error);
         void transport.close('试炼状态无法同步，请返回主页重开房间。');
@@ -6646,9 +6664,8 @@ function bossWatch(dt){
   }
 }
 
-function updatePlayerMotion(dt, controls){
-  const p = G.player;
-  p.inv = Math.max(0, p.inv - dt);
+function updatePlayerMotion(dt, controls, p = G.player, mods = G.mods){
+  if(p === G.player) p.inv = Math.max(0, p.inv - dt);
   /* --- 移动：单指浮动摇杆，推哪走哪，松手就停 --- */
   let ix = controls ? controls.x : joy.on ? joy.dx : 0, iy = controls ? controls.y : joy.on ? joy.dy : 0;
   if(!controls && (keys['a'] || keys['arrowleft'])) ix -= 1;
@@ -6669,7 +6686,7 @@ function updatePlayerMotion(dt, controls){
     p.sdx += (ix - p.sdx) * lk;
     p.sdy += (iy - p.sdy) * lk;
   }
-  const spd = p.speed * G.mods.move * (chilled ? 0.60 : 1);
+  const spd = p.speed * mods.move * (chilled ? 0.60 : 1);
   const vx = spd * p.sdx, vy = spd * p.sdy;
   if(im !== 0){
     const ox = p.x, oy = p.y;
@@ -12126,7 +12143,7 @@ function drawHero(p){
   fjSword(p, view, WW, flip, lift, tilt);
 
   /* 剑光尾迹 */
-  if(!animatedActors && !reducedMotion && p.moving && (!p.trT || G.time - p.trT > 0.055)){
+  if(!coopVisual && !animatedActors && !reducedMotion && p.moving && (!p.trT || G.time - p.trT > 0.055)){
     p.trT = G.time;
     G.particles.push({
       x: p.x - mx * WW * 0.35,
@@ -12159,7 +12176,8 @@ function draw(){
     return;
   }
 
-  const cam = G.cam;
+  const cam = coopVisual?.cam || G.cam;
+  const viewer = coopVisual?.players[coopSelf] || G.player;
   const s = G.sect || SECTS[0];
   let sx = 0, sy = 0;
   if(G.shake > 0 && !reducedMotion){ sx = (visualRandom() - 0.5) * G.shake; sy = (visualRandom() - 0.5) * G.shake; }
@@ -12184,7 +12202,7 @@ function draw(){
 
   const vwW = vw / scale, vhW = vh / scale;
   const [tx0, tx1, ty0, ty1] = visibleTerrainTiles(cam.x, cam.y, vwW, vhW);
-  const terrain = { ctx, grid, scene:SCENE, tiles:PAT, props, time:G.time, playerX:G.player.x };
+  const terrain = { ctx, grid, scene:SCENE, tiles:PAT, props, time:G.time, playerX:viewer.x };
 
   /* 地板 */
   if(!in3d) drawFloorTiles(tx0, tx1, ty0, ty1, s, terrain);
@@ -12199,7 +12217,7 @@ function draw(){
   if(!lowGraphics) drawVeinScars();
 
   /* 罡派常驻法阵 */
-  if(trialCoopBridge?.isActive()) coopPlayers.forEach((actor, slot) => { const restoreCoop = coopEnter(slot); try { drawQiAura(); } finally { restoreCoop(); } });
+  if(trialCoopBridge?.isActive()) coopDrawPlayers(drawQiAura);
   else drawQiAura();
 
   /* 血痕 */
@@ -12563,8 +12581,8 @@ function drawIceOn(z, in3d){
   /* 追兵 */
   if(!in3d) drawFallenEnemies();
   for(let i = 0; i < G.zombies.length; i++){
-    const z = G.zombies[i];
-    if(Math.abs(z.x - G.player.x) > vwW) continue;
+    const z = coopDrawEnemy(G.zombies[i]);
+    if(Math.abs(z.x - viewer.x) > vwW) continue;
     if(z.boss){ drawBoss(z, z.sect || s, in3d); continue; }
     if(!in3d){
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -12847,7 +12865,7 @@ function drawIceOn(z, in3d){
   ctx.globalAlpha = 1;
 
   };
-  if(trialCoopBridge?.isActive()) coopPlayers.forEach((actor, slot) => { const restoreCoop = coopEnter(slot); try { drawPlayer(); } finally { restoreCoop(); } });
+  if(trialCoopBridge?.isActive()) coopDrawPlayers(drawPlayer);
   else drawPlayer();
 
   /* 飘字（修为 / 连杀） */
@@ -13607,6 +13625,127 @@ function coopControls(value){
   const finite = v => Number.isFinite(v) ? Math.max(-1,Math.min(1,v)) : 0;
   return { x:finite(value?.x ?? value?.dx), y:finite(value?.y ?? value?.dy) };
 }
+const COOP_MOTION_BUDGET = 650;
+const COOP_MOTION_SNAP = TILE * 2;
+let coopMotionTick = -1, coopVisual = null;
+function coopMotionTime(){
+  return coopMotionTick = Math.max(coopMotionTick + 1, Math.floor(performance.now()));
+}
+function coopMotionFlags(){
+  if(['dead','clear','win','menu'].includes(G.state)) return 3;
+  return G.state === 'playing' ? 0 : 1;
+}
+function coopMotionDown(){
+  return (coopPlayers[0].player.hp <= 0 ? 1 : 0) | (coopPlayers[1].player.hp <= 0 ? 2 : 0);
+}
+function coopMotionPlayer(p){
+  const point = v => Number(v.toFixed(1));
+  return [point(p.x), point(p.y), p.face < 0 ? -1 : 1];
+}
+function coopMotionValid(data){
+  const point = (x,y) => Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= W && y >= 0 && y <= H;
+  return Number.isSafeInteger(data?.t) && data.t >= 0 &&
+    (data.f === undefined || [0,1,2,3].includes(data.f)) &&
+    (data.d === undefined || [0,1,2,3].includes(data.d)) &&
+    Array.isArray(data.p) && data.p.length === 2 && data.p.every(p =>
+      Array.isArray(p) && p.length === 3 && point(p[0],p[1]) && (p[2] === -1 || p[2] === 1)) &&
+    Array.isArray(data.e) && data.e.length <= 64 && data.e.every(e =>
+      Array.isArray(e) && e.length === 3 && Number.isSafeInteger(e[0]) && e[0] >= 0 && point(e[1],e[2]));
+}
+function coopVisualActor(p){
+  return { x:p.x, y:p.y, face:p.face, sdx:0, sdy:0, mvx:0, mvy:0, moving:false };
+}
+function coopVisualCamera(dt){
+  const { cam, players } = coopVisual, p = players[coopSelf];
+  const x = clampCam(p.x - vw / scale * CAM_FRAC, W - vw / scale, 0);
+  const y = clampCam(p.y - vh / (2 * scale), H - vh / scale, 0);
+  const follow = dt === undefined ? 1 : Math.min(1, dt * 7);
+  cam.x += (x - cam.x) * follow; cam.y += (y - cam.y) * follow;
+}
+function coopDrawPlayers(drawActor){
+  coopPlayers.forEach((actor, slot) => {
+    const restore = coopEnter(slot), original = G.player;
+    const display = coopVisual?.players[slot];
+    if(display) G.player = Object.assign(display, {
+      ...original, x:display.x, y:display.y, face:display.face, sdx:display.sdx, sdy:display.sdy,
+      mvx:display.mvx, mvy:display.mvy, moving:display.moving
+    });
+    try { drawActor(); } finally { G.player = original; restore(); }
+  });
+}
+function coopDrawEnemy(enemy){
+  const track = coopVisual?.enemies.get(enemy.id);
+  if(!track) return enemy;
+  const display = Object.assign(track.display, enemy, { x:track.x, y:track.y });
+  const action = enemySpriteActions.get(enemy);
+  if(action) enemySpriteActions.set(display,action); else enemySpriteActions.delete(display);
+  if(enemy.boss){
+    const release = elderReleases.get(enemy);
+    if(release !== undefined) elderReleases.set(display,release); else elderReleases.delete(display);
+  }
+  return display;
+}
+function coopMotionTarget(actor, x, y, t, duration, snap){
+  actor.t = t;
+  if(snap || Math.hypot(x - actor.x, y - actor.y) > COOP_MOTION_SNAP){
+    actor.x = x; actor.y = y; actor.remaining = 0;
+  }else actor.remaining = duration;
+  actor.targetX = x; actor.targetY = y;
+}
+function coopVisualEnemy(id, x, y, t, duration, snap){
+  const enemies = coopVisual.enemies;
+  let actor = enemies.get(id);
+  if(!actor){
+    actor = {x,y,display:{}};
+    enemies.set(id, actor);
+  }
+  if(actor.t === undefined || t > actor.t) coopMotionTarget(actor,x,y,t,duration,snap);
+}
+function coopAcceptMotion({t,p,e,f = 0,d}, fromSnapshot = false){
+  const visual = coopVisual;
+  if(t <= visual.t || (visual.flags & 2 && !(f & 2))) return false;
+  const { players } = visual;
+  const duration = visual.t < 0 ? 0.15 : Math.max(0.08, Math.min(0.22, (t - visual.t) / 1000));
+  const frozen = !!f;
+  const initial = !visual.hasSample, previousDown = visual.down;
+  visual.t = t; visual.flags = f; visual.down = d ?? coopMotionDown(); visual.age = 0; visual.hasSample = true;
+  for(let slot = 0; slot < players.length; slot++){
+    const actor = players[slot], [x,y,face] = p[slot];
+    const teleport = actor.t !== undefined && Math.hypot(x - actor.targetX, y - actor.targetY) > COOP_MOTION_SNAP;
+    const snap = frozen || teleport || ((previousDown | visual.down) & (1 << slot));
+    if(slot !== coopSelf){
+      coopMotionTarget(actor,x,y,t,duration,snap || initial);
+      actor.face = face;
+      if(snap || initial){ actor.mvx = 0; actor.mvy = 0; actor.moving = false; heroMotion.reset(actor); }
+      continue;
+    }
+    const errorX = x - actor.x, errorY = y - actor.y;
+    if(snap || (initial && fromSnapshot && !visual.predicted) || Math.hypot(errorX,errorY) > COOP_MOTION_SNAP){
+      actor.x = x; actor.y = y; actor.sdx = 0; actor.sdy = 0;
+      actor.mvx = 0; actor.mvy = 0; actor.moving = false; actor.face = face;
+      actor.fixX = 0; actor.fixY = 0;
+      heroMotion.reset(actor); coopVisualCamera();
+    }else{
+      actor.fixX = errorX; actor.fixY = errorY;
+      if(!actor.moving) actor.face = face;
+    }
+    actor.targetX = x; actor.targetY = y; actor.t = t;
+  }
+  for(const [id,x,y] of e) coopVisualEnemy(id,x,y,t,duration,frozen);
+  // The enemy list is capped, so absence is not a removal. Snapshots own life cycles.
+  if(!fromSnapshot){
+    const known = new Set(G.zombies.map(enemy => enemy.id));
+    for(const [id,actor] of visual.enemies) if(!known.has(id) && t - actor.t > 1000) visual.enemies.delete(id);
+  }
+  return true;
+}
+function coopStepTrack(actor, dt){
+  if(!(actor.remaining > 0)) return;
+  const a = Math.min(1, dt / actor.remaining);
+  actor.x += (actor.targetX - actor.x) * a;
+  actor.y += (actor.targetY - actor.y) * a;
+  actor.remaining -= dt;
+}
 trialCoopBridge = {
   start({seed, self = 0, host = false, paths = ['sword','sword']} = {}){
     if(tapStartupGate?.pending) return false;
@@ -13634,6 +13773,9 @@ trialCoopBridge = {
       return actor;
     });
     coopSlot = coopSelf; coopLoad(coopSelf); coopInputs = [{x:0,y:0},{x:0,y:0}];
+    coopMotionTick = -1;
+    coopVisual = coopHost ? null : { t:-1, snapshotTick:-1, flags:0, down:0, age:0, hasSample:false, predicted:false,
+      players:coopPlayers.map(actor => coopVisualActor(actor.player)), enemies:new Map(), cam:{...G.cam} };
     coopOwnEntities(); simulationClock.reset(); last = null;
     coopSyncUI(); return true;
   },
@@ -13641,6 +13783,7 @@ trialCoopBridge = {
     if(!coopActive) return;
     coopCapture(coopSlot); coopLoad(coopSelf);
     coopActive = false; coopHost = false; coopPlayers = []; coopInputs = []; coopPaused = false; coopSender = null;
+    coopVisual = null;
     runMode = coopPreviousMode; simulationClock.reset(); last = null;
     pendingCards = []; levelSource = null; batchUpgrades = false; parkedOffer = null;
     resetInput(); hideAllOverlays(); G.state = 'menu'; Bgm.stop();
@@ -13665,7 +13808,7 @@ trialCoopBridge = {
     // Cosmetic particles are sampled for bandwidth; all damaging entities remain complete.
     state.particles = G.particles.slice(-96);
     for(const key of coopActorKeys) delete state[key];
-    return coopPlain({ version:1, seed:G.seed, state:G.state === 'dead' ? 'over' : G.state === 'manualPause' ? 'paused' : G.state, world:state, players:coopPlayers.map((actor,slot) => ({
+    return coopPlain({ version:1, mt:coopHost ? coopMotionTime() : coopVisual.snapshotTick, seed:G.seed, state:G.state === 'dead' ? 'over' : G.state === 'manualPause' ? 'paused' : G.state, world:state, players:coopPlayers.map((actor,slot) => ({
       slot, player:actor.player, mods:actor.mods, fields:actor.fields, offer:coopOffer(slot)
     })), map:{grid, floorByCol, props, chests, escapeX, startX, hallX}, paused:coopPaused,
       visuals:{ enemies:G.zombies.map(enemy => ({id:enemy.id,action:enemySpriteActions.get(enemy)})),
@@ -13698,7 +13841,81 @@ trialCoopBridge = {
     const p = G.player;
     G.cam.x = clampCam(p.x - vw / scale * CAM_FRAC,W - vw / scale,0);
     G.cam.y = clampCam(p.y - vh / (2 * scale),H - vh / scale,0);
+    const stamped = Number.isSafeInteger(incoming.mt) && incoming.mt >= 0;
+    const previous = coopVisual.t;
+    const t = stamped ? incoming.mt : previous < 0 ? 0 : -1;
+    const flags = coopMotionFlags();
+    coopVisual.snapshotTick = stamped ? incoming.mt : -1;
+    const accepted = t > previous && coopAcceptMotion({ t, p:coopPlayers.map(({player:p}) => [p.x,p.y,p.face]),
+      e:[], f:flags, d:coopMotionDown() }, true);
+    if(t >= 0){
+      for(const [id,track] of coopVisual.enemies) if(track.t <= t && !enemies.has(id)) coopVisual.enemies.delete(id);
+      for(const enemy of G.zombies) coopVisualEnemy(enemy.id, enemy.x, enemy.y, t, 0.15, !!flags && accepted);
+    }
+    if(accepted && !stamped){
+      coopVisual.t = -1;
+      for(const actor of coopVisual.players) actor.t = undefined;
+      for(const track of coopVisual.enemies.values()) track.t = -1;
+    }
     coopSyncUI(); draw(); return true;
+  },
+  motion(){
+    if(!coopActive || !coopHost) return null;
+    const data = { t:coopMotionTime(), p:coopPlayers.map(actor => coopMotionPlayer(actor.player)), e:[], d:coopMotionDown() };
+    const flags = coopMotionFlags();
+    if(flags) data.f = flags;
+    const distance = enemy => Math.min(...coopPlayers.map(({player:p}) => dist2(enemy.x,enemy.y,p.x,p.y)));
+    const enemies = G.zombies.filter(enemy => !enemy.dead).map(enemy => ({enemy, d:distance(enemy)})).sort((a,b) => a.d - b.d);
+    let length = JSON.stringify(data).length;
+    for(const {enemy} of enemies){
+      const point = [enemy.id, Math.round(enemy.x), Math.round(enemy.y)];
+      length += JSON.stringify(point).length + (data.e.length ? 1 : 0);
+      if(length > COOP_MOTION_BUDGET || data.e.length === 64) break;
+      data.e.push(point);
+    }
+    return data;
+  },
+  applyMotion(data){
+    return !!coopVisual && coopMotionValid(data) && coopAcceptMotion(data);
+  },
+  visualStep(dt, input){
+    if(!coopVisual || !Number.isFinite(dt) || dt <= 0 || document.hidden) return;
+    const visual = coopVisual;
+    visual.age += dt;
+    dt = Math.min(dt, 0.05);
+    if(visual.flags) return;
+    const self = visual.players[coopSelf], remote = visual.players[1 - coopSelf];
+    const ox = remote.x, oy = remote.y;
+    coopStepTrack(remote,dt);
+    const dx = remote.x - ox, dy = remote.y - oy;
+    remote.mvx = dx / dt / 250; remote.mvy = dy / dt / 250;
+    remote.moving = dx !== 0 || dy !== 0;
+    if(animatedActors) heroMotion.travel(remote,dx,dy,dt);
+    for(const enemy of visual.enemies.values()) coopStepTrack(enemy,dt);
+    const p = G.player;
+    if(!(visual.down & (1 << coopSelf))){
+      self.speed = p.speed; self.r = p.r; self.chillT = p.chillT;
+      const controls = coopControls(visual.age < 0.6 ? input : null);
+      if(controls.x || controls.y) visual.predicted = true;
+      for(let left = dt; left > 0;){
+        const step = Math.min(left,1 / 60); left -= step;
+        const beforeX = self.x, beforeY = self.y;
+        updatePlayerMotion(step,controls,self,G.mods);
+        let correction = 1 - Math.exp(-step * (self.moving ? 3 : 8));
+        const x = self.x, y = self.y;
+        if(self.moving){
+          const error = Math.hypot(self.fixX || 0,self.fixY || 0);
+          // Do not let a delayed host sample cancel held input.
+          const intended = Math.hypot(self.sdx,self.sdy) * self.speed * G.mods.move * step * (self.chillT > 0 ? 0.60 : 1);
+          if(error && Math.hypot(x - beforeX,y - beforeY) > 0) correction = Math.min(correction,intended * 0.2 / error);
+        }
+        moveEntity(self,(self.fixX || 0) * correction,0,self.r);
+        moveEntity(self,0,(self.fixY || 0) * correction,self.r);
+        self.fixX = self.x === x ? 0 : self.fixX - (self.x - x);
+        self.fixY = self.y === y ? 0 : self.fixY - (self.y - y);
+      }
+    }
+    coopVisualCamera(dt);
   },
   input(){
     return coopControls({ x:(joy.on ? joy.dx : 0) + (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0),

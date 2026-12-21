@@ -165,12 +165,13 @@ function loadGame(seed = 12345, search = '?campaign=1', storage, start = true, {
 
 test('two embedded H5 clients relay guest controls, share an outcome and leave without writing saves', async () => {
   const rooms = new Map(), snapshots = [], inputs = [];
+  let withholdWorld = false;
   const embedded = compileHtml(makeEmbeddedHtml(html, undefined, { coop:true, startupLogin:true }));
   const makeClient = id => {
     let listener, onShow, completeStartup, time = 1, writes = 0, logins = 0;
     const frames = new Map(), events = new Map();
     let nextFrame = 0;
-    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v3', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
+    const joinRoom = () => ({ id:'r', type:'xtzs-duo-v4', ownerId:'host', players:[...rooms.keys()].map(id => ({ id })) });
     const battle = {
       registerListener(value) { listener = value; },
       unregisterListener() { listener = null; },
@@ -184,9 +185,13 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
       },
       sendCustomMessage({ data, success }) {
         const packet = JSON.parse(data.msg);
-        if (id === 'host' && packet.kind === 'state') snapshots.push(packet.data);
+        if (id === 'host' && packet.kind === 'state') {
+          assert.ok(Buffer.byteLength(data.msg) <= 2048);
+          snapshots.push(packet.data);
+          if (withholdWorld) delete packet.data.text;
+        }
         if (id === 'guest' && packet.kind === 'input') inputs.push(packet.data);
-        for (const [peer, target] of rooms) if (peer !== id) target()?.onCustomMessageReceived({ playerId:id, msg:data.msg });
+        for (const [peer, target] of rooms) if (peer !== id) target()?.onCustomMessageReceived({ playerId:id, msg:JSON.stringify(packet) });
         success();
       },
       leaveRoom({ success }) {
@@ -262,16 +267,35 @@ test('two embedded H5 clients relay guest controls, share an outcome and leave w
   assert.equal(guest.control('match', 'hidden'), false, 'guest enters the original trial only after a complete initial state');
   const initial = host.game.evalGame('trialCoopBridge.snapshot()');
   assert.equal(host.ui("querySelector('canvas')"), null, 'no separate multiplayer battlefield');
+  const actor = (data, slot) => data.players[slot].player || data.players[slot];
+  const ghost = guest.game.evalGame('trialCoopBridge.snapshot()');
+  withholdWorld = true;
+  const beforePrediction = guest.game.evalGame('coopVisual.players[1].x');
   guest.key('keydown', 'd');
+  guest.step();
+  assert.ok(guest.game.evalGame('coopVisual.players[1].x') > beforePrediction, 'guest moves on the next frame without a host response');
+  assert.equal(actor(host.game.evalGame('trialCoopBridge.snapshot()'), 1).x, actor(initial, 1).x);
   for (let i = 0; i < 45; i++) { host.step(); guest.step(); await guest.flush(); }
   guest.key('keyup', 'd');
   assert.match(host.control('status', 'textContent'), /玄剑宗试炼/);
   assert.ok(inputs.some(data => data.input.x === 1));
   const moved = host.game.evalGame('trialCoopBridge.snapshot()');
-  const actor = (data, slot) => data.players[slot].player || data.players[slot];
+  assert.ok(snapshots.at(-1).motion.p[1][0] > actor(initial, 1).x);
+  assert.equal(guest.game.evalGame('trialCoopBridge.snapshot().world.time'), ghost.world.time, 'position traffic does not advance authoritative combat without a complete snapshot');
   assert.ok(actor(moved, 1).x > actor(initial, 1).x);
   assert.equal(actor(moved, 0).x, actor(initial, 0).x);
-  assert.ok(snapshots.every(packet => Buffer.byteLength(JSON.stringify(packet)) < 2048));
+  const peerX = guest.game.evalGame('coopVisual.players[0].x');
+  host.key('keydown', 'd');
+  for (let i = 0; i < 18; i++) { host.step(); guest.step(); await guest.flush(); }
+  host.key('keyup', 'd');
+  assert.ok(guest.game.evalGame('coopVisual.players[0].x') > peerX, 'remote interpolation continues while all world fragments are missing');
+  host.game.evalGame("trialCoopBridge.command(0, {kind:'pause', paused:true})");
+  for (let i = 0; i < 12; i++) { host.step(); guest.step(); await guest.flush(); }
+  const pausedX = guest.game.evalGame('coopVisual.players[1].x');
+  guest.key('keydown', 'd'); guest.step(); guest.key('keyup', 'd');
+  assert.equal(guest.game.evalGame('coopVisual.players[1].x'), pausedX, 'host pause stops prediction without waiting for world fragments');
+  host.game.evalGame("trialCoopBridge.command(0, {kind:'pause', paused:false})");
+  withholdWorld = false;
 
   host.game.evalGame('{ const restore = coopEnter(1); G.pendingLevels = 1; restore(); }');
   for (let i = 0; i < 240 && guest.game.evalGame('trialCoopBridge.status().pendingLevels') !== 1; i++) {
