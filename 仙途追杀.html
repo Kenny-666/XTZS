@@ -310,7 +310,8 @@
   .p-set{max-width:520px;}
   /* v0.94-r2：设置面板用 flex 居中 + 覆盖层纵向滚动，短屏可滑到底、不裁剪按钮 */
   #pauseOv{display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;}
-  #pauseOv .p-set{margin:auto;width:auto;max-width:min(520px,92vw);overflow:visible;}
+  #pauseOv .p-set{margin:auto;width:auto;max-width:min(520px,92vw);overflow:visible;
+    transform:scale(var(--pause-scale,1));transform-origin:center;}
   #pauseOv input[type=range]{touch-action:pan-x;}
   .set-rows{display:flex;flex-direction:column;gap:16px;margin:24px 0 4px;padding:0 6px;}
   .set-row{display:grid;grid-template-columns:92px 1fr 44px;align-items:center;gap:14px;
@@ -839,6 +840,16 @@
     #stage :is(#pathOv,#diffOv,#levelOv) .cards .c-desc{font-size:12px;}
     #stage :is(#pathOv,#diffOv,#levelOv) .cards .c-foot{position:static;font-size:11px;}
   }
+  /* v0.96：真竖屏（不再整体转 90°）下的标题与卡片重排 */
+  #stage.portrait :is(#pathOv,#diffOv,#levelOv) .h2{white-space:nowrap;font-size:clamp(15px,4.4cqw,22px);letter-spacing:.1em;}
+  #stage.portrait #diffOv .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+  #stage.portrait #diffOv .cards .card{width:100%;max-width:none;height:auto;min-height:104px;padding:9px 6px;overflow-wrap:anywhere;}
+  #stage.portrait #diffOv .cards .badge{width:32px;height:32px;flex-basis:32px;}
+  #stage.portrait #diffOv .cards .c-desc{font-size:11px;}
+  #stage.portrait #diffOv .cards .c-foot{position:static;font-size:10px;}
+  #stage.portrait :is(#pathOv,#levelOv) .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  #stage.portrait :is(#pathOv,#levelOv) .cards .card{width:100%;max-width:none;height:auto;padding:10px 8px;overflow-wrap:anywhere;}
+  #stage.portrait :is(#pathOv,#levelOv) .cards .c-foot{position:static;}
 </style>
 <link rel="prefetch" href="./dist/preview3d.js" as="script">
 </head>
@@ -4349,6 +4360,7 @@ function elderBgmKey(){ return sectKeyOf(G ? G.sectIdx : 0) + '_elder'; }
     AudioSys.unlock();
     /* v0.94.2：首次交互（点击/按键）即请求全屏；无手势时浏览器会拦截，静默失败 */
     goFullscreen();
+    if(embeddedH5) tryLockLandscapeH5();
     if(!AudioSys.key() && typeof G !== 'undefined' && G && G.state === 'menu') AudioSys.play('main_menu');
     window.removeEventListener('pointerdown', unlock);
     window.removeEventListener('keydown', unlock);
@@ -8906,7 +8918,7 @@ function drawComboBadge(){
   const fade = Math.min(1, G.comboT / 0.7);
   const tier = G.combo >= 50 ? 3 : G.combo >= 25 ? 2 : G.combo >= 10 ? 1 : 0;
   const col = ['#E8C46A', '#FFD98A', '#FFB15A', '#FF7A5E'][tier];
-  const R = (22 + Math.min(6, G.combo * 0.09)) * Math.min(1, HUD.s);
+  const R = (22 + Math.min(6, G.combo * 0.09)) * Math.min(1.7, HUD.s || 1);
   const cx = HUD.comboX, cy = HUD.comboTop + R + 8;
   ctx.save();
   ctx.globalAlpha = fade;
@@ -8969,8 +8981,11 @@ function drawStatBar(){
   ];
 
   const small = vw < 520;
-  const c = Math.min(1, HUD.s || 1);
-  const fs = (small ? 10 : 11) * c, padX = (small ? 6 : 11) * c, gap = (small ? 8 : 16) * c, h = (small ? 12 : 14) * c;
+  const c = Math.min(1.8, HUD.s || 1);
+  /* v0.96：字号有下限，竖屏小屏不再压到 7px 看不清 */
+  const fs = Math.max(9.5, (small ? 10 : 11) * c);
+  const padX = (small ? 6 : 11) * Math.max(1, c), gap = (small ? 8 : 16) * Math.max(1, c);
+  const h = Math.max(fs + 3, (small ? 12 : 14) * c);
   const { l, r, b } = HUD.insets;
   const safeWidth = vw - l - r;
   const maxW = Math.max(40, safeWidth - 156);
@@ -9099,20 +9114,26 @@ function skillIcon(g, id, R){
   g.restore();
 }
 
-function drawSkillBar(){
-  if(G.state !== 'playing' || !G.player) return;
-  const p = G.player;
-  if(!p.weapons) return;
+/* v0.96：技能栏尺寸只算一次，HUD 布局与绘制共用，避免两边公式漂移 */
+function skillBarMetrics(){
   const small = vw < 520;
-  const c = Math.min(1, HUD.s || 1);
-  const { l, r, b } = HUD.insets;
+  const c = Math.min(1.8, HUD.s || 1);
+  const ins = HUD.insets || { l:0, r:0, b:0 };
+  const l = ins.l || 0, r = ins.r || 0;
   const safeWidth = vw - l - r;
   const gapUnits = small ? 12 : 18, sizeUnits = small ? 36 : 50;
   const fit = Math.min(c, Math.max(40, safeWidth - 132) / (sizeUnits * 5 + gapUnits * 4));
   const S = sizeUnits * fit, GAP = gapUnits * fit;
-  const totalW = S * 5 + GAP * 4;
+  return { l, r, b:ins.b || 0, safeWidth, c, S, GAP, totalW:S * 5 + GAP * 4 };
+}
+
+function drawSkillBar(){
+  if(G.state !== 'playing' || !G.player) return;
+  const p = G.player;
+  if(!p.weapons) return;
+  const { l, b, safeWidth, c, S, GAP, totalW } = skillBarMetrics();
   const x0 = l + (safeWidth - totalW) / 2;
-  const bottomY = (STAT_TOP || (vh - b - 46)) - 14;
+  const bottomY = (STAT_TOP || (vh - b - 46)) - 16;
   const topY = bottomY - S;
   ctx.save();
   for(let i = 0; i < 5; i++){
@@ -9162,7 +9183,7 @@ function drawSkillBar(){
         ctx.beginPath(); ctx.arc(0, 0, R * 0.72, a0, a0 + Math.PI * 2 * k);
         ctx.strokeStyle = 'rgba(232,196,106,.30)'; ctx.lineWidth = 1; ctx.stroke();
       }
-      if(!small && remain > 0.05){
+      if(vw >= 520 && remain > 0.05){
         ctx.font = '400 ' + Math.round(13 * c) + 'px Georgia,"Noto Serif CJK SC",serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = 'rgba(246,236,214,.96)';
@@ -9171,7 +9192,8 @@ function drawSkillBar(){
       ctx.font = '400 ' + Math.round(9 * c) + 'px Georgia,"Noto Serif CJK SC",serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = lv >= MAX_LV ? '#FFD98A' : 'rgba(214,196,150,.9)';
-      ctx.fillText(String(lv), 0, S / 2 + 7 * c);
+      /* v0.96：等级角标收进圆内底部，大屏不再压到下方统计条 */
+      ctx.fillText(String(lv), 0, S / 2 - Math.max(7, 9 * c));
     }
     ctx.restore();
   }
@@ -9191,13 +9213,16 @@ function drawDpsPanel(){
   const maxV = Math.max(1, G.dps.peak || 1);
   const { right, top, bottom, width:BW } = HUD.dps;
   const narrow = vw < 520 || vh < 560;
-  const GAP = narrow ? 3 : 6;
-  const y0 = top + 18, x0 = right - BW;
-  const BH = Math.min(narrow ? 14 : 17, Math.floor((bottom - y0 - (rows.length - 1) * GAP) / rows.length));
+  /* v0.96：面板内所有字号/行高跟随 uiScale，大屏不再钉死 11px */
+  const u = Math.min(1.8, HUD.s || 1);
+  const GAP = (narrow ? 3 : 6) * u;
+  const headFs = Math.max(narrow ? 10 : 11, (narrow ? 10 : 11) * u);
+  const y0 = top + 18 * u, x0 = right - BW;
+  const BH = Math.min(narrow ? 14 : 17 * u, Math.floor((bottom - y0 - (rows.length - 1) * GAP) / rows.length));
   if(BH < 11){
     if(bottom - top < 14) return;
     ctx.save();
-    ctx.font = '700 11px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.font = '700 ' + Math.max(11, 11 * u) + 'px sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
     ctx.fillStyle = '#F6E3A8';
     ctx.fillText('秒伤 ' + Math.round(rows.reduce((total, row) => total + row.v, 0)), right, top, BW);
     ctx.restore();
@@ -9206,10 +9231,10 @@ function drawDpsPanel(){
   ctx.save();
   ctx.textBaseline = 'middle';
   const total = rows.reduce((sum, row) => sum + row.v, 0);
-  ctx.font = '400 11px sans-serif';
+  ctx.font = '400 ' + headFs + 'px sans-serif';
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(232,196,106,.85)';
-  ctx.fillText('秒伤 ' + Math.round(total), right, top + 7, BW);
+  ctx.fillText('秒伤 ' + Math.round(total), right, top + 7 * u, BW);
   for(let i = 0; i < rows.length; i++){
     const r = rows[i], y = y0 + i * (BH + GAP);
     const ratio = Math.min(1, r.v / maxV);
@@ -9229,27 +9254,27 @@ function drawDpsPanel(){
       roundRectPath(x0 + BW - bw, y, bw, BH, 1); ctx.stroke();
     }
     /* 名称底板：条被填满时靠一层左侧暗渐变保证白字看得清 */
-    const shieldW = Math.min(BW, narrow ? 62 : 74);
+    const shieldW = Math.min(BW, (narrow ? 62 : 74) * u);
     const sg = ctx.createLinearGradient(x0, 0, x0 + shieldW, 0);
     sg.addColorStop(0, 'rgba(3,7,10,.62)');
     sg.addColorStop(1, 'rgba(3,7,10,0)');
     ctx.fillStyle = sg;
     roundRectPath(x0, y, shieldW, BH, 1); ctx.fill();
     /* 名称在条内左端 */
-    ctx.font = '400 ' + (narrow ? 10 : 12) + 'px "AR PL UKai CN","Kaiti SC",serif';
+    ctx.font = '400 ' + Math.max(narrow ? 10 : 12, (narrow ? 10 : 12) * u) + 'px "AR PL UKai CN","Kaiti SC",serif';
     ctx.textAlign = 'left';
     const nm = (WDEF[r.k] && WDEF[r.k].name) || r.k;
     ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 3;
     const labelY = y + BH / 2 + 0.5, labelWidth = BW * .48 - 8;
-    ctx.strokeText(nm, x0 + 6, labelY, labelWidth);
+    ctx.strokeText(nm, x0 + 6 * u, labelY, labelWidth);
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillText(nm, x0 + 6, labelY, labelWidth);
-    ctx.font = '400 ' + (narrow ? 11 : 13) + 'px Georgia,"Noto Serif CJK SC",serif';
+    ctx.fillText(nm, x0 + 6 * u, labelY, labelWidth);
+    ctx.font = '400 ' + Math.max(narrow ? 11 : 13, (narrow ? 11 : 13) * u) + 'px Georgia,"Noto Serif CJK SC",serif';
     ctx.textAlign = 'right';
     const txt = Math.round(r.v).toLocaleString() + '/s';
     ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 3;
-    ctx.strokeText(txt, right - 6, labelY, labelWidth);
-    ctx.fillText(txt, right - 6, labelY, labelWidth);
+    ctx.strokeText(txt, right - 6 * u, labelY, labelWidth);
+    ctx.fillText(txt, right - 6 * u, labelY, labelWidth);
   }
   ctx.restore();
 }
@@ -10596,7 +10621,14 @@ function layoutHud(){
   ins.t = Math.min(ins.t, vh / 4); ins.b = Math.min(ins.b, vh / 4);
   HUD.insets = ins;
   const width = vw - ins.l - ins.r, height = vh - ins.t - ins.b;
-  const s = Math.min(1.25, width / 390, height / 245, Math.max(.76, Math.min(width / 1280, height / 720)));
+  /* v0.96 方案 A：界面缩放与世界缩放同源，删掉 1.25 倍硬上限。
+     横屏 = min(宽/880, 高/585) × 0.92（与世界 scale 同基准，略收一点避免贴边）；
+     竖屏 = 按屏宽单独定档，避免 390 宽时 HUD 撑满。 */
+  const portrait = vh > vw * 1.02;
+  HUD.portrait = portrait;
+  const s = portrait
+    ? Math.max(.7, Math.min(1.12, width / 520))
+    : Math.max(.8, Math.min(2.2, Math.min(width / 880, height / 585) * .92));
   HUD.s = s;
   const st = document.getElementById('stage');
   for(const [side, inset] of Object.entries({left:ins.l,right:ins.r,top:ins.t,bottom:ins.b})){
@@ -10606,7 +10638,8 @@ function layoutHud(){
   st.classList.toggle('taptap-host', !!(embeddedH5 && window.tap));
   hudEl('hudRoot').setAttribute('transform', 'translate(' + ins.l + ',' + ins.t + ') scale(' + s + ')');
   const V = width / s;
-  const topMargin = V < 760 ? 12 : 24;
+  /* 竖屏窄屏时等级竖标贴边，留一点左边距 */
+  const topMargin = portrait ? 20 : (V < 760 ? 12 : 24);
   const hpScale = V < 760 ? 1 : 1.12;
   hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},10) scale(${hpScale})`);
   const scoreX = V - topMargin - 160;
@@ -10625,11 +10658,15 @@ function layoutHud(){
   const sharedTop = stacked ? 155 + 68 * bs : 0;
   HUD.comboX = ins.l + (topMargin + 70 * hpScale) * s;
   HUD.comboTop = ins.t + Math.max(10 + 114 * hpScale, sharedTop) * s + 10;
+  /* v0.96：DPS 面板的位置与尺寸改由技能栏/统计条实际占用反推，不再写死 76/118/125 */
+  const sk = skillBarMetrics();
+  const uiC = Math.min(1.8, s);
+  const stripH = 2 * (14 * uiC + 4) + 5 + 8;
   HUD.dps = {
     right:ins.l + (V - topMargin) * s,
     top:ins.t + Math.max(76, sharedTop) * s + 10,
-    bottom:vh - ins.b - (rotMode ? (vh - ins.t - ins.b <= 520 ? 118 : 125) : 76) - Math.min(82, Math.max(50, vh * .096)) - 4,
-    width:Math.min(150, 160 * s),
+    bottom:vh - ins.b - stripH - (sk.S + 22),
+    width:Math.min(360, 150 * s),
   };
   const pw = Math.min(400, barWidth);
   HUD.distW = pw;
@@ -10827,7 +10864,8 @@ function shadeHex(hex, k){
 
 /* ================= 渲染 ================= */
 let rotMode = 0;
-let portraitDirection = 1;
+/* v0.96：不再整块 rotate 90°。竖屏就走真竖屏重排，横屏靠锁屏/用户转屏拿到 */
+let portraitDirection = 0;
 let stageLeft = 0, stageTop = 0;
 function viewportRect(){
   const visual = window.visualViewport;
@@ -10859,6 +10897,7 @@ function resize(){
   st.style.width = vw + 'px'; st.style.height = vh + 'px';
   document.getElementById('rotFlip').style.display = rotation ? '' : 'none';
   st.classList.toggle('landscape', !rotation);
+  st.classList.toggle('portrait', !rotation && vh > vw * 1.02);
   dpr = Math.min(window.devicePixelRatio || 1, lowGraphics ? 1 : 2, Math.sqrt(8294400 / (vw * vh)));
   const nw = Math.max(1, Math.floor(vw * dpr)), nh = Math.max(1, Math.floor(vh * dpr));
   for(const [canvas, context] of [[cv,ctx],[joyCv,joyCtx]]){
@@ -10874,6 +10913,9 @@ function resize(){
     G.cam.y = clampCam(G.player.y - vh / (2 * scale), H - vh / scale, 0);
   }
   layoutHud();
+  /* v0.96：设置面板是固定 px 对话框，大屏上跟 HUD 一起放大；矮屏保持原样免得溢出 */
+  const pauseScale = vh >= 600 ? Math.max(1, Math.min(1.9, HUD.s || 1)) : 1;
+  st.style.setProperty?.('--pause-scale', pauseScale.toFixed(3));
 }
 let rzTimer;
 function queueResize(){ clearTimeout(rzTimer); rzTimer = setTimeout(resize, 40); }
@@ -10898,8 +10940,27 @@ function lockLandscape(){
     }
   }catch(e){}
 }
+/* v0.96：H5 拿不到全屏，但可以试着锁横屏（TapTap 宿主 → 浏览器 API），失败就留在竖屏布局 */
+function tryLockLandscapeH5(){
+  if(!embeddedH5) return false;
+  try{
+    if(window.tap && typeof window.tap.lockOrientation === 'function'){
+      window.tap.lockOrientation('landscape');
+      return true;
+    }
+  }catch(e){}
+  try{
+    if(screen.orientation && screen.orientation.lock){
+      const r = screen.orientation.lock('landscape');
+      if(r && r.catch) r.catch(function(){});
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+
 function goFullscreen(){
-  if(embeddedH5) return;
+  if(embeddedH5){ tryLockLandscapeH5(); return; }
   const el = document.documentElement;
   if(!el) return;   /* v0.95：测试沙箱无 documentElement 时静默跳过 */
   const rq = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
