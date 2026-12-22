@@ -700,8 +700,7 @@
   }
   #pauseOv .p-set{width:100%;max-width:520px;min-width:0;}
   #stage .p-btns{max-width:100%;}
-  #stage #levelOv{--upgrade-top:calc(16px + var(--safe-top,0px));padding-top:var(--upgrade-top);align-items:center;overflow:hidden;}
-  #stage.landscape.taptap-host #levelOv{--upgrade-top:calc(32px + var(--safe-top,0px));}
+  #stage #levelOv{padding-block:max(8px,var(--device-safe-top,0px),var(--safe-bottom,0px));align-items:safe center;overflow:hidden;}
   #stage #levelOv .p-level{display:flex;flex-direction:column;gap:10px;max-width:740px;max-height:100%;
     min-height:0;padding:14px clamp(10px,2.3cqw,22px);overflow:auto;}
   #levelOv .lv-head,#levelOv .lv-actions{flex:none;min-width:0;}
@@ -709,7 +708,7 @@
   #levelOv .h2{font-size:clamp(18px,4cqh,26px);line-height:1.2;letter-spacing:.18em;text-indent:.18em;margin-top:4px;}
   #levelOv .p-sub{margin-top:3px;font-size:12px;line-height:1.3;}
   #stage #levelOv .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));
-    align-content:start;flex:0 1 auto;min-height:64px;width:100%;max-width:none;margin:0;gap:8px;padding:3px;overflow:auto;}
+    align-content:start;flex:none;width:100%;max-width:none;margin:0;gap:8px;padding:3px;}
   #stage #levelOv .cards .card{width:100%;min-width:0;max-width:none;height:auto;min-height:0;padding:10px 8px;overflow-wrap:anywhere;}
   #stage #levelOv .cards .badge{width:clamp(28px,8.5cqh,54px);height:clamp(28px,8.5cqh,54px);flex:0 0 auto;}
   #stage #levelOv .cards .badge svg{width:70%;height:70%;}
@@ -10600,7 +10599,7 @@ function safeInsets(){
   }catch(e){ return { l:0, r:0, t:0, b:0 }; }
 }
 
-function layoutHud(){
+function layoutHud(refresh = true){
   if(!hudEl('hudRoot')) return;
   const device = safeInsets();
   const tapHost = !!(embeddedH5 && window.tap);
@@ -10635,7 +10634,9 @@ function layoutHud(){
   const goalScale = Math.min(1.35, Math.max(.8, s));
   const goalWidth = Math.min(360, width * (portrait ? .76 : .55) / goalScale);
   const goalLeft = (width - goalWidth * goalScale) / 2;
-  const goalInset = portrait || rotMode ? ins.t : Math.min(device.t, vh / 4);
+  const deviceTop = Math.min(rotMode === 1 ? device.r : rotMode === -1 ? device.l : device.t, vh / 4);
+  st.style.setProperty?.('--device-safe-top', deviceTop + 'px');
+  const goalInset = portrait || rotMode ? ins.t : deviceTop;
   const goalY = goalInset + 32 * goalScale;
   hudEl('distG').setAttribute('transform', `translate(${ins.l + goalLeft},${goalY}) scale(${goalScale})`);
   hudEl('distTrack').setAttribute('width', goalWidth);
@@ -10656,43 +10657,42 @@ function layoutHud(){
   const fitBeforeScore = (scoreX * s - leftStart - fixedLeftSpace) / leftWidth;
   const leftFit = Math.min(1, Math.max(.25, besideGoal ? Math.min(fitBeforeGoal, fitBeforeScore) : fitBeforeScore));
   const hpScale = baseHpScale * leftFit;
-  const hpTop = besideGoal ? goalInset + 8 : goalY + 8 * goalScale + 8;
-  const hpY = (hpTop - ins.t) / s;
+  const defaultHpTop = besideGoal ? goalInset + 8 : goalY + 8 * goalScale + 8;
   const comboScale = baseComboScale * leftFit;
   const comboExtent = 28 * comboScale + badgeEdge;
   const comboCenter = leftStart + 172 * hpScale * s + badgeGap + comboExtent;
   HUD.comboScale = comboScale;
   HUD.comboX = ins.l + comboCenter;
-  HUD.comboY = hpTop + 48 * hpScale * s;
-  hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},${hpY}) scale(${hpScale})`);
-
   const goalBottom = goalY + 8 * goalScale;
-  const scoreY = width - goalLeft > (scoreX - 8) * s ? Math.max(10, (goalBottom + 8 - ins.t) / s) : 10;
+  const defaultScoreY = width - goalLeft > (scoreX - 8) * s ? Math.max(10, (goalBottom + 8 - ins.t) / s) : 10;
+  const lane = V - 2 * Math.max(topMargin + 168, (comboCenter + comboExtent) / s + 12);
+  const stacked = lane < 240;
+  const bossLane = stacked ? V - 2 * topMargin : lane;
+  const bs = Math.min(1, bossLane / 562);
+  const barWidth = 500 * bs;
+  const bossTop = stacked && tapHost && width < 560 ? ins.t : deviceTop;
+  const bossY = (bossTop + 8 - ins.t) / s + 34 * bs;
+  const nextRow = G._bossHud && stacked ? bossY + 62 * bs + 8 / s : -Infinity;
+  const hpY = Math.max((defaultHpTop - ins.t) / s, nextRow);
+  const scoreY = Math.max(defaultScoreY, nextRow);
+  HUD.comboY = ins.t + (hpY + 48 * hpScale) * s;
+  hudEl('hpPlate').setAttribute('transform', `translate(${topMargin},${hpY}) scale(${hpScale})`);
   hudEl('scoreG').setAttribute('transform', `translate(${scoreX},${scoreY})`);
   hudEl('clockG').setAttribute('transform', `translate(${scoreX},${scoreY + 62})`);
-
-  const lane = V - 2 * Math.max(topMargin + 194, (comboCenter + comboExtent) / s + 30);
-  const stacked = lane < 280;
-  const barWidth = Math.min(500, stacked ? V - 2 * topMargin : lane);
-  const bs = barWidth / 500;
-  const bossY = stacked ? Math.max(hpY + 114 * hpScale, scoreY + 62) + 31 : 42;
   HUD.bossScale = bs;
   HUD.bossW = 500;
   hudEl('bossWrap').setAttribute('transform', `translate(${(V - barWidth) / 2},${bossY}) scale(${bs})`);
-
-  // SVG and canvas HUD share the same top-edge reservations, in stage CSS pixels.
-  const sharedTop = stacked ? bossY + 68 * bs : 0;
   /* v0.96：DPS 面板的位置与尺寸改由技能栏/统计条实际占用反推，不再写死 76/118/125 */
   const sk = skillBarMetrics();
   const uiC = Math.min(1.8, s);
   const stripH = 2 * (14 * uiC + 4) + 5 + 8;
   HUD.dps = {
     right:ins.l + (V - topMargin) * s,
-    top:ins.t + Math.max(scoreY + 66, sharedTop) * s + 10,
+    top:ins.t + (scoreY + 66) * s + 10,
     bottom:vh - ins.b - stripH - (sk.S + 22),
     width:Math.min(360, 150 * s),
   };
-  syncHud();
+  if(refresh) syncHud();
 }
 
 const HUD_STATE = { hpKey:-1, xpKey:-1, score:-1, kills:-1, lv:'', stage:'', distKey:-1, distTxt:'', bossShow:null, bossTxt:'', bossKey:-1, mix:'', castTxt:'' };
@@ -10815,7 +10815,8 @@ function syncHud(dt){
     const bw = hudEl('bossWrap'); if(bw) bw.style.display = showBoss ? '' : 'none';
     /* v0.51：长老登场后收起关卡进度条，顶部位置让给长老血条 */
     const dg = hudEl('distG'); if(dg) dg.style.display = showBoss ? 'none' : '';
-    G._bossHud = showBoss;      // 状态栏据此下移一行，给招式名让位
+    G._bossHud = showBoss;
+    layoutHud(false);
   }
   if(showBoss){
     const many = bossList.length > 1;

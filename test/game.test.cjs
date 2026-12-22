@@ -512,6 +512,31 @@ test('v0.96 portrait keeps the stage upright and visual viewport offsets stay sh
   assert.ok(game.evalGame('HUD.portrait === true && HUD.s >= 0.7 && HUD.s <= 1.12'));
 });
 
+test('elder health takes the top lane without overlapping the corner HUD', () => {
+  const game = loadGame();
+  for (const width of [844, 480]) {
+    assert.equal(game.evalGame(`(() => {
+      window.innerWidth = ${width}; window.innerHeight = 390;
+      safeInsets = () => ({l:20,r:8,t:12,b:8});
+      const attrs = {};
+      for(const id of ['bossWrap','hpPlate','scoreG']) hudEl(id).setAttribute = (_, value) => { attrs[id] = value; };
+      resize();
+      const position = id => attrs[id].match(/-?\\d+(?:\\.\\d+)?/g).map(Number);
+      const idleY = position('hpPlate')[1];
+      spawnBoss();
+      G.boss.idle = false;
+      syncHud();
+      const [x,y,b] = position('bossWrap');
+      const top = HUD.insets.t + (y - 34 * b) * HUD.s;
+      const fits = x >= 31 * b && Math.abs(top - 20) < 0.01;
+      const separated = ${width} > 500 ? position('hpPlate')[1] === idleY : position('hpPlate')[1] > y + 53*b;
+      G.boss.dead = true;
+      syncHud();
+      return fits && separated && position('hpPlate')[1] === idleY;
+    })()`), true, `${width}px`);
+  }
+});
+
 test('objective HUD stays at the safe top and refits unchanged progress when resized', () => {
   const game = loadGame();
   const layouts = game.evalGame(`(() => {
