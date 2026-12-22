@@ -1187,6 +1187,22 @@ test('double inheritance applies exactly two choices and cannot be claimed again
   assert.equal(game.G.mods.move, 1.15);
 });
 
+test('a resumed stage can show its elder dialogue once and resume combat', () => {
+  const cells = new Map();
+  const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value), removeItem:key => cells.delete(key) };
+  const game = loadGame(42, '?campaign=1', storage);
+  game.stageClear();
+  const resumed = loadGame(42, '?campaign=1&talk=1', storage, false);
+  resumed.click('btnContinueRun');
+  assert.equal(resumed.G.stage, 2);
+  resumed.evalGame('G.stageTime = currentStageGoal().seconds; update(1/60);');
+  assert.equal(resumed.G.state, 'story');
+  assert.equal(resumed.G.bossSpawned, true);
+  resumed.evalGame('for (let i = 0; i < 30 && G.story; i++) storyAdvance();');
+  assert.equal(resumed.G.state, 'playing');
+  assert.equal(resumed.evalGame('tryStageTalk()'), false);
+});
+
 test('reload after stage clear restores the next stage and the same card stream', () => {
   const cells = new Map();
   const storage = { getItem:key => cells.get(key), setItem:(key,value) => cells.set(key,value), removeItem:key => cells.delete(key) };

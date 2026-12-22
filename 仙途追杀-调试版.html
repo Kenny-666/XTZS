@@ -5134,6 +5134,7 @@ function resumeCheckpoint(){
   campaignOwner = saveContext;
   Object.assign(G, run);
   G.lifestealWin = null;
+  G.talkDone = {};
   initCardRandom();
   G.player = Object.assign(newPlayer(), player);
   simulationClock.reset();
